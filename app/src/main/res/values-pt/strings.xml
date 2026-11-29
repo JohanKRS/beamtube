@@ -73,6 +73,9 @@
     <string name="channel_default_title">Canal</string>
     <string name="channel_videos">Vídeos</string>
     <string name="channel_playlists">Playlists</string>
+    <string name="channel_channels">Canais</string>
+    <string name="subscribed_channels">Canais inscritos</string>
+    <string name="subscribed_channels_empty">Você ainda não se inscreveu em nenhum canal.</string>
     <string name="channel_block">Bloquear canal</string>
     <string name="channel_unblock">Desbloquear canal</string>
     <string name="channel_blocked_notice">Bloqueado neste aparelho. O BeamTube pede ao YouTube para parar de recomendar o canal na próxima vez que ele aparecer nos Recomendados.</string>

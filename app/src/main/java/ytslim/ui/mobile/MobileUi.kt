@@ -76,6 +76,7 @@ import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Subscriptions
@@ -186,6 +187,9 @@ import ytslim.data.Users
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import ytslim.ui.LocalAddAccount
+import ytslim.ui.ChannelsEntry
+import ytslim.ui.ChannelsPrototype
+import ytslim.ui.LocalOpenSubscribedChannels
 import ytslim.ui.homeTabs
 import ytslim.data.Channel
 import ytslim.data.ChannelPhotos
@@ -434,7 +438,7 @@ private val RowShape = RoundedCornerShape(10.dp)
 private val PlaylistShape = RoundedCornerShape(12.dp)
 private val AvatarChipShape = RoundedCornerShape(8.dp)
 private val BadgeShape = RoundedCornerShape(6.dp)
-private val ChannelTabLabels = listOf(R.string.channel_videos, R.string.channel_playlists)
+private val ChannelTabLabels = listOf(R.string.channel_videos, R.string.channel_playlists, R.string.channel_channels)
 
 /** Interface de toque, para celular e tablet. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -645,6 +649,7 @@ object MobileUi : Screens {
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (tab == HomeTab.EXPLORE) FilterToggle(exploreFilters)
+                    if (tab == HomeTab.SUBSCRIPTIONS && ChannelsPrototype.entry == ChannelsEntry.TITLE) ChannelsButton()
                 }
                 if (!aside && !rail && tab != HomeTab.SEARCH) {
                     IconButton(onClick = { onTab(HomeTab.SEARCH) }) {
@@ -681,6 +686,23 @@ object MobileUi : Screens {
                     modifier = Modifier.size(20.dp),
                 )
             }
+        }
+    }
+
+    /**
+     * A lista dos canais inscritos, logo depois do nome "Subscriptions" na barra de cima (o mesmo
+     * lugar do botão dos filtros na Explore).
+     */
+    @Composable
+    private fun ChannelsButton() {
+        val open = LocalOpenSubscribedChannels.current
+        IconButton(onClick = open, modifier = Modifier.padding(start = 2.dp)) {
+            Icon(
+                Icons.Outlined.Groups,
+                contentDescription = stringResource(R.string.subscribed_channels),
+                tint = Look.Sub,
+                modifier = Modifier.size(22.dp),
+            )
         }
     }
 
@@ -768,6 +790,17 @@ object MobileUi : Screens {
                 )
                 if (onSettings != null) {
                     Hairline(Modifier.fillMaxWidth().height(1.dp))
+                    if (ChannelsPrototype.entry == ChannelsEntry.USER_MENU) {
+                        val openChannels = LocalOpenSubscribedChannels.current
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.subscribed_channels)) },
+                            leadingIcon = { Icon(Icons.Outlined.Groups, contentDescription = null, tint = Look.Sub, modifier = Modifier.size(28.dp).padding(2.dp)) },
+                            onClick = {
+                                open = false
+                                openChannels()
+                            },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.tab_settings)) },
                         leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null, tint = Look.Sub, modifier = Modifier.size(28.dp).padding(2.dp)) },
@@ -1235,6 +1268,60 @@ object MobileUi : Screens {
         }
     }
 
+    /**
+     * Os canais inscritos (pedido do Johan, 2026-11-29): a foto e o nome, em ordem alfabética, e
+     * tocar abre o canal. Uma coluna no celular; mais colunas no tablet.
+     */
+    @Composable
+    internal fun SubscribedChannelsPage(state: UiState<List<Channel>>, onRetry: () -> Unit, onOpen: (Channel) -> Unit, onBack: () -> Unit) {
+        DetailFrame(title = stringResource(R.string.subscribed_channels), navigation = { BackButton(onBack) }) {
+            Loadable(state, onRetry = onRetry) { channels ->
+                ChannelList(channels, emptyText = stringResource(R.string.subscribed_channels_empty), onOpen = onOpen)
+            }
+        }
+    }
+
+    /** Canais em linhas (a foto e o nome): os inscritos e os que um canal mostra na página dele. */
+    @Composable
+    internal fun ChannelList(channels: List<Channel>, emptyText: String, onOpen: (Channel) -> Unit, header: (@Composable () -> Unit)? = null) {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 300.dp),
+            contentPadding = barsPlus(start = 8.dp, top = 8.dp, end = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (header != null) {
+                item(span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
+                    Box(Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 12.dp)) { header() }
+                }
+            }
+            if (channels.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
+                    Text(emptyText, textAlign = TextAlign.Center, color = Look.Sub, modifier = Modifier.fillMaxWidth().padding(32.dp))
+                }
+            }
+            items(channels, key = { it.id }, contentType = { "channel" }) { channel ->
+                ChannelLine(channel, onClick = { onOpen(channel) })
+            }
+        }
+    }
+
+    @Composable
+    private fun ChannelLine(channel: Channel, onClick: () -> Unit) {
+        Row(
+            Modifier.fillMaxWidth().clip(PlaylistShape).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Avatar(channel.title, channel.thumbnailUrl, 40.dp)
+            Text(
+                channel.title,
+                style = RowTitle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 16.dp),
+            )
+        }
+    }
+
     @Composable
     override fun Settings(
         vm: SettingsViewModel,
@@ -1410,6 +1497,18 @@ object MobileUi : Screens {
                             title = stringResource(label),
                             modifier = Modifier.selectable(selected = selected, role = Role.RadioButton) { vm.setExternalLinks(mode) },
                         ) { if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = Look.Glow, modifier = Modifier.size(20.dp)) }
+                    }
+                }
+            }
+
+            if (ChannelsPrototype.entry == ChannelsEntry.SETTINGS) {
+                item(key = "channels") {
+                    val openChannels = LocalOpenSubscribedChannels.current
+                    SettingsGroup(stringResource(R.string.channel_channels)) {
+                        SettingsRow(
+                            title = stringResource(R.string.subscribed_channels),
+                            modifier = Modifier.clickable(onClick = openChannels),
+                        ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Look.Sub) }
                     }
                 }
             }
@@ -1840,6 +1939,7 @@ object MobileUi : Screens {
         vm: ChannelViewModel,
         onPlay: (Video) -> Unit,
         onOpenPlaylist: (Playlist) -> Unit,
+        onOpenChannel: (Channel) -> Unit,
         onBack: () -> Unit,
     ) {
         val state by vm.state.collectAsStateWithLifecycle()
@@ -1856,6 +1956,7 @@ object MobileUi : Screens {
             onPlay = onPlay,
             onOpenPlaylist = onOpenPlaylist,
             onBack = onBack,
+            onOpenChannel = onOpenChannel,
         )
     }
 
@@ -1874,8 +1975,10 @@ object MobileUi : Screens {
         onPlay: (Video) -> Unit,
         onOpenPlaylist: (Playlist) -> Unit,
         onBack: () -> Unit,
+        onOpenChannel: (Channel) -> Unit = {},
+        initialTab: Int = 0,
     ) {
-        var tab by rememberSaveable { mutableIntStateOf(0) }
+        var tab by rememberSaveable { mutableIntStateOf(initialTab) }
         DetailFrame(
             title = title.ifBlank { stringResource(R.string.channel_default_title) },
             navigation = { BackButton(onBack) },
@@ -1893,17 +1996,20 @@ object MobileUi : Screens {
         ) {
             Loadable(state, onRetry = onRetry, refresh = refresh) { content ->
                 val hasPlaylists = content.playlists.isNotEmpty()
+                val hasChannels = content.channels.isNotEmpty()
+                // As abas que o canal tem: Vídeos sempre; Playlists e Canais só com o que mostrar.
+                val tabs = listOf(0) + listOfNotNull(1.takeIf { hasPlaylists }, 2.takeIf { hasChannels })
                 val shown = subscription as? Subscription.Shown
                 // Em cima da lista, numa linha só (1.0.8, pedido do Johan): Vídeos e Playlists à esquerda e
                 // a inscrição à direita, do mesmo tamanho. Até a 1.0.7, a inscrição era um botão maior,
                 // sozinho numa linha acima dos dois.
-                val header: (@Composable () -> Unit)? = if (!hasPlaylists && shown == null) null else {
+                val header: (@Composable () -> Unit)? = if (tabs.size == 1 && shown == null) null else {
                     {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (hasPlaylists) {
-                                    ChannelTabLabels.forEachIndexed { i, label ->
-                                        Segment(stringResource(label), selected = tab == i) { tab = i }
+                                if (tabs.size > 1) {
+                                    tabs.forEach { i ->
+                                        Segment(stringResource(ChannelTabLabels[i]), selected = tab == i) { tab = i }
                                     }
                                 }
                                 Spacer(Modifier.weight(1f))
@@ -1915,6 +2021,8 @@ object MobileUi : Screens {
                 }
                 if (tab == 1 && hasPlaylists) {
                     PlaylistGrid(content.playlists, onOpenPlaylist, header = header)
+                } else if (tab == 2 && hasChannels) {
+                    ChannelList(content.channels, emptyText = "", onOpen = onOpenChannel, header = header)
                 } else {
                     VideoGrid(
                         content.videos,

@@ -260,6 +260,7 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
                     vm = vm,
                     onPlay = play,
                     onOpenPlaylist = openPlaylist,
+                    onOpenChannel = openChannel,
                     onBack = { nav.popBackStack() },
                 )
             }
@@ -370,6 +371,7 @@ interface Screens {
         vm: ChannelViewModel,
         onPlay: (Video) -> Unit,
         onOpenPlaylist: (Playlist) -> Unit,
+        onOpenChannel: (Channel) -> Unit,
         onBack: () -> Unit,
     )
 }
