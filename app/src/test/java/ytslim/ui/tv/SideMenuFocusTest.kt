@@ -128,7 +128,7 @@ class SideMenuFocusTest {
         var tab by mutableStateOf(HomeTab.SUBSCRIPTIONS)
         home({ tab }, { tab = it })
         focusFirstCard()
-        // A segunda fileira fica ao lado de Recommended e Explore no menu.
+        // A segunda fileira fica ao lado de outras abas no menu.
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         press(KeyEvent.KEYCODE_DPAD_LEFT)
         assertEquals(HomeTab.SUBSCRIPTIONS, tab)
@@ -174,9 +174,9 @@ class SideMenuFocusTest {
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertEquals(HomeTab.RECOMMENDED, tab)
         press(KeyEvent.KEYCODE_DPAD_DOWN, times = 2)
-        assertEquals(HomeTab.SEARCH, tab)
+        assertEquals(HomeTab.PLAYLISTS, tab)
         // Os Ajustes ficam no pé do menu, depois do Histórico.
-        press(KeyEvent.KEYCODE_DPAD_DOWN, times = 3)
+        press(KeyEvent.KEYCODE_DPAD_DOWN, times = 2)
         assertEquals(HomeTab.SETTINGS, tab)
         compose.onNodeWithContentDescription("Settings").assertIsFocused()
         // Para a direita volta para o conteúdo, e para a esquerda de novo para na aba aberta.

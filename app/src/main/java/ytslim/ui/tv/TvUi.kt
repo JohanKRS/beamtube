@@ -461,28 +461,41 @@ object TvUi : Screens {
         }
     }
 
+    /**
+     * As abas da TV, na ordem da fileira. A Busca é a lupa à esquerda das Inscrições (pedido do Johan,
+     * 2026-11-29; até a 1.0.14 era a aba "Search", em quarto), mas o app continua abrindo nas
+     * Inscrições ([homeTabOf]).
+     */
     private val allTabs = listOf(
+        HomeTab.SEARCH to R.string.tab_search,
         HomeTab.SUBSCRIPTIONS to R.string.tab_subscriptions,
         HomeTab.RECOMMENDED to R.string.tab_recommended,
         HomeTab.EXPLORE to R.string.tab_explore,
-        HomeTab.SEARCH to R.string.tab_search,
         HomeTab.PLAYLISTS to R.string.tab_playlists,
         HomeTab.HISTORY to R.string.tab_history,
         HomeTab.SETTINGS to R.string.tab_settings,
     )
 
     /**
-     * O menu lateral ([TvLayout.SIDE_MENU]): os ícones do trilho do tablet deitado, na mesma ordem,
-     * com a Busca no meio das abas. Os Ajustes ficam no pé do trilho.
+     * O menu lateral ([TvLayout.SIDE_MENU]): os ícones do trilho do tablet deitado, na ordem das abas
+     * de cima, com a lupa da Busca acima das Inscrições (até a 1.0.14, no meio, como no tablet). Os
+     * Ajustes ficam no pé do trilho.
      */
     private val sideTabs = listOf(
+        HomeTab.SEARCH to Icons.Outlined.Search,
         HomeTab.SUBSCRIPTIONS to Icons.Outlined.Subscriptions,
         HomeTab.RECOMMENDED to Icons.Outlined.Explore,
         HomeTab.EXPLORE to Icons.Outlined.GridView,
-        HomeTab.SEARCH to Icons.Outlined.Search,
         HomeTab.PLAYLISTS to Icons.AutoMirrored.Outlined.PlaylistPlay,
         HomeTab.HISTORY to Icons.Outlined.History,
     )
+
+    /**
+     * A aba do início, onde o app abre e onde o voltar para antes de fechar: as Inscrições, ou a
+     * Busca para o convidado, que só tem ela.
+     */
+    private fun homeTabOf(tabs: List<HomeTab>): HomeTab =
+        if (HomeTab.SUBSCRIPTIONS in tabs) HomeTab.SUBSCRIPTIONS else tabs.first()
 
     @Composable
     override fun Home(tab: HomeTab, onTab: (HomeTab) -> Unit, onReload: (HomeTab) -> Unit, content: @Composable (HomeTab) -> Unit) {
@@ -495,14 +508,31 @@ object TvUi : Screens {
         // está escolhida). Vale nas abas de cima e no menu lateral.
         val pressedTab = remember { mutableStateOf<HomeTab?>(null) }
         val selectedTab = remember { FocusRequester() }
-        // Voltar, de dentro do conteúdo, vai para as abas (ou o menu lateral); nelas, sai do app.
-        BackHandler(enabled = !tabsFocused) { runCatching { selectedTab.requestFocus() } }
         // O convidado só tem a busca ([homeTabs]), nos dois layouts.
         val allowed = remember { homeTabs() }
         val tabs = remember(allowed) { allTabs.filter { it.first in allowed } }
         val tabIds = remember(tabs) { tabs.map { it.first } }
         val labels = tabs.map { stringResource(it.second) }
         val selectedIndex = tabIds.indexOf(tab)
+        // Voltar nunca fecha o app fora do início (pedido do Johan, 2026-11-29): de dentro do
+        // conteúdo vai para as abas (ou o menu lateral); numa aba que não é a do início, volta para
+        // as Inscrições, com o foco na aba delas (que troca a página, como andar pelas abas); só
+        // nelas o voltar passa adiante e fecha o app. Até a 1.0.14 qualquer aba fechava.
+        val homeTab = remember(tabIds) { homeTabOf(tabIds) }
+        val homeFocus = remember { FocusRequester() }
+        BackHandler(enabled = !tabsFocused || tab != homeTab) {
+            if (tabsFocused) {
+                onTab(homeTab)
+                runCatching { homeFocus.requestFocus() }
+            } else {
+                runCatching { selectedTab.requestFocus() }
+            }
+        }
+        // Cada aba leva o foco da aba aberta e, a do início, o do voltar.
+        val tabFocus = { item: HomeTab ->
+            (if (item == tab) Modifier.focusRequester(selectedTab) else Modifier)
+                .then(if (item == homeTab) Modifier.focusRequester(homeFocus) else Modifier)
+        }
         // As abas em cima (o padrão) ou o menu lateral do tablet (pedido do Johan, 2026-11-14), à
         // escolha nos Ajustes. O conteúdo fica no mesmo lugar da composição nos dois, então trocar
         // nos Ajustes não perde a posição nem o foco da linha escolhida.
@@ -515,9 +545,7 @@ object TvUi : Screens {
                     onTab = onTab,
                     tabs = tabIds,
                     labels = labels,
-                    itemModifier = { item ->
-                        (if (item == tab) Modifier.focusRequester(selectedTab) else Modifier).reloadsOnOk(item, pressedTab, onReload)
-                    },
+                    itemModifier = { item -> tabFocus(item).reloadsOnOk(item, pressedTab, onReload) },
                     modifier = Modifier.onFocusChanged { tabsFocused = it.hasFocus }.sideEntersAt(selectedTab)
                         .oneTabPerPress(android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN),
                 )
@@ -532,7 +560,9 @@ object TvUi : Screens {
                   // das abas (pedido do Johan, 2026-11-13), com a letra do tamanho da das abas (ele achou o de
                   // 22sp grande demais). O logotipo fica à esquerda e as abas, encostadas à direita (pedido dele
                   // do mesmo dia): o nome da última aba termina na linha da borda direita dos cards.
-                  LogoAndTabs(labels, logo = { Wordmark(LogoSize.toFixedSp()) }, trailing = { UserButton(Modifier.photoFocus(selectedTab, side = false)) }) { labelSize ->
+                  // A Busca é só a lupa: fora da conta dos nomes, entra como uma aba de ícone.
+                  val textLabels = labels.filterIndexed { index, _ -> tabIds[index] !in iconTabs }
+                  LogoAndTabs(textLabels, icons = tabIds.count { it in iconTabs }, logo = { Wordmark(LogoSize.toFixedSp()) }, trailing = { UserButton(Modifier.photoFocus(selectedTab, side = false)) }) { labelSize ->
                     TabRow(
                         selectedTabIndex = selectedIndex,
                         modifier = Modifier.onFocusChanged { tabsFocused = it.hasFocus }.entersAt(selectedTab)
@@ -552,10 +582,14 @@ object TvUi : Screens {
                                     focusedContentColor = Look.GlowSoft,
                                     focusedSelectedContentColor = Look.GlowSoft,
                                 ),
-                                modifier = (if (item == tab) Modifier.focusRequester(selectedTab) else Modifier)
-                                    .reloadsOnOk(item, pressedTab, onReload),
+                                modifier = tabFocus(item).reloadsOnOk(item, pressedTab, onReload),
                             ) {
-                                TabLabel(labels[index], selected = item == tab, size = labelSize)
+                                val icon = iconTabs[item]
+                                if (icon != null) {
+                                    TabIcon(icon, labels[index], size = labelSize)
+                                } else {
+                                    TabLabel(labels[index], selected = item == tab, size = labelSize)
+                                }
                             }
                         }
                     }
@@ -756,6 +790,26 @@ object TvUi : Screens {
         }
     }
 
+    /** As abas de cima que são só um ícone, sem o nome: a lupa da Busca (pedido do Johan, 2026-11-29). */
+    private val iconTabs = mapOf(HomeTab.SEARCH to Icons.Outlined.Search)
+
+    /** O lado do ícone de uma aba, em relação à letra dos nomes (que diminui quando não cabem). */
+    private const val TabIconScale = 1.3f
+
+    /**
+     * Uma aba de ícone ([iconTabs]): o ícone com o mesmo respiro e a mesma altura de linha dos nomes,
+     * para a fresta da aba escolhida ficar na mesma linha. [label] é o nome para a Acessibilidade.
+     */
+    @Composable
+    private fun TabIcon(icon: ImageVector, label: String, size: TextUnit) {
+        val line = remember(size) { TypeScale.titleMedium.copy(fontSize = size, fontWeight = FontWeight.Bold) }
+        val side = with(LocalDensity.current) { (size * TabIconScale).toDp() }
+        Box(Modifier.padding(horizontal = TabLabelPadding, vertical = 6.dp), contentAlignment = Alignment.Center) {
+            Text("", style = line, maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
+            Icon(icon, contentDescription = label, modifier = Modifier.size(side))
+        }
+    }
+
     /** O espaço de cada lado do nome de uma aba. */
     private val TabLabelPadding = 12.dp
 
@@ -782,11 +836,14 @@ object TvUi : Screens {
      * 2026-11-13). Quando os nomes não cabem (num idioma de palavras mais longas, ou com a letra maior
      * da Acessibilidade), a letra das abas diminui até caberem todas, com pelo menos [LogoGap] entre o
      * logotipo e o nome da primeira. As abas passam [TabLabelPadding] da borda direita, para o nome da
-     * última terminar na linha dos cards. [tabs] recebe o tamanho da letra dos nomes.
+     * última terminar na linha dos cards. [tabs] recebe o tamanho da letra dos nomes. [labels] são os
+     * nomes das abas com nome; [icons], quantas são só um ícone ([TabIcon]), que cresce e diminui
+     * junto com a letra.
      */
     @Composable
     private fun LogoAndTabs(
         labels: List<String>,
+        icons: Int,
         logo: @Composable () -> Unit,
         trailing: @Composable () -> Unit,
         tabs: @Composable (TextUnit) -> Unit,
@@ -795,7 +852,8 @@ object TvUi : Screens {
         // O nome escolhido fica em bold, e cada aba já tem a largura do bold ([TabLabel]).
         val style = remember { TypeScale.titleMedium.copy(fontWeight = FontWeight.Bold) }
         // O tamanho que coube em cada largura, para não medir os nomes de novo a cada foco.
-        val fitted = remember(labels, style, LocalDensity.current) { HashMap<Int, TextUnit>() }
+        val fitted = remember(labels, icons, style, LocalDensity.current) { HashMap<Int, TextUnit>() }
+        val count = labels.size + icons
         SubcomposeLayout { constraints ->
             val loose = constraints.copy(minWidth = 0, minHeight = 0)
             val logoPlaceables = subcompose("logo", logo).map { it.measure(loose) }
@@ -807,10 +865,11 @@ object TvUi : Screens {
             val padding = TabLabelPadding.roundToPx()
             // Cabe quando o começo do primeiro nome fica a [LogoGap] do logotipo.
             val room = constraints.maxWidth - logoWidth - LogoGap.roundToPx() - trailingRoom -
-                (labels.size * 2 - 2) * padding - (labels.size - 1).coerceAtLeast(0) * TabSeparator.roundToPx()
+                (count * 2 - 2) * padding - (count - 1).coerceAtLeast(0) * TabSeparator.roundToPx()
             val size = fitted.getOrPut(room) {
                 fun width(size: TextUnit) =
-                    labels.sumOf { measurer.measure(it, style.copy(fontSize = size), maxLines = 1, softWrap = false).size.width }
+                    labels.sumOf { measurer.measure(it, style.copy(fontSize = size), maxLines = 1, softWrap = false).size.width } +
+                        icons * kotlin.math.round((size * TabIconScale).toPx()).toInt()
                 // Diminui de pouco em pouco: com a letra maior da Acessibilidade (Android 14+), a
                 // letra pequena cresce mais que a grande, e a largura não cai na mesma proporção.
                 var size = style.fontSize
