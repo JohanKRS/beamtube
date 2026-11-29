@@ -2603,9 +2603,9 @@ object TvUi : Screens {
                     onLongClick = {
                         menuFocusable = false
                         menu = true
-                        // A página do vídeo vem enquanto a pessoa escolhe: os relacionados e o canal
-                        // (nos cards que vêm sem ele) abrem sem esperar a rede.
-                        if (openRelated != null || onOpenChannel != null) RelatedVideos.prefetch(video.id)
+                        // A página do vídeo (e a busca pelo título) vem enquanto a pessoa escolhe: os
+                        // relacionados e o canal (nos cards que vêm sem ele) abrem sem esperar a rede.
+                        if (openRelated != null || onOpenChannel != null) RelatedVideos.prefetch(video, related = openRelated != null)
                     },
                 ) {
                     Box(Modifier.fillMaxSize()) {

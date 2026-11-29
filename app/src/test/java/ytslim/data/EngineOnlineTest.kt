@@ -208,32 +208,37 @@ class EngineOnlineTest {
     }
 
     /**
-     * Os relacionados do menu do toque longo (1.0.15): as fileiras da página do vídeo, o que fica
-     * depois das regras ([RelatedVideos.keep]) e a página seguinte pela continuação.
+     * Os relacionados do menu do toque longo (1.0.15; do mesmo assunto desde a 1.0.16): a lista ao
+     * lado do vídeo, a busca pelo título, o que fica depois das regras ([RelatedVideos.keep]) e a
+     * página seguinte pela continuação da busca.
      */
     @Test
     fun relatedVideosOfAVideoAndTheNextPage() = withMainLooper {
         val m = WatchPages.get(RELATED_VIDEO)
-        m.suggestions.orEmpty().filterNotNull().forEachIndexed { i, group ->
-            val items = group.mediaItems.orEmpty().filterNotNull()
-            println("[online] fileira $i: \"${group.title}\" ${items.size} itens, continuação=${group.nextPageKey != null}")
-            items.take(4).forEach { println("[online]   video=${it.videoId} playlist=${it.playlistId} canal=${it.channelId} ${it.title}") }
-            items.filter { it.playlistId != null }.take(3).forEach { println("[online]   com playlist: ${it.playlistId} ${it.title}") }
-        }
-        val first = RelatedVideos.first(RELATED_VIDEO)
+        val title = m.title.orEmpty()
+        println("[online] vídeo: $title")
+        val beside = m.suggestions.orEmpty().filterNotNull().flatMap { it.mediaItems.orEmpty().filterNotNull() }
+        println("[online] ao lado: ${beside.size} itens")
+        beside.forEach { println("[online]   ao lado: ${it.videoId} playlist=${it.playlistId} ${it.title}") }
+        val first = RelatedVideos.first(RELATED_VIDEO, title)
         val kept = RelatedVideos.keep(RELATED_VIDEO, listOf(first.videos), ContentFilters())
-        println("[online] relacionados: ${first.videos.size} da página, ${kept.size} na tela, tem mais: ${first.hasMore}")
-        kept.take(5).forEach { println("[online]   ${it.id} | ${it.title} | ${it.channelName} | ${it.info}") }
-        assertTrue("poucos relacionados: ${kept.size}", kept.size >= 5)
+        println("[online] relacionados: ${first.videos.size} na página, ${kept.size} na tela, tem mais: ${first.hasMore}")
+        kept.forEach { println("[online]   ${it.id} | ${it.title} | ${it.channelName}") }
+        assertTrue("poucos relacionados: ${kept.size}", kept.size >= 10)
         assertTrue("o próprio vídeo na lista", kept.none { it.id == RELATED_VIDEO })
-        if (first.hasMore) {
-            val more = RelatedVideos.more(first)
-            val all = RelatedVideos.keep(RELATED_VIDEO, listOf(first.videos, more.videos), ContentFilters())
-            println("[online] segunda página: ${more.videos.size} da página, ${all.size - kept.size} novos na tela, tem mais: ${more.hasMore}")
-        }
+        // Do assunto: quase todos têm alguma palavra do título (a busca às vezes traz um sinônimo).
+        val words = TitleWords.of(title)
+        val onTopic = kept.count { video -> TitleWords.of(video.title).any { it in words } }
+        assertTrue("fora do assunto: ${kept.size - onTopic} de ${kept.size}", onTopic * 10 >= kept.size * 8)
+        assertTrue("sem a página seguinte", first.hasMore)
+        val more = RelatedVideos.more(first)
+        val all = RelatedVideos.keep(RELATED_VIDEO, listOf(first.videos, more.videos), ContentFilters())
+        println("[online] segunda página: ${more.videos.size} na página, ${all.size - kept.size} novos na tela, tem mais: ${more.hasMore}")
+        all.drop(kept.size).take(8).forEach { println("[online]   ${it.id} | ${it.title} | ${it.channelName}") }
+        assertTrue("a segunda página não trouxe nada novo", all.size > kept.size)
         // O menu pede antes: a segunda vez vem da memória, sem rede.
         val started = System.nanoTime()
-        WatchPages.get(RELATED_VIDEO)
+        RelatedVideos.first(RELATED_VIDEO, title)
         println("[online] de novo: ${(System.nanoTime() - started) / 1_000_000} ms")
     }
 
