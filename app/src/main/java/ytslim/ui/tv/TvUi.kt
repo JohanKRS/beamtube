@@ -2278,8 +2278,39 @@ object TvUi : Screens {
         val hadFocus = remember { booleanArrayOf(false) }
         var resetFocus by remember { mutableStateOf(false) }
         val currentVideos by rememberUpdatedState(content.videos)
+        // Tirar o vídeo focado (no menu do OK longo): o foco vai para o vídeo que ocupa o lugar dele
+        // (o seguinte, ou o anterior se era o último), e a grade fica onde estava. Sem isso, o card
+        // sumia com o foco e ele caía no topo da página (pedido do Johan, 2026-11-29).
+        // [refocus]: a chave do vídeo tirado e a de quem fica com o foco.
+        var refocus by remember { mutableStateOf<Pair<String, String>?>(null) }
+        val refocusRequester = remember { FocusRequester() }
         val removeAction = remember(onRemove, removeLabel) {
-            onRemove?.let { remove -> removeLabel?.let { it to remove } }
+            onRemove?.let { remove ->
+                removeLabel?.let { label ->
+                    label to { video: Video ->
+                        val videos = currentVideos
+                        val index = videos.indexOfFirst { it.cardKey == video.cardKey }
+                        val next = if (index < 0) null else videos.getOrNull(index + 1) ?: videos.getOrNull(index - 1)
+                        refocus = next?.let { video.cardKey to it.cardKey }
+                        remove(video)
+                    }
+                }
+            }
+        }
+        LaunchedEffect(refocus) {
+            val (gone, _) = refocus ?: return@LaunchedEffect
+            // Só com a grade já sem o vídeo tirado: antes, o foco no vizinho rolaria a grade até ele.
+            // Na mesma volta, se der: o card não chega a mostrar o foco em outro lugar.
+            repeat(FOCUS_TRIES + 1) { attempt ->
+                if (attempt > 0) withFrameNanos { }
+                if (currentVideos.none { it.cardKey == gone } &&
+                    runCatching { refocusRequester.requestFocus() }.getOrElse { false } != false
+                ) {
+                    refocus = null
+                    return@LaunchedEffect
+                }
+            }
+            refocus = null
         }
         NearEnd(grid, content.videos.size, onNearEnd)
         PrefetchThumbnails(content.videos, grid)
@@ -2336,7 +2367,7 @@ object TvUi : Screens {
             }
             itemsIndexed(
                 content.videos,
-                key = { _, v -> v.id + v.playlistIndex },
+                key = { _, v -> v.cardKey },
                 contentType = { _, _ -> "video" },
             ) { index, video ->
                 VideoCard(
@@ -2346,7 +2377,9 @@ object TvUi : Screens {
                     showSaved = showSaved,
                     onOpenChannel = onOpenChannel,
                     onRemove = removeAction,
-                    modifier = if (index == 0) Modifier.focusRequester(firstFocus) else Modifier,
+                    modifier = Modifier
+                        .then(if (index == 0) Modifier.focusRequester(firstFocus) else Modifier)
+                        .then(if (refocus?.second == video.cardKey) Modifier.focusRequester(refocusRequester) else Modifier),
                 ) { UpNext.opened(currentVideos, video); onPlay(video) }
             }
             // Parou com mais páginas (os filtros esvaziaram várias seguidas): um botão para continuar.
@@ -2877,3 +2910,6 @@ object TvUi : Screens {
         }
     }
 }
+
+/** A chave do card na grade (um vídeo pode aparecer duas vezes numa playlist). */
+private val Video.cardKey: String get() = id + playlistIndex

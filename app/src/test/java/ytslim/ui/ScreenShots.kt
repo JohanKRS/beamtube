@@ -54,6 +54,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.performSemanticsAction
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -620,6 +621,67 @@ class ScreenShots {
             }
         }
     }
+
+    /**
+     * Tirar um vídeo do Watch later na TV pelo menu do OK longo (pedido do Johan, 2026-11-29), na
+     * 4ª fileira: com o menu aberto e logo depois de tirar.
+     */
+    private fun tvRemoveShot(name: String, remove: Boolean) = shot(name, action = {
+        val key = { code: Int ->
+            compose.runOnUiThread {
+                compose.activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code))
+                compose.activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code))
+            }
+            compose.waitForIdle()
+        }
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        val title = compose.onNode(hasText(videos[0].title)).fetchSemanticsNode().boundsInRoot
+        val focusable = androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Focused)
+        val card = compose.onAllNodes(focusable).fetchSemanticsNodes()
+            .filter { it.boundsInRoot.bottom <= title.top + 1 && it.boundsInRoot.left in (title.left - 8)..(title.left + 8) }
+            .maxBy { it.boundsInRoot.bottom }
+        compose.onNode(androidx.compose.ui.test.SemanticsMatcher("card") { it.id == card.id }).requestFocus()
+        compose.waitForIdle()
+        repeat(3) { key(android.view.KeyEvent.KEYCODE_DPAD_DOWN) }
+        key(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.mainClock.advanceTimeBy(1_000)
+        val ok = android.view.KeyEvent.KEYCODE_DPAD_CENTER
+        compose.runOnUiThread { compose.activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, ok)) }
+        compose.mainClock.advanceTimeBy(ytslim.ui.tv.OkHold.HOLD_MS + 100)
+        compose.runOnUiThread { compose.activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, ok)) }
+        compose.waitForIdle()
+        if (remove) {
+            compose.onNode(hasText("Remove from this playlist")).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            compose.waitForIdle()
+            // A grade anima a troca de lugar dos cards: a foto sai com eles já parados.
+            compose.mainClock.advanceTimeBy(1_000)
+        }
+    }) {
+        val list = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(videos) }
+        TvUi.Theme {
+            Column(Modifier.fillMaxSize().padding(start = 48.dp, end = 48.dp, top = 26.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.tv.material3.Text("Watch later", style = androidx.tv.material3.MaterialTheme.typography.headlineMedium)
+                    Spacer(Modifier.size(24.dp))
+                    androidx.tv.material3.OutlinedButton(onClick = {}) { androidx.tv.material3.Text("Reorder") }
+                }
+                Spacer(Modifier.height(24.dp))
+                TvUi.VideoGrid(
+                    feed(list.value), "", {}, {}, null, takeFocus = false, onFocusTaken = {}, showSaved = false,
+                    onRemove = { gone -> list.value = list.value.filterNot { it.id == gone.id } },
+                    removeLabel = "Remove from this playlist",
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvRemoveMenu() = tvRemoveShot("tv-remove-menu", remove = false)
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvRemoveAfter() = tvRemoveShot("tv-remove-after", remove = true)
 
     /** A tela de tópicos de uma instalação nova, com algumas sugestões já marcadas ([picks] falso: nenhuma). */
     private fun topicsVm(lessStep: Boolean, picks: Boolean = true): TopicsViewModel {
