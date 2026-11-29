@@ -229,7 +229,6 @@ class ScreenShots {
         Backgrounds.reset(tv = false)
         TvLayouts.select(TvLayout.TOP_TABS)
         Users.show(null, emptyList())
-        ChannelsPrototype.entry = ChannelsEntry.TITLE
     }
 
     @Test
@@ -1196,7 +1195,7 @@ class ScreenShots {
         }
     }
 
-    // ---- PROTÓTIPO (2026-11-29): a lista dos canais inscritos e os canais na página do canal ----
+    // ---- Os canais inscritos e a aba Channels na página do canal (pedido do Johan, 2026-11-29) ----
 
     /** Os canais inscritos de mentira: os dos vídeos e mais alguns, com as fotos de `avatars/`. */
     private val subscribedChannels: List<ytslim.data.Channel> by lazy {
@@ -1215,8 +1214,8 @@ class ScreenShots {
     private val featuredChannels: List<ytslim.data.Channel> by lazy {
         val names = listOf("3Blue1Brown", "Steve Mould", "Physics Girl", "SmarterEveryDay", "Real Engineering", "Tom Scott", "Primer", "MinutePhysics")
         names.map { name ->
-            val found = subscribedChannels.firstOrNull { it.title == name }
-            found ?: ("UC" + name.filter { it.isLetterOrDigit() }).let { ytslim.data.Channel(it, name, null, "avatar:$it") }
+            subscribedChannels.firstOrNull { it.title == name }
+                ?: ("UC" + name.filter { it.isLetterOrDigit() }).let { ytslim.data.Channel(it, name, null, "avatar:$it") }
         }
     }
 
@@ -1232,130 +1231,76 @@ class ScreenShots {
         Subscription.Shown(subscribed = subscribed),
     )
 
-    private fun phoneSubscriptionsWith(entry: ChannelsEntry, name: String, action: () -> Unit = {}) {
-        ChannelsPrototype.entry = entry
-        shot(name, action) {
-            MobileUi.Theme { MobileUi.Home(HomeTab.SUBSCRIPTIONS, {}, {}) { MobileUi.VideoGrid(feed(), "", {}, {}, {}) } }
-        }
-    }
-
     @Test
     @Config(qualifiers = "w411dp-h891dp-xxhdpi")
-    fun protoPhoneTitle() = phoneSubscriptionsWith(ChannelsEntry.TITLE, "proto-a-celular-titulo")
-
-    @Test
-    @Config(qualifiers = "pt-w411dp-h891dp-xxhdpi")
-    fun protoPhoneTitlePortuguese() = phoneSubscriptionsWith(ChannelsEntry.TITLE, "proto-a-celular-titulo-pt")
-
-    @Test
-    @Config(qualifiers = "w1480dp-h924dp-xhdpi")
-    fun protoTabletTitle() {
-        ChannelsPrototype.entry = ChannelsEntry.TITLE
-        shot("proto-a-tablet-titulo") {
-            MobileUi.Theme { MobileUi.Home(HomeTab.SUBSCRIPTIONS, {}, {}) { MobileUi.VideoGrid(feed(), "", {}, {}, {}) } }
-        }
-    }
-
-    @Test
-    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
-    fun protoPhoneMenu() = phoneSubscriptionsWith(ChannelsEntry.USER_MENU, "proto-b-celular-menu", action = ::tapPhoto)
-
-    @Test
-    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
-    fun protoPhoneSettings() {
-        ChannelsPrototype.entry = ChannelsEntry.SETTINGS
-        shot("proto-c-celular-ajustes", action = {
-            compose.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(hasText("Subscribed playlists"))
-        }) {
-            MobileUi.Theme { MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(SettingsViewModel(), {}, {}, {}, {}) } }
-        }
-    }
-
-    @Test
-    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
-    fun protoTvMenu() {
-        ChannelsPrototype.entry = ChannelsEntry.TITLE
-        tvUsersShot("proto-ab-tv-menu", 0, HomeTab.SUBSCRIPTIONS, action = { focusPhoto(open = true) })
-    }
-
-    @Test
-    @Config(qualifiers = "pt-w960dp-h540dp-land-television-xhdpi")
-    fun protoTvMenuPortuguese() {
-        ChannelsPrototype.entry = ChannelsEntry.TITLE
-        tvUsersShot("proto-ab-tv-menu-pt", 0, HomeTab.SUBSCRIPTIONS, action = { focusPhoto(open = true) })
-    }
-
-    @Test
-    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
-    fun protoTvSettings() {
-        ChannelsPrototype.entry = ChannelsEntry.SETTINGS
-        tvUsersShot("proto-c-tv-ajustes", 0, HomeTab.SETTINGS, action = { focusLayoutRow("Subscribed channels", title = "Channels") })
-    }
-
-    @Test
-    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
-    fun protoPhoneList() = shot("proto-lista-celular") {
+    fun phoneSubscribedChannels() = shot("phone-subscribed-channels") {
         MobileUi.Theme { MobileUi.SubscribedChannelsPage(UiState.Ready(subscribedChannels), {}, {}, {}) }
     }
 
     @Test
     @Config(qualifiers = "es-w411dp-h891dp-xxhdpi")
-    fun protoPhoneListSpanish() = shot("proto-lista-celular-es") {
+    fun phoneSubscribedChannelsSpanish() = shot("phone-subscribed-channels-es") {
         MobileUi.Theme { MobileUi.SubscribedChannelsPage(UiState.Ready(subscribedChannels), {}, {}, {}) }
     }
 
     @Test
     @Config(qualifiers = "w1480dp-h924dp-xhdpi")
-    fun protoTabletList() = shot("proto-lista-tablet") {
+    fun tabletSubscribedChannels() = shot("tablet-subscribed-channels") {
         MobileUi.Theme { MobileUi.SubscribedChannelsPage(UiState.Ready(subscribedChannels), {}, {}, {}) }
     }
 
+    /** A lista na TV: o foco entra sozinho no primeiro canal (uma tecla põe o Compose no modo de teclado). */
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
-    fun protoTvList() = shot("proto-lista-tv", action = {
-        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        compose.onAllNodes(hasClickAction()).onFirst().requestFocus()
+    fun tvSubscribedChannels() = shot("tv-subscribed-channels", action = {
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
     }) {
         TvUi.Theme { TvUi.SubscribedChannelsPage(UiState.Ready(subscribedChannels), {}, {}) }
     }
 
     @Test
     @Config(qualifiers = "pt-w960dp-h540dp-land-television-xhdpi")
-    fun protoTvListPortuguese() = shot("proto-lista-tv-pt") {
+    fun tvSubscribedChannelsPortuguese() = shot("tv-subscribed-channels-pt") {
         TvUi.Theme { TvUi.SubscribedChannelsPage(UiState.Ready(subscribedChannels), {}, {}) }
+    }
+
+    /** O menu da foto na TV, com a lista dos canais inscritos na primeira linha. */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvUsersMenuChannels() = tvUsersShot("tv-users-menu-channels", 0, HomeTab.SUBSCRIPTIONS, action = { focusPhoto(open = true) })
+
+    @Test
+    @Config(qualifiers = "pt-w411dp-h891dp-xxhdpi")
+    fun phoneSubscriptionsChannelsButtonPortuguese() = shot("phone-subscriptions-channels-pt") {
+        MobileUi.Theme { MobileUi.Home(HomeTab.SUBSCRIPTIONS, {}, {}) { MobileUi.VideoGrid(feed(), "", {}, {}, {}) } }
     }
 
     @Test
     @Config(qualifiers = "w411dp-h891dp-xxhdpi")
-    fun protoPhoneChannelPage() = shot("proto-canal-celular") {
+    fun phoneChannelChannels() = shot("phone-channel-channels") {
         val (title, state, subscription) = channelWithChannels(subscribed = true)
         MobileUi.Theme { MobileUi.ChannelPage(title, state, false, subscription, {}, {}, {}, null, {}, {}, {}, {}, initialTab = 2) }
     }
 
+    /** As três abas e o botão de inscrição numa linha, nos textos mais compridos. */
     @Test
     @Config(qualifiers = "pt-w411dp-h891dp-xxhdpi")
-    fun protoPhoneChannelPagePortuguese() = shot("proto-canal-celular-pt") {
+    fun phoneChannelChannelsPortuguese() = shot("phone-channel-channels-pt") {
         val (title, state, subscription) = channelWithChannels(subscribed = true)
         MobileUi.Theme { MobileUi.ChannelPage(title, state, false, subscription, {}, {}, {}, null, {}, {}, {}, {}, initialTab = 2) }
     }
 
     @Test
     @Config(qualifiers = "es-w411dp-h891dp-xxhdpi")
-    fun protoPhoneChannelPageSpanish() = shot("proto-canal-celular-es") {
+    fun phoneChannelChannelsSpanish() = shot("phone-channel-channels-es") {
         val (title, state, subscription) = channelWithChannels(subscribed = false)
         MobileUi.Theme { MobileUi.ChannelPage(title, state, false, subscription, {}, {}, {}, null, {}, {}, {}, {}, initialTab = 2) }
     }
 
     @Test
-    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
-    fun protoPhoneChannelVideos() = shot("proto-canal-celular-videos") {
-        val (title, state, subscription) = channelWithChannels(subscribed = true)
-        MobileUi.Theme { MobileUi.ChannelPage(title, state, false, subscription, {}, {}, {}, null, {}, {}, {}, {}) }
-    }
-
-    @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
-    fun protoTvChannelPage() = shot("proto-canal-tv") {
+    fun tvChannelChannels() = shot("tv-channel-channels") {
         val (title, state, subscription) = channelWithChannels(subscribed = true)
         TvUi.Theme { TvUi.ChannelPage(title, state, false, subscription, {}, {}, {}, {}, {}, {}, initialTab = 2) }
     }

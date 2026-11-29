@@ -187,8 +187,6 @@ import ytslim.data.Users
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import ytslim.ui.LocalAddAccount
-import ytslim.ui.ChannelsEntry
-import ytslim.ui.ChannelsPrototype
 import ytslim.ui.LocalOpenSubscribedChannels
 import ytslim.ui.SubscribedChannelsViewModel
 import ytslim.ui.homeTabs
@@ -650,7 +648,7 @@ object MobileUi : Screens {
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (tab == HomeTab.EXPLORE) FilterToggle(exploreFilters)
-                    if (tab == HomeTab.SUBSCRIPTIONS && ChannelsPrototype.entry == ChannelsEntry.TITLE) ChannelsButton()
+                    if (tab == HomeTab.SUBSCRIPTIONS) ChannelsButton()
                 }
                 if (!aside && !rail && tab != HomeTab.SEARCH) {
                     IconButton(onClick = { onTab(HomeTab.SEARCH) }) {
@@ -691,8 +689,9 @@ object MobileUi : Screens {
     }
 
     /**
-     * A lista dos canais inscritos, logo depois do nome "Subscriptions" na barra de cima (o mesmo
-     * lugar do botão dos filtros na Explore).
+     * A lista dos canais inscritos, logo depois do nome "Subscriptions" na barra de cima (pedido do
+     * Johan, 2026-11-29: sem pôr nada na grade das Inscrições; o mesmo lugar do botão dos filtros da
+     * Explore).
      */
     @Composable
     private fun ChannelsButton() {
@@ -791,17 +790,6 @@ object MobileUi : Screens {
                 )
                 if (onSettings != null) {
                     Hairline(Modifier.fillMaxWidth().height(1.dp))
-                    if (ChannelsPrototype.entry == ChannelsEntry.USER_MENU) {
-                        val openChannels = LocalOpenSubscribedChannels.current
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.subscribed_channels)) },
-                            leadingIcon = { Icon(Icons.Outlined.Groups, contentDescription = null, tint = Look.Sub, modifier = Modifier.size(28.dp).padding(2.dp)) },
-                            onClick = {
-                                open = false
-                                openChannels()
-                            },
-                        )
-                    }
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.tab_settings)) },
                         leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null, tint = Look.Sub, modifier = Modifier.size(28.dp).padding(2.dp)) },
@@ -1504,18 +1492,6 @@ object MobileUi : Screens {
                             title = stringResource(label),
                             modifier = Modifier.selectable(selected = selected, role = Role.RadioButton) { vm.setExternalLinks(mode) },
                         ) { if (selected) Icon(Icons.Filled.Check, contentDescription = null, tint = Look.Glow, modifier = Modifier.size(20.dp)) }
-                    }
-                }
-            }
-
-            if (ChannelsPrototype.entry == ChannelsEntry.SETTINGS) {
-                item(key = "channels") {
-                    val openChannels = LocalOpenSubscribedChannels.current
-                    SettingsGroup(stringResource(R.string.channel_channels)) {
-                        SettingsRow(
-                            title = stringResource(R.string.subscribed_channels),
-                            modifier = Modifier.clickable(onClick = openChannels),
-                        ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Look.Sub) }
                     }
                 }
             }

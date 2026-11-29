@@ -188,8 +188,6 @@ import ytslim.ui.HistoryViewModel
 import ytslim.ui.HomeTab
 import ytslim.ui.LightSlit
 import ytslim.ui.LocalAddAccount
-import ytslim.ui.ChannelsEntry
-import ytslim.ui.ChannelsPrototype
 import ytslim.ui.LocalOpenSubscribedChannels
 import ytslim.ui.SubscribedChannelsViewModel
 import ytslim.ui.channelPhoto
@@ -899,8 +897,9 @@ object TvUi : Screens {
                             modifier = Modifier.padding(start = 16.dp),
                         )
                     }
-                    // PROTÓTIPO: na TV, a lista dos canais inscritos fica no menu da foto (opções A e B).
-                    val withChannels = ChannelsPrototype.entry != ChannelsEntry.SETTINGS && user != null && !user.guest
+                    // Os canais inscritos (pedido do Johan, 2026-11-29): na TV, a primeira linha do menu
+                    // da foto, porque as abas de cima não têm a barra com o nome onde o celular põe o ícone.
+                    val withChannels = user != null && !user.guest
                     if (withChannels) {
                         val openChannels = LocalOpenSubscribedChannels.current
                         SettingsRow(
@@ -1534,23 +1533,6 @@ object TvUi : Screens {
                     },
                 ),
             )
-
-            if (ChannelsPrototype.entry == ChannelsEntry.SETTINGS) {
-                group(
-                    "channels",
-                    R.string.channel_channels,
-                    rows = listOf(
-                        row("subscribed-channels") {
-                            val openChannels = LocalOpenSubscribedChannels.current
-                            SettingsRow(
-                                onClick = openChannels,
-                                headlineContent = { Text(stringResource(R.string.subscribed_channels)) },
-                                trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) },
-                            )
-                        },
-                    ),
-                )
-            }
 
             // As playlists inscritas ficam numa tela só delas (1.0.9, pedido do Johan, como os tópicos).
             group(
@@ -2802,18 +2784,33 @@ object TvUi : Screens {
      */
     @Composable
     internal fun SubscribedChannelsPage(state: UiState<List<Channel>>, onRetry: () -> Unit, onOpen: (Channel) -> Unit) {
+        val grid = remember { FocusRequester() }
         Column(Modifier.fillMaxSize().padding(listScreenPadding)) {
             Text(stringResource(R.string.subscribed_channels), style = MaterialTheme.typography.headlineMedium, maxLines = 1)
             Spacer(Modifier.height(20.dp))
             Loadable(state, onRetry = onRetry) { channels ->
-                ChannelGrid(channels, emptyText = stringResource(R.string.subscribed_channels_empty), onOpen = onOpen)
+                ChannelGrid(
+                    channels,
+                    emptyText = stringResource(R.string.subscribed_channels_empty),
+                    onOpen = onOpen,
+                    modifier = Modifier.focusRequester(grid),
+                )
+            }
+        }
+        // O foco entra no primeiro canal assim que a lista aparece (a guardada aparece na hora).
+        val ready = state is UiState.Ready && state.data.isNotEmpty()
+        LaunchedEffect(ready) {
+            if (!ready) return@LaunchedEffect
+            repeat(FOCUS_TRIES) {
+                withFrameNanos { }
+                if (runCatching { grid.requestFocus() }.getOrElse { false } != false) return@LaunchedEffect
             }
         }
     }
 
     /** Canais numa grade (a foto redonda e o nome): os inscritos e os que um canal mostra na página dele. */
     @Composable
-    internal fun ChannelGrid(channels: List<Channel>, emptyText: String, onOpen: (Channel) -> Unit) {
+    internal fun ChannelGrid(channels: List<Channel>, emptyText: String, onOpen: (Channel) -> Unit, modifier: Modifier = Modifier) {
         if (channels.isEmpty()) {
             Hint(emptyText)
             return
@@ -2823,7 +2820,7 @@ object TvUi : Screens {
             horizontalArrangement = Arrangement.spacedBy(GridGapX),
             verticalArrangement = Arrangement.spacedBy(24.dp),
             contentPadding = PaddingValues(top = 8.dp, bottom = 48.dp),
-            modifier = Modifier.focusRestorer(),
+            modifier = modifier.focusRestorer(),
         ) {
             itemsIndexed(channels, key = { _, c -> c.id }) { _, channel ->
                 ChannelTile(channel, onClick = { onOpen(channel) })
@@ -2839,7 +2836,7 @@ object TvUi : Screens {
                 onClick = onClick,
                 shape = CircleCardShape,
                 border = CardDefaults.border(focusedBorder = focusedBorder),
-                modifier = Modifier.size(88.dp),
+                modifier = Modifier.size(88.dp).semantics { contentDescription = channel.title },
             ) {
                 if (channel.thumbnailUrl != null) {
                     // A foto vem do tamanho dos avatares dos cards (88 px): aqui o círculo é maior.
