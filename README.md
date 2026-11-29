@@ -183,6 +183,8 @@ Subscribed playlists lists them, and you can unsubscribe from there.
 - Made for the remote: big cards, clear focus, everything reachable with the D-pad.
 - Hold OK on a video for a quick menu: save it, remove it, go to the channel, or see related videos.
 - All your subscribed channels, A to Z, are in the photo menu at the top.
+- Search is the magnifying glass to the left of Subscriptions. Back always takes you to
+  Subscriptions first, and from there it closes the app.
 - Sign in by scanning a QR code with your phone.
 - **The YouTube button on your remote can open BeamTube.** Turn on BeamTube's Accessibility
   service once (Settings > YouTube button on the remote takes you there), press the button, and
@@ -282,7 +284,8 @@ phone yet.
 
 **Open YouTube links in BeamTube** (Android 12 and newer): in the system settings, open the YouTube
 app's "Open by default" page and turn off "Open supported links", then open BeamTube's page and add
-youtube.com, m.youtube.com and youtu.be.
+youtube.com, m.youtube.com and youtu.be. In BeamTube, Settings > YouTube links (phone and tablet)
+shows whether they're on and opens that page.
 
 **Turn the TV off at the end, and the remote's YouTube button** need BeamTube's Accessibility
 service: Settings > Accessibility > BeamTube. In BeamTube, Settings > YouTube button on the remote

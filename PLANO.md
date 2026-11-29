@@ -386,10 +386,9 @@ O YouTube só tem inscrição em canais; "salvar playlist" não gera feed. O Bea
    - *Versão 1.0.11 (2026-11-15), pedidos do Johan na TV* (ver "Como testar a 1.0.11"): no player, com os controles escondidos, esquerda e direita mexem direto na linha do tempo, cima abre no canal e baixo no tocar/pausar; nas abas, cada toque anda uma só (logo depois de ligar a TV, um toque pulava até a Busca); e as Recomendações e a Explore abrem na hora, com a lista da última vez (o que está à vista não pula: a lista nova entra logo abaixo) e um sorteio preparado antes, carregadas por trás uma aba de cada vez, com a primeira tela na frente.
    - *Versão 1.0.12 (2026-11-15), correção da 1.0.11* (ver "Como testar a 1.0.12"): a 1.0.11 fechava toda vez que abria, na TV e no celular (achado do Johan). As Recomendações, que desde a 1.0.11 abrem por trás logo depois das Inscrições, liam o `seen` antes de ele existir: o campo estava declarado depois do `init`, e o viewModelScope roda no Main.immediate, então a coleta começada no `init` rodou ali mesmo, dentro do construtor, e o achou nulo (NPE no `combine`, log da TCL pelo ADB). Os campos lidos no `init` agora vêm antes dele (Recomendações e Explore), e o `TabViewModelsTest` abre as abas que carregam por trás. No mesmo PR (o Johan escolheu esperar e juntar tudo): o texto do botão YouTube nos Ajustes da TV em passos numerados (descer até o fim da lista e escolher BeamTube); a linha "Open Accessibility settings" pula o atalho falso das TVs (`com.android.tv.frameworkpackagestubs`); nas TCL sem autoinício, os Ajustes avisam que o botão volta quando o app abre (ver "Botão YouTube do controle"); a legenda automática não sai mais da lista por engano; a tradução automática que o YouTube recusa (HTTP 429) dá lugar à legenda de verdade; e o MPD vai ao player sem as legendas do motor. Testando a versão de teste na TV (mesmo dia): a legenda que falhava na primeira conexão tem mais uma chance, a primeira seta abre o preview no lugar certo, e os cards da tela do fim têm todos a mesma altura, com a linha do canal.
    - *Versão 1.0.13 (2026-11-24), PRs #45 e #46 do Johan* (ver "Como testar a 1.0.13"): na TV, voltar ao app depois de um tempo, com a lista atualizada, abre a aba no topo com o foco no primeiro vídeo (trocar de aba, girar e mudar o idioma ainda guardam o lugar); os Recomendados voltam a mostrar o canal quando o YouTube manda um selo ("4K", "New") ou nada no lugar dele, no padrão das outras abas, com as listas já guardadas corrigidas ao abrir; e o desempenho geral (#46): leitura e gravação em segundo plano, JSON em streaming, miniaturas adiantadas só baixadas, um card recomposto por vídeo salvo, recursos sem uso fora do APK, perfil de início cobrindo a primeira tela e o player, o vídeo preparado fora da thread principal e o tique de 1 s só nas lives. Na revisão (2026-11-24): 410 testes passando, as 140 fotos de tela iguais antes e depois do #46, e um ajuste: o feed guardado na memória é esquecido no Sign out (`FeedCache.forget`), senão a mesma conta voltando abriria o feed apagado. O #46 entrou por um merge no branch da release, porque o squash do #45 deixou conflitos com ele (o resultado é a árvore do #46 sem mudanças).
-   - *Versão 1.0.14 (2026-11-29), pedido do Johan na TV* (ver "Como testar a 1.0.14"): tirar um vídeo do Watch later, de outra playlist dele ou do Histórico pelo menu do OK longo deixa o foco no vídeo que ocupa o lugar dele (o seguinte, ou o anterior se era o último), com a lista parada. Antes, o card sumia junto com o foco, que caía no topo da página, e o próximo toque começava de lá (`TvUi.VideoGrid`, teste `TvRemoveFocusTest`). No celular e no tablet, deslizar para tirar já deixava a lista no lugar, com o vídeo seguinte subindo; agora há um teste para isso (`RemoveKeepsPlaceTest`).
-   - *Versão 1.0.15 (2026-11-29), pedido do Johan* (ver "Como testar a 1.0.15"): segurar qualquer vídeo abre o menu do vídeo, no celular e na TV, com salvar no Watch later, ir para o canal e os **vídeos relacionados** àquele vídeo, uma tela nova (ver "Menu do vídeo" e "Relacionados"). No celular, segurar deixou de salvar direto; nas suas playlists, segurar e soltar sem arrastar abre o menu. A página do vídeo vem enquanto o menu está aberto. Fotos de tela antes e depois em `/mnt/project-files/beamtube-1.0.15/` (fora do repo); conferido no YouTube de verdade (sem login) que os relacionados chegam (`EngineOnlineTest.relatedVideosOfAVideoAndTheNextPage`: 10 fileiras de 3, uma delas com a playlist do próprio vídeo, sem continuação).
-
-   - *Próxima versão (depois da 1.0.14), pedido do Johan de 2026-11-29* (ver "Como testar a lista dos canais inscritos"): a lista dos canais inscritos, pelo ícone ao lado de Subscriptions no celular e no tablet e pelo menu da foto na TV, e a aba Channels na página de cada canal.
+   - *Versão 1.0.14 (2026-11-29), pedido do Johan na TV, nunca publicada sozinha: entrou na 1.0.15* (ver "Como testar a 1.0.14"): tirar um vídeo do Watch later, de outra playlist dele ou do Histórico pelo menu do OK longo deixa o foco no vídeo que ocupa o lugar dele (o seguinte, ou o anterior se era o último), com a lista parada. Antes, o card sumia junto com o foco, que caía no topo da página, e o próximo toque começava de lá (`TvUi.VideoGrid`, teste `TvRemoveFocusTest`). No celular e no tablet, deslizar para tirar já deixava a lista no lugar, com o vídeo seguinte subindo; agora há um teste para isso (`RemoveKeepsPlaceTest`).
+   - *Versão 1.0.15 (2026-11-29), pedidos do Johan do mesmo dia, publicada de uma vez* ("Pode fazer o merge de tudo e fazer uma release nova"; ver "Como testar a 1.0.15"): junta a 1.0.14 (#49) e os PRs #51 (menu do toque longo e relacionados), #50 (lupa da Busca e voltar até as Inscrições na TV), #52 (canais inscritos e aba Channels), #53 (links do YouTube nos Ajustes), #54 (ícone e banner da TV novos) e #48 (aviso do Play Protect no site e no README, e a prova de posse da chave em `assets/adi-registration.properties`), mesclados nessa ordem num branch da release (conflitos só de texto no PLANO.md, no README e nos imports e no `CompositionLocalProvider` do `AppRoot`, que agora dá `LocalOpenRelated` e `LocalOpenSubscribedChannels`). Do #51: segurar qualquer vídeo abre o menu do vídeo, no celular e na TV, com salvar no Watch later, ir para o canal e os **vídeos relacionados** àquele vídeo, uma tela nova (ver "Menu do vídeo" e "Relacionados"). No celular, segurar deixou de salvar direto; nas suas playlists, segurar e soltar sem arrastar abre o menu. A página do vídeo vem enquanto o menu está aberto. Fotos de tela antes e depois em `/mnt/project-files/beamtube-1.0.15/` (fora do repo); conferido no YouTube de verdade (sem login) que os relacionados chegam (`EngineOnlineTest.relatedVideosOfAVideoAndTheNextPage`: 10 fileiras de 3, uma delas com a playlist do próprio vídeo, sem continuação).
+     Do #52: a lista dos canais inscritos, pelo ícone ao lado de Subscriptions no celular e no tablet e pelo menu da foto na TV, e a aba Channels na página de cada canal. Do #50: na TV, a Busca virou uma lupa à esquerda das Inscrições (em cima no menu lateral), e "voltar" só fecha o app nas Inscrições. Do #53: no celular e no tablet, Settings > YouTube links diz se os links do YouTube abrem no BeamTube e abre a tela "Abrir por padrão" do Android. Do #54: a fresta à esquerda e a marca maior no ícone e no banner da TV, em WebP sem perda, sem degraus no degradê (quem tinha aumentado o ícone no launcher volta o zoom para o padrão).
 
 Extensão do Firefox: deixa de ser necessária para o "Assistir mais tarde", porque o motor acessa o real. Fica como ideia opcional para limpar o site.
 
@@ -399,6 +398,8 @@ Nenhuma no momento. Falta a rotina de atualização do motor (resto da etapa 6) 
 
 ## Como testar a 1.0.15
 
+### Menu do vídeo e relacionados (#51)
+
 1. Celular: nas Inscrições, segurar o dedo num vídeo: o menu abre ali, com "Save to Watch later", "Go to channel" (com o nome do canal) e "Related videos". Soltar não abre o vídeo.
 2. Celular: "Save to Watch later" salva, com o aviso e o marcador, como o toque longo fazia antes. Segurar de novo mostra "Remove from Watch later".
 3. Celular: "Related videos" abre a tela com o título do vídeo em cima e os relacionados (sem o próprio vídeo, sem Shorts, sem os canais bloqueados). Os vídeos aparecem logo, porque a página veio enquanto o menu estava aberto. Segurar um deles e "Related videos" de novo segue a corrente; voltar volta tela por tela.
@@ -407,13 +408,7 @@ Nenhuma no momento. Falta a rotina de atualização do motor (resto da etapa 6) 
 6. TV: segurar OK num vídeo: o menu tem "Related videos" depois de "Go to channel"; descer duas vezes e OK abre os relacionados, com o foco no primeiro vídeo. "Voltar" volta para a lista de onde veio.
 7. Português e espanhol: "Vídeos relacionados"/"Videos relacionados" no menu e no título da tela.
 
-## Como testar a 1.0.14
-
-1. TV: abrir Watch later, descer algumas fileiras, segurar OK num vídeo e escolher "Remove from this playlist": o vídeo some, o seguinte vem para o lugar dele já com o foco, e a lista não sobe. Tirar mais um logo em seguida: o mesmo.
-2. TV: tirar o último vídeo da lista: o foco vai para o anterior. Tirar o primeiro: o foco fica no novo primeiro.
-3. TV: o mesmo numa outra playlist sua e no Histórico ("Remove from history").
-4. Celular: numa playlist sua, no meio da lista, deslizar um vídeo para a esquerda: a lista fica no lugar, o seguinte sobe, e o Undo devolve o vídeo ao mesmo lugar.
-## Como testar a lista dos canais inscritos
+### A lista dos canais inscritos (#52)
 
 1. Celular: nas Inscrições, o ícone ao lado do nome abre "Subscribed channels", com todos os canais de A a Z; tocar num abre o canal. Ele não aparece nas outras abas.
 2. Tablet deitado: o mesmo ícone, e a lista em várias colunas.
@@ -423,7 +418,16 @@ Nenhuma no momento. Falta a rotina de atualização do motor (resto da etapa 6) 
 6. Página de um canal que mostra outros canais (por exemplo, o Veritasium): a aba Channels depois de Videos e Playlists, com a foto e o nome de cada um; tocar abre o canal. Num canal que não mostra nenhum, a aba não aparece.
 7. Com o app em português e em espanhol: "Canais inscritos"/"Canales suscritos" e a aba "Canais"/"Canales", com o botão de inscrição na mesma linha.
 8. Convidado: nem o ícone (ele não tem as Inscrições) nem a linha no menu da foto.
-## Como testar: links do YouTube no BeamTube
+
+### Lupa da Busca e voltar na TV (#50)
+
+1. TV, abas em cima: a lupa fica à esquerda de Subscriptions, sem a aba "Search" em texto; o app abre nas Inscrições. Ir para a esquerda até a lupa abre a Busca, como as outras abas.
+2. TV, menu lateral (Settings > Layout > Side menu): a lupa fica em cima, acima de Subscriptions.
+3. TV: numa aba que não é a das Inscrições (Recommended, a Busca, Settings), "voltar" leva às Inscrições com o foco na aba delas; mais um "voltar" fecha o app. No conteúdo de uma aba, "voltar" primeiro sobe até as abas, como antes.
+4. TV: as páginas de playlist e de canal continuam voltando para a aba de onde vieram.
+5. Convidado: só a Busca; "voltar" nela fecha o app.
+
+### Links do YouTube no BeamTube (#53)
 
 1. Celular com Android 12 ou mais novo: Settings, grupo "YouTube links", logo antes de "Links from other apps". Sem nada marcado, a linha "Open in BeamTube" diz "Off" e "They open in the browser or another app", inteiro, com os passos embaixo.
 2. Tocar na linha: abre a tela "Abrir por padrão" do BeamTube nos ajustes do Android.
@@ -431,6 +435,19 @@ Nenhuma no momento. Falta a rotina de atualização do motor (resto da etapa 6) 
 4. Marcar só uma parte: "Some", com os endereços que faltam.
 5. Tocar num link do YouTube no WhatsApp ou no navegador: abre no BeamTube.
 6. Na TV, o grupo não aparece.
+
+### Ícone e banner da TV (#54)
+
+1. Celular: o ícone do BeamTube com a fresta à esquerda e a marca maior, o facho chegando à borda direita, e o brilho sem degraus. Com o Kiri, voltar o "Zoom do desenho" do BeamTube para "Padrão" depois de instalar, senão ele aumenta e desloca o desenho de novo.
+2. As sete cores do ícone (Settings > App icon) com a mesma posição; o ícone monocromático do Android 13+ também.
+3. TV: o banner na tela inicial com a mesma fresta e o facho encostando na borda.
+
+## Como testar a 1.0.14
+
+1. TV: abrir Watch later, descer algumas fileiras, segurar OK num vídeo e escolher "Remove from this playlist": o vídeo some, o seguinte vem para o lugar dele já com o foco, e a lista não sobe. Tirar mais um logo em seguida: o mesmo.
+2. TV: tirar o último vídeo da lista: o foco vai para o anterior. Tirar o primeiro: o foco fica no novo primeiro.
+3. TV: o mesmo numa outra playlist sua e no Histórico ("Remove from history").
+4. Celular: numa playlist sua, no meio da lista, deslizar um vídeo para a esquerda: a lista fica no lugar, o seguinte sobe, e o Undo devolve o vídeo ao mesmo lugar.
 
 ## Como testar a 1.0.13
 
