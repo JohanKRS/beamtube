@@ -2,11 +2,15 @@ package ytslim.data
 
 import android.util.Log
 import com.liskovsoft.youtubeapi.common.helpers.PostDataHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import okio.ByteString.Companion.decodeBase64
+import java.io.File
 
 /** Feed de Inscrições (canais) e a lista de canais inscritos. */
 object FeedRepository {
@@ -37,8 +41,40 @@ object FeedRepository {
             ChannelPhotos.putAll(channels.mapNotNull { c -> c.thumbnailUrl?.let { c.id to it } }.toMap())
             channels
         }.onFailure { Log.w(TAG, "couldn't read the subscribed channels", it) }
-            .getOrNull()?.also { lastChannels = System.currentTimeMillis() to it }
+            .getOrNull()?.also {
+                lastChannels = System.currentTimeMillis() to it
+                saveChannels(it)
+            }
     }
+
+    /**
+     * Os canais inscritos da última leitura, guardados no aparelho: a lista dos canais abre na hora
+     * com eles enquanto a nova chega. Ficam na pasta das listas ([ListCache.DIR]), que sair da conta apaga.
+     */
+    suspend fun savedChannels(): List<Channel>? = io {
+        runCatching { channelsFile().readJson(SavedChannels.serializer()) }.getOrNull()
+    }?.channels?.map { Channel(it.id, it.name, null, it.photo) }?.takeIf { it.isNotEmpty() }
+
+    private fun saveChannels(channels: List<Channel>) {
+        val target = channelsFile()
+        val saved = SavedChannels(channels.map { SavedChannel(it.id, it.title, it.thumbnailUrl) })
+        AppScope.launch(Dispatchers.IO) {
+            runCatching {
+                target.parentFile?.mkdirs()
+                target.writeJson(SavedChannels.serializer(), saved)
+            }
+        }
+    }
+
+    private fun channelsFile() = File(Users.file(ListCache.DIR), CHANNELS_FILE)
+
+    @Serializable
+    private class SavedChannels(val channels: List<SavedChannel>)
+
+    @Serializable
+    private class SavedChannel(val id: String, val name: String, val photo: String? = null)
+
+    private const val CHANNELS_FILE = "subscribed-channels.json"
 
     /** A inscrição num canal mudou: a próxima leitura da lista vai à conta. */
     fun forgetChannels() {

@@ -136,6 +136,9 @@ are videos you've already watched.
 The date, duration and sort filters work here too, so "60 minutes or more, before 2018" is a
 perfectly good way to spend an evening.
 
+You can browse those lists yourself, too: a channel's page has a Channels tab with the channels it
+features.
+
 <p align="center">
   <img src="docs/screenshots/tv-explore.jpg" alt="Explore on TV" width="66%">
   <img src="docs/screenshots/phone-explore.jpg" alt="Explore on a phone" width="22%">
@@ -178,7 +181,10 @@ Subscribed playlists lists them, and you can unsubscribe from there.
 ## On the TV
 
 - Made for the remote: big cards, clear focus, everything reachable with the D-pad.
-- Hold OK on a video for a quick menu: save it, remove it, or go to the channel.
+- Hold OK on a video for a quick menu: save it, remove it, go to the channel, or see related videos.
+- All your subscribed channels, A to Z, are in the photo menu at the top.
+- Search is the magnifying glass to the left of Subscriptions. Back always takes you to
+  Subscriptions first, and from there it closes the app.
 - Sign in by scanning a QR code with your phone.
 - **The YouTube button on your remote can open BeamTube.** Turn on BeamTube's Accessibility
   service once (Settings > YouTube button on the remote takes you there), press the button, and
@@ -202,7 +208,9 @@ Subscribed playlists lists them, and you can unsubscribe from there.
 
 - Double-tap the sides of the video to skip 10 seconds; keep tapping to add more.
 - Swipe sideways to switch tabs, pull down to refresh.
-- Long-press a thumbnail to save it to Watch later.
+- Long-press a video for the same menu as on the TV: save it to Watch later, go to the channel, or see
+  related videos. In your own playlists, long-press and drag to reorder.
+- The icon next to Subscriptions lists all your subscribed channels, A to Z.
 - The player turns by itself to fit the video, and a button switches orientation.
 - On tablets, three columns in portrait and a side rail in landscape.
 
@@ -256,12 +264,28 @@ Android TV).
 2. Open BeamTube and sign in with the code on [youtube.com/activate](https://youtube.com/activate)
    (on TV, scan the QR code). You sign in on Google's own page; BeamTube never sees your password.
 
+**If Play Protect blocks the install.** On some phones, Google Play Protect stops BeamTube with a
+message like "This app can request access to sensitive data". That's not because BeamTube is
+harmful. In some countries, Brazil among them, Play Protect
+[blocks any app installed from a browser, a messaging app or a file manager when it has an Accessibility service](https://developers.google.com/android/play-protect/warning-dev-guidance),
+because scam apps abuse that service. BeamTube has one only for the TV (turning the TV off at the
+end, and the remote's YouTube button). So it can install on one device and be blocked on another:
+it depends on the country, on how you install it and on whether Google has turned this on for that
+phone yet.
+
+- If Play Protect only asks to scan the app, let it scan and then install.
+- If it blocks it, turn Play Protect off for a moment: in the Play Store, tap your profile picture,
+  then Play Protect > Settings (⚙) and turn off "Scan apps with Play Protect". Install BeamTube and
+  turn it back on. Do the same if an update is blocked later.
+- From a computer, `adb install beamtube-X.Y.Z.apk` also works and isn't blocked this way.
+
 **Updates:** with [Obtainium](https://github.com/ImranR98/Obtainium), add
 `https://github.com/JohanKRS/beamtube` and BeamTube updates itself from the releases here.
 
 **Open YouTube links in BeamTube** (Android 12 and newer): in the system settings, open the YouTube
 app's "Open by default" page and turn off "Open supported links", then open BeamTube's page and add
-youtube.com, m.youtube.com and youtu.be.
+youtube.com, m.youtube.com and youtu.be. In BeamTube, Settings > YouTube links (phone and tablet)
+shows whether they're on and opens that page.
 
 **Turn the TV off at the end, and the remote's YouTube button** need BeamTube's Accessibility
 service: Settings > Accessibility > BeamTube. In BeamTube, Settings > YouTube button on the remote

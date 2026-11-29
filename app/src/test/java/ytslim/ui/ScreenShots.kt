@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.activity.ComponentActivity
@@ -53,7 +54,9 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.performSemanticsAction
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -621,6 +624,192 @@ class ScreenShots {
         }
     }
 
+    /**
+     * Tirar um vídeo do Watch later na TV pelo menu do OK longo (pedido do Johan, 2026-11-29), na
+     * 4ª fileira: com o menu aberto e logo depois de tirar.
+     */
+    private fun tvRemoveShot(name: String, remove: Boolean) = shot(name, action = {
+        val key = { code: Int ->
+            compose.runOnUiThread {
+                compose.activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code))
+                compose.activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code))
+            }
+            compose.waitForIdle()
+        }
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        val title = compose.onNode(hasText(videos[0].title)).fetchSemanticsNode().boundsInRoot
+        val focusable = androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Focused)
+        val card = compose.onAllNodes(focusable).fetchSemanticsNodes()
+            .filter { it.boundsInRoot.bottom <= title.top + 1 && it.boundsInRoot.left in (title.left - 8)..(title.left + 8) }
+            .maxBy { it.boundsInRoot.bottom }
+        compose.onNode(androidx.compose.ui.test.SemanticsMatcher("card") { it.id == card.id }).requestFocus()
+        compose.waitForIdle()
+        repeat(3) { key(android.view.KeyEvent.KEYCODE_DPAD_DOWN) }
+        key(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.mainClock.advanceTimeBy(1_000)
+        val ok = android.view.KeyEvent.KEYCODE_DPAD_CENTER
+        compose.runOnUiThread { compose.activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, ok)) }
+        compose.mainClock.advanceTimeBy(ytslim.ui.tv.OkHold.HOLD_MS + 100)
+        compose.runOnUiThread { compose.activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, ok)) }
+        compose.waitForIdle()
+        if (remove) {
+            compose.onNode(hasText("Remove from this playlist")).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            compose.waitForIdle()
+            // A grade anima a troca de lugar dos cards: a foto sai com eles já parados.
+            compose.mainClock.advanceTimeBy(1_000)
+        }
+    }) {
+        val list = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(videos) }
+        TvUi.Theme {
+            Column(Modifier.fillMaxSize().padding(start = 48.dp, end = 48.dp, top = 26.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.tv.material3.Text("Watch later", style = androidx.tv.material3.MaterialTheme.typography.headlineMedium)
+                    Spacer(Modifier.size(24.dp))
+                    androidx.tv.material3.OutlinedButton(onClick = {}) { androidx.tv.material3.Text("Reorder") }
+                }
+                Spacer(Modifier.height(24.dp))
+                TvUi.VideoGrid(
+                    feed(list.value), "", {}, {}, null, takeFocus = false, onFocusTaken = {}, showSaved = false,
+                    onRemove = { gone -> list.value = list.value.filterNot { it.id == gone.id } },
+                    removeLabel = "Remove from this playlist",
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvRemoveMenu() = tvRemoveShot("tv-remove-menu", remove = false)
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvRemoveAfter() = tvRemoveShot("tv-remove-after", remove = true)
+
+    /**
+     * O toque longo num vídeo (1.0.15, pedido do Johan): segurando o dedo no segundo vídeo das
+     * Inscrições, o menu abre ali, com salvar, o canal e os relacionados. Até a 1.0.14, segurar
+     * salvava direto no Watch later, com o aviso embaixo.
+     */
+    private fun phoneHoldShot(name: String) = shot(name, action = {
+        compose.onAllNodes(hasClickAction() and hasAnyChild(hasText(videos[1].title)), useUnmergedTree = true).onFirst().performTouchInput {
+            down(androidx.compose.ui.geometry.Offset(width * 0.62f, height * 0.3f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            up()
+        }
+        compose.mainClock.advanceTimeBy(400)
+    }) {
+        CompositionLocalProvider(LocalOpenRelated provides {}) {
+            MobileUi.Theme {
+                Box(Modifier.fillMaxSize()) {
+                    MobileUi.Home(HomeTab.SUBSCRIPTIONS, {}, {}) { MobileUi.VideoGrid(feed(), "", {}, {}, {}) }
+                    MobileUi.NoticePill(Notices.current.collectAsState().value)
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneHold() = phoneHoldShot("phone-hold")
+
+    @Test
+    @Config(qualifiers = "pt-w411dp-h891dp-xxhdpi")
+    fun phoneHoldPortuguese() = phoneHoldShot("phone-hold-pt")
+
+    /** Nas suas playlists, segurar e soltar sem arrastar abre o menu (sem o salvar: lá, tirar é deslizar). */
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneWatchLaterHold() = shot("phone-watch-later-hold", action = {
+        compose.onAllNodes(hasClickAction() and hasAnyChild(hasText(videos[10].title)), useUnmergedTree = true).onFirst().performTouchInput {
+            down(centerLeft + androidx.compose.ui.geometry.Offset(width * 0.3f, 0f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            up()
+        }
+        compose.mainClock.advanceTimeBy(400)
+    }) {
+        CompositionLocalProvider(LocalOpenRelated provides {}) {
+            MobileUi.Theme {
+                MobileUi.DetailFrame("Watch later", navigation = { MobileUi.BackButton {} }) {
+                    MobileUi.VideoRows(
+                        feed(videos.drop(8)), {}, {}, {}, showSaved = false, header = null, onRemove = {},
+                        onMove = { _, _ -> }, onDrop = {}, onMoveToTop = {},
+                    )
+                }
+            }
+        }
+    }
+
+    /** O vídeo de onde se veio nos relacionados: o "But what is a neural network?", do 3Blue1Brown. */
+    private val relatedFrom: Video get() = videos.first { it.id == "aircAruvnKk" }
+
+    /** Os relacionados de [relatedFrom]: os do mesmo canal primeiro, como o YouTube costuma mandar. */
+    private val related: List<Video>
+        get() = (videos.filter { it.channelName == "3Blue1Brown" } + videos).filter { it.id != relatedFrom.id }.distinctBy { it.id }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneRelated() = shot("phone-related") {
+        MobileUi.Theme {
+            MobileUi.RelatedPage(relatedFrom.title, UiState.Ready(feed(related)), {}, {}, {}, {}, {})
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "es-w411dp-h891dp-xxhdpi")
+    fun phoneRelatedLoadingSpanish() = shot("phone-related-loading-es") {
+        MobileUi.Theme {
+            MobileUi.RelatedPage(relatedFrom.title, UiState.Loading, {}, {}, {}, {}, {})
+        }
+    }
+
+    /** O OK longo no segundo vídeo das Inscrições, na TV: o menu com salvar, o canal e os relacionados. */
+    private fun tvHoldShot(name: String) = shot(name, action = {
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        val title = compose.onNode(hasText(videos[1].title)).fetchSemanticsNode().boundsInRoot
+        val focusable = androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Focused)
+        val card = compose.onAllNodes(focusable).fetchSemanticsNodes()
+            .filter { it.boundsInRoot.bottom <= title.top + 1 && it.boundsInRoot.left in (title.left - 8)..(title.left + 8) }
+            .maxBy { it.boundsInRoot.bottom }
+        compose.onNode(androidx.compose.ui.test.SemanticsMatcher("card") { it.id == card.id }).requestFocus()
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(1_000)
+        val ok = android.view.KeyEvent.KEYCODE_DPAD_CENTER
+        compose.runOnUiThread { compose.activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, ok)) }
+        compose.mainClock.advanceTimeBy(ytslim.ui.tv.OkHold.HOLD_MS + 100)
+        compose.runOnUiThread { compose.activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, ok)) }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(400)
+    }) {
+        CompositionLocalProvider(LocalOpenRelated provides {}) {
+            TvUi.Theme {
+                TvUi.Home(HomeTab.SUBSCRIPTIONS, {}, {}) {
+                    TvUi.VideoGrid(feed(), "", {}, {}, {}, takeFocus = false, onFocusTaken = {})
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvHold() = tvHoldShot("tv-hold")
+
+    @Test
+    @Config(qualifiers = "es-w960dp-h540dp-land-television-xhdpi")
+    fun tvHoldSpanish() = tvHoldShot("tv-hold-es")
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvRelated() = shot("tv-related", action = {
+        // Uma tecla põe o Compose no modo de teclado, para o foco aparecer (ele já está no primeiro vídeo).
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        compose.mainClock.advanceTimeBy(1_000)
+    }) {
+        TvUi.Theme {
+            TvUi.RelatedPage(relatedFrom.title, UiState.Ready(feed(related)), {}, {}, {}, {})
+        }
+    }
+
     /** A tela de tópicos de uma instalação nova, com algumas sugestões já marcadas ([picks] falso: nenhuma). */
     private fun topicsVm(lessStep: Boolean, picks: Boolean = true): TopicsViewModel {
         val vm = TopicsViewModel()
@@ -846,10 +1035,10 @@ class ScreenShots {
         shot(name, action) {
             TvUi.Theme {
                 TvUi.Home(current.value, onTab = { current.value = it }, onReload = {}) { shown ->
-                    if (shown == HomeTab.SETTINGS) {
-                        TvUi.Settings(SettingsViewModel(), {}, {}, {}, {})
-                    } else {
-                        TvUi.VideoGrid(feed(), "", {}, {}, {}, takeFocus = takeFocus, onFocusTaken = {})
+                    when (shown) {
+                        HomeTab.SETTINGS -> TvUi.Settings(SettingsViewModel(), {}, {}, {}, {})
+                        HomeTab.SEARCH -> TvUi.Search(SearchViewModel(), {}, {}, {})
+                        else -> TvUi.VideoGrid(feed(), "", {}, {}, {}, takeFocus = takeFocus, onFocusTaken = {})
                     }
                 }
             }
@@ -934,6 +1123,56 @@ class ScreenShots {
         MobileUi.Theme { MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(SettingsViewModel(), {}, {}, {}, {}) } }
     }
 
+    /** Os endereços do manifesto, como o Android os devolve. */
+    private val YOUTUBE_HOSTS = listOf("youtu.be", "m.youtube.com", "youtube.com", "www.youtube.com", "music.youtube.com")
+
+    /**
+     * O grupo "YouTube links" dos Ajustes do celular (pedido do Johan, 2026-11-29), entre as
+     * legendas e os links de outros apps. O Robolectric não tem o serviço de verificação de
+     * domínios: o estado vem de [YouTubeLinks.forTests].
+     */
+    private fun linksShot(name: String, status: YouTubeLinks.Status?) {
+        YouTubeLinks.forTests = status
+        try {
+            shot(name, action = {
+                compose.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToKey("captions")
+            }) {
+                MobileUi.Theme { MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(SettingsViewModel(), {}, {}, {}, {}) } }
+            }
+        } finally {
+            YouTubeLinks.forTests = null
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "pt-w411dp-h891dp-xxhdpi")
+    fun phoneSettingsLinksPortuguese() = linksShot(
+        "phone-settings-links-pt",
+        YouTubeLinks.status(allowed = true, hosts = YOUTUBE_HOSTS.associateWith { false }),
+    )
+
+    /** Tela estreita e letra maior (o S24 Ultra do Johan cortava o texto da linha em duas linhas). */
+    @Test
+    @Config(qualifiers = "pt-w360dp-h800dp-xxhdpi", fontScale = 1.3f)
+    fun phoneSettingsLinksNarrowPortuguese() = linksShot(
+        "phone-settings-links-narrow-pt",
+        YouTubeLinks.status(allowed = true, hosts = YOUTUBE_HOSTS.associateWith { false }),
+    )
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneSettingsLinksSome() = linksShot(
+        "phone-settings-links-some",
+        YouTubeLinks.status(allowed = true, hosts = YOUTUBE_HOSTS.associateWith { it == "youtube.com" || it == "www.youtube.com" }),
+    )
+
+    @Test
+    @Config(qualifiers = "es-w411dp-h891dp-xxhdpi")
+    fun phoneSettingsLinksOnSpanish() = linksShot(
+        "phone-settings-links-on-es",
+        YouTubeLinks.status(allowed = true, hosts = YOUTUBE_HOSTS.associateWith { it != "music.youtube.com" }),
+    )
+
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun tvSettings() = shot("tv-settings") {
@@ -948,6 +1187,35 @@ class ScreenShots {
     fun tvSearch() = shot("tv-search") {
         TvUi.Theme { TvUi.Home(HomeTab.SEARCH, {}, {}) { TvUi.Search(SearchViewModel(), {}, {}, {}) } }
     }
+
+    /**
+     * A lupa da Busca à esquerda das Inscrições (pedido do Johan, 2026-11-29), com o foco nela: como
+     * as outras abas, o foco abre a Busca.
+     */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvSearchIconFocused() {
+        val current = androidx.compose.runtime.mutableStateOf(HomeTab.SUBSCRIPTIONS)
+        shot("tv-search-icon-focused", action = {
+            compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+            compose.onNode(androidx.compose.ui.test.hasContentDescription("Search") and hasClickAction(), useUnmergedTree = false).requestFocus()
+        }) {
+            TvUi.Theme {
+                TvUi.Home(current.value, onTab = { current.value = it }, onReload = {}) { shown ->
+                    if (shown == HomeTab.SEARCH) {
+                        TvUi.Search(SearchViewModel(), {}, {}, {})
+                    } else {
+                        TvUi.VideoGrid(feed(), "", {}, {}, {}, takeFocus = false, onFocusTaken = {})
+                    }
+                }
+            }
+        }
+    }
+
+    /** O mesmo no menu lateral, onde a lupa fica acima das Inscrições. */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvSideMenuSearchFocused() = tvSideMenuShot("tv-side-menu-search-focused", action = { focusSideItem("Search") })
 
     /** Os tópicos de ver mais e ver menos, um por um, na tela própria (1.0.8). */
     private fun withTopics(name: String, action: () -> Unit = {}, content: @Composable () -> Unit) {
@@ -1193,6 +1461,116 @@ class ScreenShots {
         shot("tablet-guest") {
             MobileUi.Theme { MobileUi.Home(HomeTab.SEARCH, {}, {}) { MobileUi.Search(SearchViewModel(), {}, {}, {}) } }
         }
+    }
+
+    // ---- Os canais inscritos e a aba Channels na página do canal (pedido do Johan, 2026-11-29) ----
+
+    /** Os canais inscritos de mentira: os dos vídeos e mais alguns, com as fotos de `avatars/`. */
+    private val subscribedChannels: List<ytslim.data.Channel> by lazy {
+        val fromVideos = videos.mapNotNull { v -> v.channelId?.let { it to v.channelName.orEmpty() } }.distinct()
+        val more = listOf(
+            "Real Engineering", "Tom Scott", "Vsauce", "SmarterEveryDay", "Steve Mould", "Wendover Productions",
+            "Half as Interesting", "Practical Engineering", "Stand-up Maths", "PBS Space Time", "MinutePhysics",
+            "Jeff Geerling", "Technology Connections", "Ben Eater", "Sebastian Lague", "NileRed", "Applied Science",
+            "Two Minute Papers", "Captain Disillusion", "Map Men", "Hank Green", "Linus Tech Tips", "Tasting History",
+            "Adam Ragusea", "Kitchen Science Lab", "Mustard",
+        ).map { name -> "UC" + name.filter { it.isLetterOrDigit() }.take(22) to name }
+        sortedChannels((fromVideos + more).map { (id, name) -> ytslim.data.Channel(id, name, null, "avatar:$id") })
+    }
+
+    /** Os canais que a página do Veritasium mostra. */
+    private val featuredChannels: List<ytslim.data.Channel> by lazy {
+        val names = listOf("3Blue1Brown", "Steve Mould", "Physics Girl", "SmarterEveryDay", "Real Engineering", "Tom Scott", "Primer", "MinutePhysics")
+        names.map { name ->
+            subscribedChannels.firstOrNull { it.title == name }
+                ?: ("UC" + name.filter { it.isLetterOrDigit() }).let { ytslim.data.Channel(it, name, null, "avatar:$it") }
+        }
+    }
+
+    private fun channelWithChannels(subscribed: Boolean) = Triple(
+        "Veritasium",
+        UiState.Ready(
+            ChannelViewModel.Content(
+                feed((videos.filter { it.channelName == "Veritasium" } + videos.drop(8)).distinctBy { it.id }),
+                playlists.drop(1),
+                featuredChannels,
+            ),
+        ),
+        Subscription.Shown(subscribed = subscribed),
+    )
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneSubscribedChannels() = shot("phone-subscribed-channels") {
+        MobileUi.Theme { MobileUi.SubscribedChannelsPage(UiState.Ready(subscribedChannels), {}, {}, {}) }
+    }
+
+    @Test
+    @Config(qualifiers = "es-w411dp-h891dp-xxhdpi")
+    fun phoneSubscribedChannelsSpanish() = shot("phone-subscribed-channels-es") {
+        MobileUi.Theme { MobileUi.SubscribedChannelsPage(UiState.Ready(subscribedChannels), {}, {}, {}) }
+    }
+
+    @Test
+    @Config(qualifiers = "w1480dp-h924dp-xhdpi")
+    fun tabletSubscribedChannels() = shot("tablet-subscribed-channels") {
+        MobileUi.Theme { MobileUi.SubscribedChannelsPage(UiState.Ready(subscribedChannels), {}, {}, {}) }
+    }
+
+    /** A lista na TV: o foco entra sozinho no primeiro canal (uma tecla põe o Compose no modo de teclado). */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvSubscribedChannels() = shot("tv-subscribed-channels", action = {
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+    }) {
+        TvUi.Theme { TvUi.SubscribedChannelsPage(UiState.Ready(subscribedChannels), {}, {}) }
+    }
+
+    @Test
+    @Config(qualifiers = "pt-w960dp-h540dp-land-television-xhdpi")
+    fun tvSubscribedChannelsPortuguese() = shot("tv-subscribed-channels-pt") {
+        TvUi.Theme { TvUi.SubscribedChannelsPage(UiState.Ready(subscribedChannels), {}, {}) }
+    }
+
+    /** O menu da foto na TV, com a lista dos canais inscritos na primeira linha. */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvUsersMenuChannels() = tvUsersShot("tv-users-menu-channels", 0, HomeTab.SUBSCRIPTIONS, action = { focusPhoto(open = true) })
+
+    @Test
+    @Config(qualifiers = "pt-w411dp-h891dp-xxhdpi")
+    fun phoneSubscriptionsChannelsButtonPortuguese() = shot("phone-subscriptions-channels-pt") {
+        MobileUi.Theme { MobileUi.Home(HomeTab.SUBSCRIPTIONS, {}, {}) { MobileUi.VideoGrid(feed(), "", {}, {}, {}) } }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneChannelChannels() = shot("phone-channel-channels") {
+        val (title, state, subscription) = channelWithChannels(subscribed = true)
+        MobileUi.Theme { MobileUi.ChannelPage(title, state, false, subscription, {}, {}, {}, null, {}, {}, {}, {}, initialTab = 2) }
+    }
+
+    /** As três abas e o botão de inscrição numa linha, nos textos mais compridos. */
+    @Test
+    @Config(qualifiers = "pt-w411dp-h891dp-xxhdpi")
+    fun phoneChannelChannelsPortuguese() = shot("phone-channel-channels-pt") {
+        val (title, state, subscription) = channelWithChannels(subscribed = true)
+        MobileUi.Theme { MobileUi.ChannelPage(title, state, false, subscription, {}, {}, {}, null, {}, {}, {}, {}, initialTab = 2) }
+    }
+
+    @Test
+    @Config(qualifiers = "es-w411dp-h891dp-xxhdpi")
+    fun phoneChannelChannelsSpanish() = shot("phone-channel-channels-es") {
+        val (title, state, subscription) = channelWithChannels(subscribed = false)
+        MobileUi.Theme { MobileUi.ChannelPage(title, state, false, subscription, {}, {}, {}, null, {}, {}, {}, {}, initialTab = 2) }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvChannelChannels() = shot("tv-channel-channels") {
+        val (title, state, subscription) = channelWithChannels(subscribed = true)
+        TvUi.Theme { TvUi.ChannelPage(title, state, false, subscription, {}, {}, {}, {}, {}, {}, initialTab = 2) }
     }
 
     private fun tvUsersShot(name: String, user: Int?, tab: HomeTab, side: Boolean = false, action: () -> Unit = {}) {

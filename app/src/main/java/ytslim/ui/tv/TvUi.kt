@@ -59,11 +59,13 @@ import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Subscriptions
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -166,6 +168,7 @@ import ytslim.data.Users
 import ytslim.data.Channel
 import ytslim.data.PlaybackRepository
 import ytslim.data.Playlist
+import ytslim.data.RelatedVideos
 import ytslim.data.SavedVideos
 import ytslim.data.SearchFilters
 import ytslim.data.SearchItem
@@ -187,6 +190,10 @@ import ytslim.ui.HistoryViewModel
 import ytslim.ui.HomeTab
 import ytslim.ui.LightSlit
 import ytslim.ui.LocalAddAccount
+import ytslim.ui.LocalOpenRelated
+import ytslim.ui.LocalOpenSubscribedChannels
+import ytslim.ui.SubscribedChannelsViewModel
+import ytslim.ui.channelPhoto
 import ytslim.ui.LocalSession
 import ytslim.ui.homeTabs
 import ytslim.ui.monogramOf
@@ -213,6 +220,7 @@ import ytslim.ui.PrefetchThumbnails
 import ytslim.ui.SeenRows
 import ytslim.ui.QrCode
 import ytslim.ui.RecommendedViewModel
+import ytslim.ui.RelatedViewModel
 import ytslim.ui.Screens
 import ytslim.ui.SearchFilterChoice
 import ytslim.ui.SearchViewModel
@@ -351,7 +359,7 @@ private val GlowCardScale = CardDefaults.scale(focusedScale = 1.06f)
 private val CircleCardShape = CardDefaults.shape(CircleShape)
 private val UserCardScale = CardDefaults.scale(focusedScale = 1.12f)
 private val TitleBarStyle = TypeScale.titleLarge.copy(fontSize = 22.sp, letterSpacing = (-0.2).sp)
-private val ChannelTabLabels = listOf(R.string.channel_videos, R.string.channel_playlists)
+private val ChannelTabLabels = listOf(R.string.channel_videos, R.string.channel_playlists, R.string.channel_channels)
 
 /** Interface da Android TV: D-pad, foco visível e cards maiores (Compose for TV). */
 object TvUi : Screens {
@@ -461,28 +469,41 @@ object TvUi : Screens {
         }
     }
 
+    /**
+     * As abas da TV, na ordem da fileira. A Busca é a lupa à esquerda das Inscrições (pedido do Johan,
+     * 2026-11-29; até a 1.0.14 era a aba "Search", em quarto), mas o app continua abrindo nas
+     * Inscrições ([homeTabOf]).
+     */
     private val allTabs = listOf(
+        HomeTab.SEARCH to R.string.tab_search,
         HomeTab.SUBSCRIPTIONS to R.string.tab_subscriptions,
         HomeTab.RECOMMENDED to R.string.tab_recommended,
         HomeTab.EXPLORE to R.string.tab_explore,
-        HomeTab.SEARCH to R.string.tab_search,
         HomeTab.PLAYLISTS to R.string.tab_playlists,
         HomeTab.HISTORY to R.string.tab_history,
         HomeTab.SETTINGS to R.string.tab_settings,
     )
 
     /**
-     * O menu lateral ([TvLayout.SIDE_MENU]): os ícones do trilho do tablet deitado, na mesma ordem,
-     * com a Busca no meio das abas. Os Ajustes ficam no pé do trilho.
+     * O menu lateral ([TvLayout.SIDE_MENU]): os ícones do trilho do tablet deitado, na ordem das abas
+     * de cima, com a lupa da Busca acima das Inscrições (até a 1.0.14, no meio, como no tablet). Os
+     * Ajustes ficam no pé do trilho.
      */
     private val sideTabs = listOf(
+        HomeTab.SEARCH to Icons.Outlined.Search,
         HomeTab.SUBSCRIPTIONS to Icons.Outlined.Subscriptions,
         HomeTab.RECOMMENDED to Icons.Outlined.Explore,
         HomeTab.EXPLORE to Icons.Outlined.GridView,
-        HomeTab.SEARCH to Icons.Outlined.Search,
         HomeTab.PLAYLISTS to Icons.AutoMirrored.Outlined.PlaylistPlay,
         HomeTab.HISTORY to Icons.Outlined.History,
     )
+
+    /**
+     * A aba do início, onde o app abre e onde o voltar para antes de fechar: as Inscrições, ou a
+     * Busca para o convidado, que só tem ela.
+     */
+    private fun homeTabOf(tabs: List<HomeTab>): HomeTab =
+        if (HomeTab.SUBSCRIPTIONS in tabs) HomeTab.SUBSCRIPTIONS else tabs.first()
 
     @Composable
     override fun Home(tab: HomeTab, onTab: (HomeTab) -> Unit, onReload: (HomeTab) -> Unit, content: @Composable (HomeTab) -> Unit) {
@@ -495,14 +516,31 @@ object TvUi : Screens {
         // está escolhida). Vale nas abas de cima e no menu lateral.
         val pressedTab = remember { mutableStateOf<HomeTab?>(null) }
         val selectedTab = remember { FocusRequester() }
-        // Voltar, de dentro do conteúdo, vai para as abas (ou o menu lateral); nelas, sai do app.
-        BackHandler(enabled = !tabsFocused) { runCatching { selectedTab.requestFocus() } }
         // O convidado só tem a busca ([homeTabs]), nos dois layouts.
         val allowed = remember { homeTabs() }
         val tabs = remember(allowed) { allTabs.filter { it.first in allowed } }
         val tabIds = remember(tabs) { tabs.map { it.first } }
         val labels = tabs.map { stringResource(it.second) }
         val selectedIndex = tabIds.indexOf(tab)
+        // Voltar nunca fecha o app fora do início (pedido do Johan, 2026-11-29): de dentro do
+        // conteúdo vai para as abas (ou o menu lateral); numa aba que não é a do início, volta para
+        // as Inscrições, com o foco na aba delas (que troca a página, como andar pelas abas); só
+        // nelas o voltar passa adiante e fecha o app. Até a 1.0.14 qualquer aba fechava.
+        val homeTab = remember(tabIds) { homeTabOf(tabIds) }
+        val homeFocus = remember { FocusRequester() }
+        BackHandler(enabled = !tabsFocused || tab != homeTab) {
+            if (tabsFocused) {
+                onTab(homeTab)
+                runCatching { homeFocus.requestFocus() }
+            } else {
+                runCatching { selectedTab.requestFocus() }
+            }
+        }
+        // Cada aba leva o foco da aba aberta e, a do início, o do voltar.
+        val tabFocus = { item: HomeTab ->
+            (if (item == tab) Modifier.focusRequester(selectedTab) else Modifier)
+                .then(if (item == homeTab) Modifier.focusRequester(homeFocus) else Modifier)
+        }
         // As abas em cima (o padrão) ou o menu lateral do tablet (pedido do Johan, 2026-11-14), à
         // escolha nos Ajustes. O conteúdo fica no mesmo lugar da composição nos dois, então trocar
         // nos Ajustes não perde a posição nem o foco da linha escolhida.
@@ -515,9 +553,7 @@ object TvUi : Screens {
                     onTab = onTab,
                     tabs = tabIds,
                     labels = labels,
-                    itemModifier = { item ->
-                        (if (item == tab) Modifier.focusRequester(selectedTab) else Modifier).reloadsOnOk(item, pressedTab, onReload)
-                    },
+                    itemModifier = { item -> tabFocus(item).reloadsOnOk(item, pressedTab, onReload) },
                     modifier = Modifier.onFocusChanged { tabsFocused = it.hasFocus }.sideEntersAt(selectedTab)
                         .oneTabPerPress(android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN),
                 )
@@ -532,7 +568,9 @@ object TvUi : Screens {
                   // das abas (pedido do Johan, 2026-11-13), com a letra do tamanho da das abas (ele achou o de
                   // 22sp grande demais). O logotipo fica à esquerda e as abas, encostadas à direita (pedido dele
                   // do mesmo dia): o nome da última aba termina na linha da borda direita dos cards.
-                  LogoAndTabs(labels, logo = { Wordmark(LogoSize.toFixedSp()) }, trailing = { UserButton(Modifier.photoFocus(selectedTab, side = false)) }) { labelSize ->
+                  // A Busca é só a lupa: fora da conta dos nomes, entra como uma aba de ícone.
+                  val textLabels = labels.filterIndexed { index, _ -> tabIds[index] !in iconTabs }
+                  LogoAndTabs(textLabels, icons = tabIds.count { it in iconTabs }, logo = { Wordmark(LogoSize.toFixedSp()) }, trailing = { UserButton(Modifier.photoFocus(selectedTab, side = false)) }) { labelSize ->
                     TabRow(
                         selectedTabIndex = selectedIndex,
                         modifier = Modifier.onFocusChanged { tabsFocused = it.hasFocus }.entersAt(selectedTab)
@@ -552,10 +590,14 @@ object TvUi : Screens {
                                     focusedContentColor = Look.GlowSoft,
                                     focusedSelectedContentColor = Look.GlowSoft,
                                 ),
-                                modifier = (if (item == tab) Modifier.focusRequester(selectedTab) else Modifier)
-                                    .reloadsOnOk(item, pressedTab, onReload),
+                                modifier = tabFocus(item).reloadsOnOk(item, pressedTab, onReload),
                             ) {
-                                TabLabel(labels[index], selected = item == tab, size = labelSize)
+                                val icon = iconTabs[item]
+                                if (icon != null) {
+                                    TabIcon(icon, labels[index], size = labelSize)
+                                } else {
+                                    TabLabel(labels[index], selected = item == tab, size = labelSize)
+                                }
                             }
                         }
                     }
@@ -756,6 +798,26 @@ object TvUi : Screens {
         }
     }
 
+    /** As abas de cima que são só um ícone, sem o nome: a lupa da Busca (pedido do Johan, 2026-11-29). */
+    private val iconTabs = mapOf(HomeTab.SEARCH to Icons.Outlined.Search)
+
+    /** O lado do ícone de uma aba, em relação à letra dos nomes (que diminui quando não cabem). */
+    private const val TabIconScale = 1.3f
+
+    /**
+     * Uma aba de ícone ([iconTabs]): o ícone com o mesmo respiro e a mesma altura de linha dos nomes,
+     * para a fresta da aba escolhida ficar na mesma linha. [label] é o nome para a Acessibilidade.
+     */
+    @Composable
+    private fun TabIcon(icon: ImageVector, label: String, size: TextUnit) {
+        val line = remember(size) { TypeScale.titleMedium.copy(fontSize = size, fontWeight = FontWeight.Bold) }
+        val side = with(LocalDensity.current) { (size * TabIconScale).toDp() }
+        Box(Modifier.padding(horizontal = TabLabelPadding, vertical = 6.dp), contentAlignment = Alignment.Center) {
+            Text("", style = line, maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
+            Icon(icon, contentDescription = label, modifier = Modifier.size(side))
+        }
+    }
+
     /** O espaço de cada lado do nome de uma aba. */
     private val TabLabelPadding = 12.dp
 
@@ -782,11 +844,14 @@ object TvUi : Screens {
      * 2026-11-13). Quando os nomes não cabem (num idioma de palavras mais longas, ou com a letra maior
      * da Acessibilidade), a letra das abas diminui até caberem todas, com pelo menos [LogoGap] entre o
      * logotipo e o nome da primeira. As abas passam [TabLabelPadding] da borda direita, para o nome da
-     * última terminar na linha dos cards. [tabs] recebe o tamanho da letra dos nomes.
+     * última terminar na linha dos cards. [tabs] recebe o tamanho da letra dos nomes. [labels] são os
+     * nomes das abas com nome; [icons], quantas são só um ícone ([TabIcon]), que cresce e diminui
+     * junto com a letra.
      */
     @Composable
     private fun LogoAndTabs(
         labels: List<String>,
+        icons: Int,
         logo: @Composable () -> Unit,
         trailing: @Composable () -> Unit,
         tabs: @Composable (TextUnit) -> Unit,
@@ -795,7 +860,8 @@ object TvUi : Screens {
         // O nome escolhido fica em bold, e cada aba já tem a largura do bold ([TabLabel]).
         val style = remember { TypeScale.titleMedium.copy(fontWeight = FontWeight.Bold) }
         // O tamanho que coube em cada largura, para não medir os nomes de novo a cada foco.
-        val fitted = remember(labels, style, LocalDensity.current) { HashMap<Int, TextUnit>() }
+        val fitted = remember(labels, icons, style, LocalDensity.current) { HashMap<Int, TextUnit>() }
+        val count = labels.size + icons
         SubcomposeLayout { constraints ->
             val loose = constraints.copy(minWidth = 0, minHeight = 0)
             val logoPlaceables = subcompose("logo", logo).map { it.measure(loose) }
@@ -807,10 +873,11 @@ object TvUi : Screens {
             val padding = TabLabelPadding.roundToPx()
             // Cabe quando o começo do primeiro nome fica a [LogoGap] do logotipo.
             val room = constraints.maxWidth - logoWidth - LogoGap.roundToPx() - trailingRoom -
-                (labels.size * 2 - 2) * padding - (labels.size - 1).coerceAtLeast(0) * TabSeparator.roundToPx()
+                (count * 2 - 2) * padding - (count - 1).coerceAtLeast(0) * TabSeparator.roundToPx()
             val size = fitted.getOrPut(room) {
                 fun width(size: TextUnit) =
-                    labels.sumOf { measurer.measure(it, style.copy(fontSize = size), maxLines = 1, softWrap = false).size.width }
+                    labels.sumOf { measurer.measure(it, style.copy(fontSize = size), maxLines = 1, softWrap = false).size.width } +
+                        icons * kotlin.math.round((size * TabIconScale).toPx()).toInt()
                 // Diminui de pouco em pouco: com a letra maior da Acessibilidade (Android 14+), a
                 // letra pequena cresce mais que a grande, e a largura não cai na mesma proporção.
                 var size = style.fontSize
@@ -893,6 +960,21 @@ object TvUi : Screens {
                             modifier = Modifier.padding(start = 16.dp),
                         )
                     }
+                    // Os canais inscritos (pedido do Johan, 2026-11-29): na TV, a primeira linha do menu
+                    // da foto, porque as abas de cima não têm a barra com o nome onde o celular põe o ícone.
+                    val withChannels = user != null && !user.guest
+                    if (withChannels) {
+                        val openChannels = LocalOpenSubscribedChannels.current
+                        SettingsRow(
+                            onClick = {
+                                onDismiss()
+                                openChannels()
+                            },
+                            headlineContent = { Text(stringResource(R.string.subscribed_channels)) },
+                            leadingContent = { Icon(Icons.Outlined.Groups, contentDescription = null, modifier = Modifier.size(32.dp).padding(3.dp)) },
+                            modifier = Modifier.focusRequester(first),
+                        )
+                    }
                     others.forEachIndexed { index, other ->
                         SettingsRow(
                             onClick = {
@@ -902,7 +984,7 @@ object TvUi : Screens {
                             headlineContent = { Text(userName(other), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             supportingContent = if (other.guest) ({ Text(stringResource(R.string.user_guest_desc)) }) else null,
                             leadingContent = { UserPhoto(other, 32.dp) },
-                            modifier = if (index == 0) Modifier.focusRequester(first) else Modifier,
+                            modifier = if (index == 0 && !withChannels) Modifier.focusRequester(first) else Modifier,
                         )
                     }
                     SettingsRow(
@@ -911,7 +993,7 @@ object TvUi : Screens {
                             addAccount()
                         },
                         headlineContent = { Text("+ " + stringResource(R.string.user_add), color = Look.Glow) },
-                        modifier = if (others.isEmpty()) Modifier.focusRequester(first) else Modifier,
+                        modifier = if (others.isEmpty() && !withChannels) Modifier.focusRequester(first) else Modifier,
                     )
                 }
             }
@@ -2003,6 +2085,64 @@ object TvUi : Screens {
         }
     }
 
+    @Composable
+    override fun RelatedPage(
+        title: String,
+        vm: RelatedViewModel,
+        onPlay: (Video) -> Unit,
+        onOpenChannel: (Channel) -> Unit,
+        onBack: () -> Unit,
+    ) {
+        val state by vm.state.collectAsStateWithLifecycle()
+        RelatedPage(title, state, onRetry = vm::reload, onNearEnd = vm::loadMore, onPlay = onPlay, onOpenChannel = onOpenChannel)
+    }
+
+    /**
+     * Os vídeos relacionados (1.0.15): "Related videos" em cima e o título do vídeo de onde se veio
+     * logo abaixo, como o nome e a nota de uma playlist. Os cartões vazios ficam até a primeira
+     * página chegar, e o foco vai para o primeiro vídeo. Separada para as fotos de tela.
+     */
+    @Composable
+    internal fun RelatedPage(
+        title: String,
+        state: UiState<VideoListContent>,
+        onRetry: () -> Unit,
+        onNearEnd: () -> Unit,
+        onPlay: (Video) -> Unit,
+        onOpenChannel: (Channel) -> Unit,
+    ) {
+        Column(Modifier.fillMaxSize().padding(listScreenPadding)) {
+            Text(
+                stringResource(R.string.related_title),
+                style = MaterialTheme.typography.headlineMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (title.isNotBlank()) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+            Loadable(state, onRetry = onRetry) { content ->
+                VideoGrid(
+                    content = content,
+                    emptyText = stringResource(R.string.related_empty),
+                    onNearEnd = onNearEnd,
+                    onPlay = onPlay,
+                    onOpenChannel = onOpenChannel,
+                    takeFocus = true,
+                    onFocusTaken = {},
+                )
+            }
+        }
+    }
+
     /**
      * O modo mover: OK pega o vídeo, cima e baixo levam ele pela lista, OK de novo solta (e a
      * posição nova vai para a conta). Chegando no fim do que carregou, a próxima página vem.
@@ -2090,6 +2230,7 @@ object TvUi : Screens {
         vm: ChannelViewModel,
         onPlay: (Video) -> Unit,
         onOpenPlaylist: (Playlist) -> Unit,
+        onOpenChannel: (Channel) -> Unit,
         onBack: () -> Unit,
     ) {
         val state by vm.state.collectAsStateWithLifecycle()
@@ -2104,6 +2245,7 @@ object TvUi : Screens {
             onNearEnd = vm::loadMore,
             onPlay = onPlay,
             onOpenPlaylist = onOpenPlaylist,
+            onOpenChannel = onOpenChannel,
         )
     }
 
@@ -2120,8 +2262,10 @@ object TvUi : Screens {
         onNearEnd: () -> Unit,
         onPlay: (Video) -> Unit,
         onOpenPlaylist: (Playlist) -> Unit,
+        onOpenChannel: (Channel) -> Unit = {},
+        initialTab: Int = 0,
     ) {
-        var tab by rememberSaveable { mutableIntStateOf(0) }
+        var tab by rememberSaveable { mutableIntStateOf(initialTab) }
 
         Column(Modifier.fillMaxSize().padding(listScreenPadding)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2150,13 +2294,17 @@ object TvUi : Screens {
             }
             Spacer(Modifier.height(16.dp))
             Loadable(state, onRetry = onRetry) { content ->
+                // As abas que o canal tem: Vídeos sempre; Playlists e Canais só com o que mostrar.
+                val tabs = listOf(0) + listOfNotNull(1.takeIf { content.playlists.isNotEmpty() }, 2.takeIf { content.channels.isNotEmpty() })
                 Column(Modifier.fillMaxSize()) {
-                    if (content.playlists.isNotEmpty()) {
-                        ChannelTabs(tab, onTab = { tab = it })
+                    if (tabs.size > 1) {
+                        ChannelTabs(tabs, tab, onTab = { tab = it })
                         Spacer(Modifier.height(16.dp))
                     }
-                    if (tab == 1 && content.playlists.isNotEmpty()) {
+                    if (tab == 1 && 1 in tabs) {
                         PlaylistGrid(content.playlists, onOpenPlaylist)
+                    } else if (tab == 2 && 2 in tabs) {
+                        ChannelGrid(content.channels, emptyText = "", onOpen = onOpenChannel)
                     } else {
                         VideoGrid(
                             content = content.videos,
@@ -2195,10 +2343,11 @@ object TvUi : Screens {
 
     /** Vídeos e Playlists do canal. A aba muda com o foco, como as de cima. */
     @Composable
-    internal fun ChannelTabs(tab: Int, onTab: (Int) -> Unit) {
+    internal fun ChannelTabs(tabs: List<Int>, tab: Int, onTab: (Int) -> Unit) {
         val selected = remember { FocusRequester() }
-        TabRow(selectedTabIndex = tab, modifier = Modifier.entersAt(selected)) {
-            ChannelTabLabels.forEachIndexed { i, label ->
+        TabRow(selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0), modifier = Modifier.entersAt(selected)) {
+            tabs.forEach { i ->
+                val label = ChannelTabLabels[i]
                 Tab(
                     selected = tab == i,
                     onFocus = { onTab(i) },
@@ -2278,8 +2427,39 @@ object TvUi : Screens {
         val hadFocus = remember { booleanArrayOf(false) }
         var resetFocus by remember { mutableStateOf(false) }
         val currentVideos by rememberUpdatedState(content.videos)
+        // Tirar o vídeo focado (no menu do OK longo): o foco vai para o vídeo que ocupa o lugar dele
+        // (o seguinte, ou o anterior se era o último), e a grade fica onde estava. Sem isso, o card
+        // sumia com o foco e ele caía no topo da página (pedido do Johan, 2026-11-29).
+        // [refocus]: a chave do vídeo tirado e a de quem fica com o foco.
+        var refocus by remember { mutableStateOf<Pair<String, String>?>(null) }
+        val refocusRequester = remember { FocusRequester() }
         val removeAction = remember(onRemove, removeLabel) {
-            onRemove?.let { remove -> removeLabel?.let { it to remove } }
+            onRemove?.let { remove ->
+                removeLabel?.let { label ->
+                    label to { video: Video ->
+                        val videos = currentVideos
+                        val index = videos.indexOfFirst { it.cardKey == video.cardKey }
+                        val next = if (index < 0) null else videos.getOrNull(index + 1) ?: videos.getOrNull(index - 1)
+                        refocus = next?.let { video.cardKey to it.cardKey }
+                        remove(video)
+                    }
+                }
+            }
+        }
+        LaunchedEffect(refocus) {
+            val (gone, _) = refocus ?: return@LaunchedEffect
+            // Só com a grade já sem o vídeo tirado: antes, o foco no vizinho rolaria a grade até ele.
+            // Na mesma volta, se der: o card não chega a mostrar o foco em outro lugar.
+            repeat(FOCUS_TRIES + 1) { attempt ->
+                if (attempt > 0) withFrameNanos { }
+                if (currentVideos.none { it.cardKey == gone } &&
+                    runCatching { refocusRequester.requestFocus() }.getOrElse { false } != false
+                ) {
+                    refocus = null
+                    return@LaunchedEffect
+                }
+            }
+            refocus = null
         }
         NearEnd(grid, content.videos.size, onNearEnd)
         PrefetchThumbnails(content.videos, grid)
@@ -2336,7 +2516,7 @@ object TvUi : Screens {
             }
             itemsIndexed(
                 content.videos,
-                key = { _, v -> v.id + v.playlistIndex },
+                key = { _, v -> v.cardKey },
                 contentType = { _, _ -> "video" },
             ) { index, video ->
                 VideoCard(
@@ -2346,7 +2526,9 @@ object TvUi : Screens {
                     showSaved = showSaved,
                     onOpenChannel = onOpenChannel,
                     onRemove = removeAction,
-                    modifier = if (index == 0) Modifier.focusRequester(firstFocus) else Modifier,
+                    modifier = Modifier
+                        .then(if (index == 0) Modifier.focusRequester(firstFocus) else Modifier)
+                        .then(if (refocus?.second == video.cardKey) Modifier.focusRequester(refocusRequester) else Modifier),
                 ) { UpNext.opened(currentVideos, video); onPlay(video) }
             }
             // Parou com mais páginas (os filtros esvaziaram várias seguidas): um botão para continuar.
@@ -2368,8 +2550,9 @@ object TvUi : Screens {
 
     /**
      * Card de vídeo. OK abre o vídeo; segurar o OK abre um menu pequeno ao lado do card, com
-     * "Save to Watch later" (ou "Remove from…", se já estiver lá), "Go to channel" e, no Histórico
-     * e nas playlists do usuário ([onRemove]: o texto e a ação), tirar o vídeo da lista.
+     * "Save to Watch later" (ou "Remove from…", se já estiver lá), "Go to channel", "Related
+     * videos" (1.0.15) e, no Histórico e nas playlists do usuário ([onRemove]: o texto e a ação),
+     * tirar o vídeo da lista.
      *
      * @param showSaved false na própria playlist do botão Save: sem o marcador (estaria em todos)
      * e sem a opção de salvar (tirar é o [onRemove]).
@@ -2397,6 +2580,7 @@ object TvUi : Screens {
         // primeira opção) e o card ficaria esperando um soltar que não vem.
         var menuFocusable by remember { mutableStateOf(false) }
         val res = LocalContext.current.resources
+        val openRelated = LocalOpenRelated.current
         // Com o foco parado no card, o vídeo é pedido ao YouTube antes do OK ([PlaybackRepository.focused]).
         // Uma live ou uma estreia marcada, não: o que o YouTube entrega para elas muda a cada instante.
         val ahead = !video.isLive && !video.isUpcoming
@@ -2419,6 +2603,9 @@ object TvUi : Screens {
                     onLongClick = {
                         menuFocusable = false
                         menu = true
+                        // A página do vídeo vem enquanto a pessoa escolhe: os relacionados e o canal
+                        // (nos cards que vêm sem ele) abrem sem esperar a rede.
+                        if (openRelated != null || onOpenChannel != null) RelatedVideos.prefetch(video.id)
                     },
                 ) {
                     Box(Modifier.fillMaxSize()) {
@@ -2465,6 +2652,7 @@ object TvUi : Screens {
                         },
                         // Sempre, também sem o ID do canal no card (as Recomendações): ele é procurado na hora.
                         onChannel = onOpenChannel?.let { open -> { scope.openChannelOf(video, res, open) } },
+                        onRelated = openRelated?.let { open -> { open(video) } },
                         remove = onRemove?.let { (label, remove) -> label to { remove(video) } },
                     )
                 }
@@ -2482,6 +2670,7 @@ object TvUi : Screens {
         onDismiss: () -> Unit,
         onSave: (() -> Unit)?,
         onChannel: (() -> Unit)?,
+        onRelated: (() -> Unit)? = null,
         remove: Pair<String, () -> Unit>? = null,
     ) {
         val gap = with(LocalDensity.current) { 18.dp.roundToPx() }
@@ -2504,6 +2693,12 @@ object TvUi : Screens {
             ) {
                 // O foco começa na primeira opção que aparece.
                 val firstFocus = Modifier.focusRequester(first)
+                val firstItem = when {
+                    onSave != null -> 0
+                    onChannel != null -> 1
+                    onRelated != null -> 2
+                    else -> 3
+                }
                 if (onSave != null) {
                     MenuItem(
                         text = stringResource(if (saved) R.string.video_menu_remove else R.string.video_menu_save, playlist),
@@ -2526,7 +2721,7 @@ object TvUi : Screens {
                     MenuItem(
                         text = stringResource(R.string.video_menu_channel),
                         supporting = channelName,
-                        modifier = if (onSave == null) firstFocus else Modifier,
+                        modifier = if (firstItem == 1) firstFocus else Modifier,
                         leading = {
                             Box(
                                 Modifier.size(24.dp).background(Look.monogramTone(channelName.orEmpty()), CircleShape),
@@ -2540,12 +2735,23 @@ object TvUi : Screens {
                         onChannel()
                     }
                 }
+                if (onRelated != null) {
+                    MenuItem(
+                        text = stringResource(R.string.video_menu_related),
+                        supporting = null,
+                        leading = { Icon(Icons.Outlined.VideoLibrary, contentDescription = null, tint = Look.Sub, modifier = Modifier.size(22.dp)) },
+                        modifier = if (firstItem == 2) firstFocus else Modifier,
+                    ) {
+                        onDismiss()
+                        onRelated()
+                    }
+                }
                 if (remove != null) {
                     MenuItem(
                         text = remove.first,
                         supporting = null,
                         leading = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = Look.Sub, modifier = Modifier.size(22.dp)) },
-                        modifier = if (onSave == null && onChannel == null) firstFocus else Modifier,
+                        modifier = if (firstItem == 3) firstFocus else Modifier,
                     ) {
                         onDismiss()
                         remove.second()
@@ -2744,6 +2950,101 @@ object TvUi : Screens {
         }
     }
 
+    @Composable
+    override fun SubscribedChannels(vm: SubscribedChannelsViewModel, onOpen: (Channel) -> Unit, onBack: () -> Unit) {
+        val state by vm.state.collectAsStateWithLifecycle()
+        SubscribedChannelsPage(state, onRetry = vm::reload, onOpen = onOpen)
+    }
+
+    /**
+     * Os canais inscritos (pedido do Johan, 2026-11-29): a foto e o nome, em ordem alfabética; OK
+     * abre o canal.
+     */
+    @Composable
+    internal fun SubscribedChannelsPage(state: UiState<List<Channel>>, onRetry: () -> Unit, onOpen: (Channel) -> Unit) {
+        val grid = remember { FocusRequester() }
+        Column(Modifier.fillMaxSize().padding(listScreenPadding)) {
+            Text(stringResource(R.string.subscribed_channels), style = MaterialTheme.typography.headlineMedium, maxLines = 1)
+            Spacer(Modifier.height(20.dp))
+            Loadable(state, onRetry = onRetry) { channels ->
+                ChannelGrid(
+                    channels,
+                    emptyText = stringResource(R.string.subscribed_channels_empty),
+                    onOpen = onOpen,
+                    modifier = Modifier.focusRequester(grid),
+                )
+            }
+        }
+        // O foco entra no primeiro canal assim que a lista aparece (a guardada aparece na hora).
+        val ready = state is UiState.Ready && state.data.isNotEmpty()
+        LaunchedEffect(ready) {
+            if (!ready) return@LaunchedEffect
+            repeat(FOCUS_TRIES) {
+                withFrameNanos { }
+                if (runCatching { grid.requestFocus() }.getOrElse { false } != false) return@LaunchedEffect
+            }
+        }
+    }
+
+    /** Canais numa grade (a foto redonda e o nome): os inscritos e os que um canal mostra na página dele. */
+    @Composable
+    internal fun ChannelGrid(channels: List<Channel>, emptyText: String, onOpen: (Channel) -> Unit, modifier: Modifier = Modifier) {
+        if (channels.isEmpty()) {
+            Hint(emptyText)
+            return
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(6),
+            horizontalArrangement = Arrangement.spacedBy(GridGapX),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 48.dp),
+            modifier = modifier.focusRestorer(),
+        ) {
+            itemsIndexed(channels, key = { _, c -> c.id }) { _, channel ->
+                ChannelTile(channel, onClick = { onOpen(channel) })
+            }
+        }
+    }
+
+    @Composable
+    private fun ChannelTile(channel: Channel, onClick: () -> Unit) {
+        val focusedBorder = remember(Look.accent) { Border(BorderStroke(3.dp, Look.GlowSoft), shape = CircleShape) }
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Card(
+                onClick = onClick,
+                shape = CircleCardShape,
+                border = CardDefaults.border(focusedBorder = focusedBorder),
+                modifier = Modifier.size(88.dp).semantics { contentDescription = channel.title },
+            ) {
+                if (channel.thumbnailUrl != null) {
+                    // A foto vem do tamanho dos avatares dos cards (88 px): aqui o círculo é maior.
+                    val photo = remember(channel.thumbnailUrl) { channelPhoto(channel.thumbnailUrl, TilePhotoPx) }
+                    AsyncImage(
+                        model = photo,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().background(Look.monogramTone(channel.title)),
+                    )
+                } else {
+                    Box(Modifier.fillMaxSize().background(Look.monogramTone(channel.title)), contentAlignment = Alignment.Center) {
+                        Text(monogramOf(channel.title), style = MaterialTheme.typography.headlineSmall.copy(fontSize = 38.sp), color = Look.Text)
+                    }
+                }
+            }
+            Text(
+                channel.title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+        }
+    }
+
+    /** A foto dos canais na grade: 88 dp a 2x. */
+    private const val TilePhotoPx = 176
+
     /** Um canal nos resultados: a foto redonda e o nome. */
     @Composable
     private fun ChannelCard(channel: Channel, onClick: () -> Unit) {
@@ -2877,3 +3178,6 @@ object TvUi : Screens {
         }
     }
 }
+
+/** A chave do card na grade (um vídeo pode aparecer duas vezes numa playlist). */
+private val Video.cardKey: String get() = id + playlistIndex

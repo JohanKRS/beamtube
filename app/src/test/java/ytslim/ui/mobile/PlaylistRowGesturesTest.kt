@@ -3,6 +3,7 @@ package ytslim.ui.mobile
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -102,6 +103,33 @@ class PlaylistRowGesturesTest {
         compose.waitForIdle()
         assertEquals(emptyList<String>(), played)
         assertEquals(emptyList<Pair<Int, Int>>(), moves)
+    }
+
+    /** Segurar e soltar sem arrastar abre o menu do vídeo, como nas outras listas (1.0.15). */
+    @Test
+    fun holdingWithoutMovingOpensTheMenu() {
+        show()
+        compose.onNodeWithText("Video number 3").performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            up()
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Go to channel").assertIsDisplayed()
+    }
+
+    @Test
+    fun draggingDoesNotOpenTheMenu() {
+        show()
+        compose.onNodeWithText("Video number 1").performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            repeat(20) { moveBy(Offset(0f, height * 0.12f)) }
+            up()
+        }
+        compose.waitForIdle()
+        assertTrue("moves: $moves", moves.isNotEmpty())
+        compose.onNodeWithText("Go to channel").assertDoesNotExist()
     }
 
     @Test

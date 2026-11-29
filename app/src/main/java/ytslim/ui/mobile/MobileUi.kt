@@ -76,6 +76,7 @@ import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Subscriptions
@@ -166,6 +167,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.chrisbanes.haze.ExperimentalHazeApi
@@ -186,6 +188,20 @@ import ytslim.data.Users
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import ytslim.ui.LocalAddAccount
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import ytslim.data.RelatedVideos
+import ytslim.ui.LocalOpenRelated
+import ytslim.ui.RelatedViewModel
+import ytslim.ui.LocalOpenSubscribedChannels
+import ytslim.ui.SubscribedChannelsViewModel
 import ytslim.ui.homeTabs
 import ytslim.data.Channel
 import ytslim.data.ChannelPhotos
@@ -224,6 +240,7 @@ import ytslim.ui.findActivity
 import ytslim.ui.label
 import ytslim.ui.TypeScale
 import ytslim.ui.Wordmark
+import ytslim.ui.YouTubeLinks
 import ytslim.ui.spacedDots
 import ytslim.ui.channelNameOf
 import ytslim.ui.Notice
@@ -434,7 +451,7 @@ private val RowShape = RoundedCornerShape(10.dp)
 private val PlaylistShape = RoundedCornerShape(12.dp)
 private val AvatarChipShape = RoundedCornerShape(8.dp)
 private val BadgeShape = RoundedCornerShape(6.dp)
-private val ChannelTabLabels = listOf(R.string.channel_videos, R.string.channel_playlists)
+private val ChannelTabLabels = listOf(R.string.channel_videos, R.string.channel_playlists, R.string.channel_channels)
 
 /** Interface de toque, para celular e tablet. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -645,6 +662,7 @@ object MobileUi : Screens {
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     if (tab == HomeTab.EXPLORE) FilterToggle(exploreFilters)
+                    if (tab == HomeTab.SUBSCRIPTIONS) ChannelsButton()
                 }
                 if (!aside && !rail && tab != HomeTab.SEARCH) {
                     IconButton(onClick = { onTab(HomeTab.SEARCH) }) {
@@ -681,6 +699,24 @@ object MobileUi : Screens {
                     modifier = Modifier.size(20.dp),
                 )
             }
+        }
+    }
+
+    /**
+     * A lista dos canais inscritos, logo depois do nome "Subscriptions" na barra de cima (pedido do
+     * Johan, 2026-11-29: sem pôr nada na grade das Inscrições; o mesmo lugar do botão dos filtros da
+     * Explore).
+     */
+    @Composable
+    private fun ChannelsButton() {
+        val open = LocalOpenSubscribedChannels.current
+        IconButton(onClick = open, modifier = Modifier.padding(start = 2.dp)) {
+            Icon(
+                Icons.Outlined.Groups,
+                contentDescription = stringResource(R.string.subscribed_channels),
+                tint = Look.Sub,
+                modifier = Modifier.size(22.dp),
+            )
         }
     }
 
@@ -1236,6 +1272,66 @@ object MobileUi : Screens {
     }
 
     @Composable
+    override fun SubscribedChannels(vm: SubscribedChannelsViewModel, onOpen: (Channel) -> Unit, onBack: () -> Unit) {
+        val state by vm.state.collectAsStateWithLifecycle()
+        SubscribedChannelsPage(state, onRetry = vm::reload, onOpen = onOpen, onBack = onBack)
+    }
+
+    /**
+     * Os canais inscritos (pedido do Johan, 2026-11-29): a foto e o nome, em ordem alfabética, e
+     * tocar abre o canal. Uma coluna no celular; mais colunas no tablet.
+     */
+    @Composable
+    internal fun SubscribedChannelsPage(state: UiState<List<Channel>>, onRetry: () -> Unit, onOpen: (Channel) -> Unit, onBack: () -> Unit) {
+        DetailFrame(title = stringResource(R.string.subscribed_channels), navigation = { BackButton(onBack) }) {
+            Loadable(state, onRetry = onRetry) { channels ->
+                ChannelList(channels, emptyText = stringResource(R.string.subscribed_channels_empty), onOpen = onOpen)
+            }
+        }
+    }
+
+    /** Canais em linhas (a foto e o nome): os inscritos e os que um canal mostra na página dele. */
+    @Composable
+    internal fun ChannelList(channels: List<Channel>, emptyText: String, onOpen: (Channel) -> Unit, header: (@Composable () -> Unit)? = null) {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(minSize = 300.dp),
+            contentPadding = barsPlus(start = 8.dp, top = 8.dp, end = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (header != null) {
+                item(span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
+                    Box(Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 12.dp)) { header() }
+                }
+            }
+            if (channels.isEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
+                    Text(emptyText, textAlign = TextAlign.Center, color = Look.Sub, modifier = Modifier.fillMaxWidth().padding(32.dp))
+                }
+            }
+            items(channels, key = { it.id }, contentType = { "channel" }) { channel ->
+                ChannelLine(channel, onClick = { onOpen(channel) })
+            }
+        }
+    }
+
+    @Composable
+    private fun ChannelLine(channel: Channel, onClick: () -> Unit) {
+        Row(
+            Modifier.fillMaxWidth().clip(PlaylistShape).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Avatar(channel.title, channel.thumbnailUrl, 40.dp)
+            Text(
+                channel.title,
+                style = RowTitle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 16.dp),
+            )
+        }
+    }
+
+    @Composable
     override fun Settings(
         vm: SettingsViewModel,
         onOpenPlaylists: () -> Unit,
@@ -1400,6 +1496,11 @@ object MobileUi : Screens {
                     }
                 }
             }
+
+            // Os links do YouTube de outros apps (pedido do Johan, 2026-11-29): do Android 12 em
+            // diante eles só abrem aqui depois que a pessoa marca os endereços na tela "Abrir por
+            // padrão" do BeamTube. A linha diz como está e abre essa tela.
+            if (YouTubeLinks.supported) item(key = "open_links") { OpenLinksGroup() }
 
             item(key = "links") {
                 SettingsGroup(stringResource(R.string.settings_links)) {
@@ -1632,6 +1733,61 @@ object MobileUi : Screens {
         }
     }
 
+    /**
+     * Se os links do YouTube abrem no BeamTube, com a linha que abre a tela "Abrir por padrão" do
+     * Android. Lido de novo a cada volta para o app: a pessoa marca os endereços com ele por trás.
+     */
+    @Composable
+    private fun OpenLinksGroup() {
+        val context = LocalContext.current
+        var status by remember { mutableStateOf(YouTubeLinks.read(context)) }
+        LifecycleResumeEffect(Unit) {
+            status = YouTubeLinks.read(context)
+            onPauseOrDispose { }
+        }
+        // Os passos só enquanto falta algo: com tudo ligado, a linha basta.
+        val current = status
+        val hint = if (current?.state == YouTubeLinks.State.ON) null else stringResource(R.string.settings_open_links_hint)
+        SettingsGroup(stringResource(R.string.settings_open_links), hint = hint) {
+            SettingsRow(
+                title = stringResource(R.string.settings_open_links_row),
+                subtitle = current?.let { openLinksText(it) },
+                // Inteiro, sem reticências: com a letra maior ou a tela estreita (o S24 Ultra do
+                // Johan), duas linhas cortavam o texto ao lado do "Desligado".
+                subtitleLines = 4,
+                modifier = Modifier.clickable {
+                    if (!YouTubeLinks.openSettings(context.findActivity() ?: context)) {
+                        Notices.show(context.getString(R.string.settings_open_links_no_settings), long = true)
+                    }
+                },
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (current != null) {
+                        Text(
+                            stringResource(openLinksLabel(current.state)),
+                            style = SettingsValueStyle,
+                            color = if (current.state == YouTubeLinks.State.ON) Look.Glow else Look.Sub,
+                        )
+                    }
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Look.Sub)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun openLinksText(status: YouTubeLinks.Status): String = when (status.state) {
+        YouTubeLinks.State.ON -> stringResource(R.string.settings_open_links_state_on)
+        YouTubeLinks.State.SOME -> stringResource(R.string.settings_open_links_state_some, status.missing.joinToString(", "))
+        YouTubeLinks.State.OFF -> stringResource(R.string.settings_open_links_state_off)
+    }
+
+    private fun openLinksLabel(state: YouTubeLinks.State): Int = when (state) {
+        YouTubeLinks.State.ON -> R.string.settings_remote_on
+        YouTubeLinks.State.SOME -> R.string.settings_open_links_some
+        YouTubeLinks.State.OFF -> R.string.settings_remote_off
+    }
+
     /** Um grupo das Configurações: o nome em cima, um cartão com as linhas e a explicação embaixo. */
     @Composable
     private fun SettingsGroup(title: String?, hint: String? = null, content: @Composable () -> Unit) {
@@ -1662,6 +1818,7 @@ object MobileUi : Screens {
         title: String,
         modifier: Modifier = Modifier,
         subtitle: String? = null,
+        subtitleLines: Int = 2,
         indent: Boolean = false,
         trailing: (@Composable () -> Unit)? = null,
     ) {
@@ -1673,7 +1830,7 @@ object MobileUi : Screens {
                 Text(title, style = SettingsRowTitleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (subtitle != null) {
                     val formatted = remember(subtitle) { spacedDots(subtitle) }
-                    Text(formatted, style = Meta, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                    Text(formatted, style = Meta, maxLines = subtitleLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                 }
             }
             trailing?.invoke()
@@ -1835,11 +1992,55 @@ object MobileUi : Screens {
     }
 
     @Composable
+    override fun RelatedPage(
+        title: String,
+        vm: RelatedViewModel,
+        onPlay: (Video) -> Unit,
+        onOpenChannel: (Channel) -> Unit,
+        onBack: () -> Unit,
+    ) {
+        val state by vm.state.collectAsStateWithLifecycle()
+        RelatedPage(title, state, onRetry = vm::reload, onNearEnd = vm::loadMore, onPlay = onPlay, onOpenChannel = onOpenChannel, onBack = onBack)
+    }
+
+    /**
+     * Os vídeos relacionados (1.0.15): "Related videos" na barra de cima e, em cima da grade, o
+     * título do vídeo de onde se veio. Cartões vazios enquanto a primeira página não chega.
+     * Separada para as fotos de tela.
+     */
+    @Composable
+    internal fun RelatedPage(
+        title: String,
+        state: UiState<VideoListContent>,
+        onRetry: () -> Unit,
+        onNearEnd: () -> Unit,
+        onPlay: (Video) -> Unit,
+        onOpenChannel: (Channel) -> Unit,
+        onBack: () -> Unit,
+    ) {
+        DetailFrame(title = stringResource(R.string.related_title), navigation = { BackButton(onBack) }) {
+            Loadable(state, onRetry = onRetry, placeholder = { VideoGridSkeleton() }) { content ->
+                VideoGrid(
+                    content,
+                    emptyText = stringResource(R.string.related_empty),
+                    onNearEnd = onNearEnd,
+                    onPlay = onPlay,
+                    onOpenChannel = onOpenChannel,
+                    header = title.takeIf { it.isNotBlank() }?.let {
+                        { Text(it, style = Meta, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp)) }
+                    },
+                )
+            }
+        }
+    }
+
+    @Composable
     override fun ChannelPage(
         title: String,
         vm: ChannelViewModel,
         onPlay: (Video) -> Unit,
         onOpenPlaylist: (Playlist) -> Unit,
+        onOpenChannel: (Channel) -> Unit,
         onBack: () -> Unit,
     ) {
         val state by vm.state.collectAsStateWithLifecycle()
@@ -1856,6 +2057,7 @@ object MobileUi : Screens {
             onPlay = onPlay,
             onOpenPlaylist = onOpenPlaylist,
             onBack = onBack,
+            onOpenChannel = onOpenChannel,
         )
     }
 
@@ -1874,8 +2076,10 @@ object MobileUi : Screens {
         onPlay: (Video) -> Unit,
         onOpenPlaylist: (Playlist) -> Unit,
         onBack: () -> Unit,
+        onOpenChannel: (Channel) -> Unit = {},
+        initialTab: Int = 0,
     ) {
-        var tab by rememberSaveable { mutableIntStateOf(0) }
+        var tab by rememberSaveable { mutableIntStateOf(initialTab) }
         DetailFrame(
             title = title.ifBlank { stringResource(R.string.channel_default_title) },
             navigation = { BackButton(onBack) },
@@ -1893,17 +2097,20 @@ object MobileUi : Screens {
         ) {
             Loadable(state, onRetry = onRetry, refresh = refresh) { content ->
                 val hasPlaylists = content.playlists.isNotEmpty()
+                val hasChannels = content.channels.isNotEmpty()
+                // As abas que o canal tem: Vídeos sempre; Playlists e Canais só com o que mostrar.
+                val tabs = listOf(0) + listOfNotNull(1.takeIf { hasPlaylists }, 2.takeIf { hasChannels })
                 val shown = subscription as? Subscription.Shown
                 // Em cima da lista, numa linha só (1.0.8, pedido do Johan): Vídeos e Playlists à esquerda e
                 // a inscrição à direita, do mesmo tamanho. Até a 1.0.7, a inscrição era um botão maior,
                 // sozinho numa linha acima dos dois.
-                val header: (@Composable () -> Unit)? = if (!hasPlaylists && shown == null) null else {
+                val header: (@Composable () -> Unit)? = if (tabs.size == 1 && shown == null) null else {
                     {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (hasPlaylists) {
-                                    ChannelTabLabels.forEachIndexed { i, label ->
-                                        Segment(stringResource(label), selected = tab == i) { tab = i }
+                                if (tabs.size > 1) {
+                                    tabs.forEach { i ->
+                                        Segment(stringResource(ChannelTabLabels[i]), selected = tab == i) { tab = i }
                                     }
                                 }
                                 Spacer(Modifier.weight(1f))
@@ -1915,6 +2122,8 @@ object MobileUi : Screens {
                 }
                 if (tab == 1 && hasPlaylists) {
                     PlaylistGrid(content.playlists, onOpenPlaylist, header = header)
+                } else if (tab == 2 && hasChannels) {
+                    ChannelList(content.channels, emptyText = "", onOpen = onOpenChannel, header = header)
                 } else {
                     VideoGrid(
                         content.videos,
@@ -2046,9 +2255,10 @@ object MobileUi : Screens {
 
     /**
      * O que os cards precisam além do vídeo: quais estão no Watch later, as fotos dos canais, o
-     * escopo compartilhado da grade (para abrir canal) e o toque longo (salvar). [onLongPress] é
-     * null dentro da própria playlist do botão Save. [saved] e [photos] ficam como State para que
-     * cada card leia só o seu vídeo/canal sem recompor a grade inteira.
+     * escopo compartilhado da grade (para abrir canal) e o que vai no menu do toque longo ([VideoMenu]):
+     * salvar ([onSave], null dentro da própria playlist do botão Save) e os relacionados
+     * ([onRelated]). [saved] e [photos] ficam como State para que cada card leia só o seu
+     * vídeo/canal sem recompor a grade inteira.
      */
     @Stable
     private class CardState(
@@ -2056,13 +2266,13 @@ object MobileUi : Screens {
         val photos: State<Map<String, String>>,
         val showSaved: Boolean,
         val scope: CoroutineScope,
-        val onLongPress: ((Video) -> Unit)?,
+        val onSave: ((Video) -> Unit)?,
+        val onRelated: ((Video) -> Unit)?,
     )
 
     /**
      * @param showSaved false na própria playlist do botão Save: lá o marcador estaria em todos os
-     * vídeos, e segurar a miniatura não faz nada (pedido do Johan, 2026-11-03: confundia com o
-     * deslizar, que é o jeito de tirar da playlist).
+     * vídeos, e o menu não tem o salvar (para tirar, é deslizar; pedido do Johan, 2026-11-03).
      */
     @Composable
     private fun rememberCardState(showSaved: Boolean = true): CardState {
@@ -2070,10 +2280,11 @@ object MobileUi : Screens {
         val photos = ChannelPhotos.photos.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
         val res = LocalContext.current.resources
+        val related = LocalOpenRelated.current
         // O convidado não tem conta: nem playlist do Save, nem marcador.
         val save = showSaved && !Users.isGuest
-        return remember(saved, photos, save, scope, res) {
-            CardState(saved, photos, save, scope, if (save) { video -> toggleSaved(res, video) } else null)
+        return remember(saved, photos, save, scope, res, related) {
+            CardState(saved, photos, save, scope, if (save) { video -> toggleSaved(res, video) } else null, related)
         }
     }
 
@@ -2159,8 +2370,6 @@ object MobileUi : Screens {
         val cards = rememberCardState(showSaved)
         val keys = remember(content.videos) { content.videos.map { it.rowKey } }
         val drag = if (onMove != null) rememberDragReorderState(grid, keys, onMove, onDrop) else null
-        val moveCards = remember(cards) { CardState(cards.saved, cards.photos, cards.showSaved, cards.scope, onLongPress = null) }
-        val haptics = LocalHapticFeedback.current
         // Enquanto um vídeo é arrastado, os outros deslizam para abrir espaço.
         val motion = rememberListMotion(keys) || drag?.draggingKey != null
         LazyVerticalGrid(
@@ -2205,15 +2414,8 @@ object MobileUi : Screens {
                         listMotion(motion)
                     },
                 ) {
-                    VideoRow(
-                        video,
-                        // Segurar pega o vídeo para arrastar, em vez de salvar no Watch later.
-                        if (drag != null) moveCards else cards,
-                        onPlay,
-                        onOpenChannel,
-                        reorder = drag?.let { Modifier.dragReorderOnLongPress(it, key) { haptics.performHapticFeedback(HapticFeedbackType.LongPress) } }
-                            ?: Modifier,
-                    )
+                    // Nas suas playlists, segurar pega o vídeo para arrastar; soltar sem arrastar abre o menu.
+                    VideoRow(video, cards, onPlay, onOpenChannel, drag = drag)
                 }
             }
             listEnd(content, onNearEnd)
@@ -2221,8 +2423,9 @@ object MobileUi : Screens {
     }
 
     /**
-     * Card de vídeo. Tocar abre o vídeo; tocar e segurar põe ou tira do Watch later (com um aviso);
-     * o avatar e o nome do canal abrem o canal.
+     * Card de vídeo. Tocar abre o vídeo; tocar e segurar abre o menu do vídeo ([VideoMenu], 1.0.15:
+     * até a 1.0.14 segurar punha ou tirava do Watch later direto); o avatar e o nome do canal abrem
+     * o canal.
      */
     @Composable
     private fun VideoCard(
@@ -2239,29 +2442,43 @@ object MobileUi : Screens {
         val photo by remember(video.channelId, cards) {
             derivedStateOf { video.channelId?.let { cards.photos.value[it] } }
         }
-        Column(
-            modifier.fillMaxWidth().clip(CardShape).background(Look.Ground).combinedClickable(
-                onClickLabel = video.title,
-                onLongClickLabel = cards.onLongPress?.let { stringResource(R.string.video_toggle_save) },
-                onLongClick = cards.onLongPress?.let { press -> { press(video) } },
-                onClick = { onPlay(video) },
-            ),
-        ) {
-            VideoThumb(video, saved = saved, shape = CardShape, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(10.dp))
-            Text(video.title, style = CardTitle, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
-            // Em várias colunas, o canal e o resto sempre em duas linhas (os cartões lado a lado ficam iguais).
-            MetaRow(video, photo, cards.scope, onOpenChannel, stacked = stacked)
+        val press = remember { PressPoint() }
+        var menuAt by remember { mutableStateOf<Offset?>(null) }
+        val hasMenu = cards.hasMenu(onOpenChannel)
+        Box(modifier.fillMaxWidth()) {
+            Column(
+                Modifier.fillMaxWidth().clip(CardShape).background(Look.Ground).pressPoint(press).combinedClickable(
+                    onClickLabel = video.title,
+                    onLongClickLabel = if (hasMenu) stringResource(R.string.video_menu_open) else null,
+                    onLongClick = if (hasMenu) {
+                        { menuAt = cards.openMenu(video, press) }
+                    } else {
+                        null
+                    },
+                    onClick = { onPlay(video) },
+                ),
+            ) {
+                VideoThumb(video, saved = saved, shape = CardShape, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(10.dp))
+                Text(video.title, style = CardTitle, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
+                // Em várias colunas, o canal e o resto sempre em duas linhas (os cartões lado a lado ficam iguais).
+                MetaRow(video, photo, cards.scope, onOpenChannel, stacked = stacked)
+            }
+            menuAt?.let { at -> VideoMenu(video, cards, at, saved, photo, onOpenChannel) { menuAt = null } }
         }
     }
 
+    /**
+     * Uma linha de vídeo (Histórico e playlists). Com [drag] (as suas playlists), segurar pega o
+     * vídeo e arrastar muda a ordem; segurar e soltar sem arrastar abre o menu, como nas outras listas.
+     */
     @Composable
     private fun VideoRow(
         video: Video,
         cards: CardState,
         onPlay: (Video) -> Unit,
         onOpenChannel: (Channel) -> Unit,
-        reorder: Modifier = Modifier,
+        drag: DragReorderState? = null,
     ) {
         val saved by remember(video.id, cards) {
             derivedStateOf { cards.showSaved && video.id in cards.saved.value }
@@ -2269,19 +2486,136 @@ object MobileUi : Screens {
         val photo by remember(video.channelId, cards) {
             derivedStateOf { video.channelId?.let { cards.photos.value[it] } }
         }
-        Row(
-            Modifier.fillMaxWidth().clip(RowShape).background(Look.Ground).combinedClickable(
-                onClickLabel = video.title,
-                onLongClickLabel = cards.onLongPress?.let { stringResource(R.string.video_toggle_save) },
-                onLongClick = cards.onLongPress?.let { press -> { press(video) } },
-                onClick = { onPlay(video) },
-            ).then(reorder),
-            verticalAlignment = Alignment.Top,
-        ) {
-            VideoThumb(video, saved = saved, shape = RowShape, modifier = Modifier.width(152.dp), compact = true)
-            Column(Modifier.weight(1f).padding(start = 14.dp, top = 1.dp)) {
-                Text(video.title, style = RowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                MetaRow(video, photo, cards.scope, onOpenChannel, stacked = true)
+        val press = remember { PressPoint() }
+        var menuAt by remember { mutableStateOf<Offset?>(null) }
+        val hasMenu = cards.hasMenu(onOpenChannel)
+        val haptics = LocalHapticFeedback.current
+        // Na lista que se arrasta, o toque longo é do arrastar: ele abre o menu quando solta sem mover.
+        // O mesmo [onHold] entre recomposições, para não reiniciar o gesto no meio.
+        val currentVideo by rememberUpdatedState(video)
+        val onHold = remember(cards, hasMenu) {
+            if (hasMenu) { at: Offset -> menuAt = cards.openMenu(currentVideo, at) } else null
+        }
+        val reorder = if (drag != null) {
+            Modifier.dragReorderOnLongPress(
+                drag,
+                video.rowKey,
+                onLift = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+                onHold = onHold,
+            )
+        } else {
+            Modifier
+        }
+        val longClick = hasMenu && drag == null
+        Box(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().clip(RowShape).background(Look.Ground).pressPoint(press).combinedClickable(
+                    onClickLabel = video.title,
+                    onLongClickLabel = if (longClick) stringResource(R.string.video_menu_open) else null,
+                    onLongClick = if (longClick) {
+                        { menuAt = cards.openMenu(video, press) }
+                    } else {
+                        null
+                    },
+                    onClick = { onPlay(video) },
+                ).then(reorder),
+                verticalAlignment = Alignment.Top,
+            ) {
+                VideoThumb(video, saved = saved, shape = RowShape, modifier = Modifier.width(152.dp), compact = true)
+                Column(Modifier.weight(1f).padding(start = 14.dp, top = 1.dp)) {
+                    Text(video.title, style = RowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    MetaRow(video, photo, cards.scope, onOpenChannel, stacked = true)
+                }
+            }
+            menuAt?.let { at -> VideoMenu(video, cards, at, saved, photo, onOpenChannel) { menuAt = null } }
+        }
+    }
+
+    /** O menu do toque longo tem alguma opção (salvar, o canal ou os relacionados)? */
+    private fun CardState.hasMenu(onOpenChannel: ((Channel) -> Unit)?): Boolean =
+        onSave != null || onOpenChannel != null || onRelated != null
+
+    /**
+     * Abre o menu de [video] onde o dedo desceu ([press]), e já pede a página do vídeo: enquanto
+     * a pessoa escolhe, os relacionados e o canal (nos cards que vêm sem ele) chegam.
+     */
+    private fun CardState.openMenu(video: Video, press: PressPoint): Offset = openMenu(video, press.offset)
+
+    private fun CardState.openMenu(video: Video, at: Offset): Offset {
+        RelatedVideos.prefetch(video.id)
+        return at
+    }
+
+    /**
+     * O menu do toque longo (1.0.15, pedido do Johan: "abrir o submenu de ir para o canal, botar
+     * na lista, daí ver os relacionados a partir daquele"), o mesmo da TV: salvar ou tirar do
+     * Watch later (a playlist do botão Save), ir para o canal e os vídeos relacionados. Abre onde
+     * o dedo está ([at]), como os menus do Android.
+     */
+    @Composable
+    private fun VideoMenu(
+        video: Video,
+        cards: CardState,
+        at: Offset,
+        saved: Boolean,
+        photo: String?,
+        onOpenChannel: ((Channel) -> Unit)?,
+        onDismiss: () -> Unit,
+    ) {
+        val res = LocalContext.current.resources
+        val target by SavedVideos.target.collectAsStateWithLifecycle()
+        val playlist = target.title ?: stringResource(R.string.watch_later)
+        val channelName = remember(video) { channelNameOf(video) }
+        Box(Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }) {
+            DropdownMenu(
+                expanded = true,
+                onDismissRequest = onDismiss,
+                shape = MenuShape,
+                containerColor = Look.SurfaceHigh,
+                modifier = Modifier.widthIn(min = 248.dp, max = 320.dp),
+            ) {
+                cards.onSave?.let { save ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(if (saved) R.string.video_menu_remove else R.string.video_menu_save, playlist), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        leadingIcon = {
+                            Icon(
+                                painterResource(if (saved) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border),
+                                contentDescription = null,
+                                tint = Look.Glow,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        },
+                        onClick = {
+                            onDismiss()
+                            save(video)
+                        },
+                    )
+                }
+                if (onOpenChannel != null) {
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(stringResource(R.string.video_menu_channel), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (channelName != null) Text(channelName, style = Meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        },
+                        leadingIcon = { Avatar(channelName.orEmpty(), photo, 22.dp) },
+                        onClick = {
+                            onDismiss()
+                            cards.scope.openChannelOf(video, res, onOpenChannel)
+                        },
+                    )
+                }
+                cards.onRelated?.let { open ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.video_menu_related), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        leadingIcon = { Icon(Icons.Outlined.VideoLibrary, contentDescription = null, tint = Look.Sub, modifier = Modifier.size(22.dp)) },
+                        onClick = {
+                            onDismiss()
+                            open(video)
+                        },
+                    )
+                }
             }
         }
     }
@@ -2594,6 +2928,18 @@ private data class VideoColumns(val portrait: Boolean) : GridCells {
 
 /** A chave de um vídeo nas listas (um vídeo pode aparecer duas vezes numa playlist). */
 private val Video.rowKey: String get() = id + playlistIndex
+
+/** Onde o dedo desceu por último num card, para o menu do toque longo abrir ali. */
+private class PressPoint {
+    var offset: Offset = Offset.Zero
+}
+
+/** Guarda em [at] onde o dedo desce, sem tomar o toque (o clique e o rolar continuam iguais). */
+private fun Modifier.pressPoint(at: PressPoint): Modifier = pointerInput(at) {
+    awaitEachGesture {
+        at.offset = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position
+    }
+}
 
 /** Nas listas em linhas, quantos vídeos à frente a próxima página já é pedida. */
 private const val ROWS_AHEAD = 50
