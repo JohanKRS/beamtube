@@ -32,6 +32,7 @@ import ytslim.data.ContentFilters
 import ytslim.data.FeedRepository
 import ytslim.data.LibraryRepository
 import ytslim.data.ListCache
+import ytslim.data.Channel
 import ytslim.data.Playlist
 import ytslim.data.SearchDuration
 import ytslim.data.SearchFilters
@@ -373,7 +374,7 @@ class SearchViewModel : ViewModel() {
 /** Página do canal: vídeos (paginados), playlists, a inscrição e o bloqueio do canal. */
 class ChannelViewModel(private val channelId: String, private val name: String) : ViewModel(), Refreshable {
     @Immutable
-    data class Content(val videos: VideoListContent, val playlists: List<Playlist>)
+    data class Content(val videos: VideoListContent, val playlists: List<Playlist>, val channels: List<Channel> = emptyList())
 
     private val _state = MutableStateFlow<UiState<Content>>(UiState.Loading)
     val state: StateFlow<UiState<Content>> = _state.asStateFlow()
@@ -428,7 +429,7 @@ class ChannelViewModel(private val channelId: String, private val name: String) 
                 { page ->
                     lastPage = page.videos
                     val videos = page.videos.videos.filterNot { it.isShorts }
-                    UiState.Ready(Content(VideoListContent(videos, page.videos.hasMore, loadingMore = false), page.playlists))
+                    UiState.Ready(Content(VideoListContent(videos, page.videos.hasMore, loadingMore = false), page.playlists, page.channels))
                 },
                 { UiState.Error(it.toMessage()) },
             )

@@ -136,6 +136,9 @@ are videos you've already watched.
 The date, duration and sort filters work here too, so "60 minutes or more, before 2018" is a
 perfectly good way to spend an evening.
 
+You can browse those lists yourself, too: a channel's page has a Channels tab with the channels it
+features.
+
 <p align="center">
   <img src="docs/screenshots/tv-explore.jpg" alt="Explore on TV" width="66%">
   <img src="docs/screenshots/phone-explore.jpg" alt="Explore on a phone" width="22%">
@@ -179,6 +182,7 @@ Subscribed playlists lists them, and you can unsubscribe from there.
 
 - Made for the remote: big cards, clear focus, everything reachable with the D-pad.
 - Hold OK on a video for a quick menu: save it, remove it, go to the channel, or see related videos.
+- All your subscribed channels, A to Z, are in the photo menu at the top.
 - Sign in by scanning a QR code with your phone.
 - **The YouTube button on your remote can open BeamTube.** Turn on BeamTube's Accessibility
   service once (Settings > YouTube button on the remote takes you there), press the button, and
@@ -204,6 +208,7 @@ Subscribed playlists lists them, and you can unsubscribe from there.
 - Swipe sideways to switch tabs, pull down to refresh.
 - Long-press a video for the same menu as on the TV: save it to Watch later, go to the channel, or see
   related videos. In your own playlists, long-press and drag to reorder.
+- The icon next to Subscriptions lists all your subscribed channels, A to Z.
 - The player turns by itself to fit the video, and a button switches orientation.
 - On tablets, three columns in portrait and a side rail in landscape.
 

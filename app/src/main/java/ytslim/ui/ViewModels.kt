@@ -38,6 +38,7 @@ import ytslim.data.ExploreRepository
 import ytslim.data.ExternalLinks
 import ytslim.data.FeedCache
 import ytslim.data.FeedMerge
+import ytslim.data.Channel
 import ytslim.data.FeedRepository
 import ytslim.data.FeedRules
 import ytslim.data.LibraryRepository
@@ -708,6 +709,35 @@ class SettingsViewModel : ViewModel() {
  * As playlists de outros canais inscritas na conta (1.0.9, pedido do Johan: numa tela só delas,
  * aberta pelos Ajustes, como os tópicos; até a 1.0.8 a lista ficava no meio dos Ajustes).
  */
+/**
+ * Os canais inscritos, em ordem alfabética (pedido do Johan, 2026-11-29). Abre na hora com a lista
+ * guardada no aparelho e troca pela da conta quando ela chega (a mesma leitura que a Explore e o
+ * botão de inscrever usam, então quase sempre já está na memória).
+ */
+class SubscribedChannelsViewModel : ViewModel() {
+    private val _state = MutableStateFlow<UiState<List<Channel>>>(UiState.Loading)
+    val state: StateFlow<UiState<List<Channel>>> = _state.asStateFlow()
+
+    init {
+        reload()
+    }
+
+    fun reload() {
+        viewModelScope.launch {
+            if (_state.value !is UiState.Ready) {
+                FeedRepository.savedChannels()?.let { saved -> _state.value = UiState.Ready(sorted(saved)) }
+            }
+            val fresh = FeedRepository.subscribedChannels()
+            when {
+                fresh != null -> _state.value = UiState.Ready(sorted(fresh))
+                _state.value !is UiState.Ready -> _state.value = UiState.Error("Couldn't read your subscriptions.")
+            }
+        }
+    }
+
+    private suspend fun sorted(channels: List<Channel>) = withContext(Dispatchers.Default) { sortedChannels(channels) }
+}
+
 class SubscribedPlaylistsViewModel : ViewModel() {
     @Immutable
     data class SubscribedPlaylist(val playlist: Playlist, val busy: Boolean = false)

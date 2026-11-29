@@ -265,7 +265,7 @@ class TabFocusTest {
         compose.setContent {
             TvUi.Theme {
                 androidx.compose.foundation.layout.Column {
-                    TvUi.ChannelTabs(tab, onTab = { tab = it })
+                    TvUi.ChannelTabs(listOf(0, 1), tab, onTab = { tab = it })
                     TvUi.VideoGrid(grid(), "", {}, {}, null, takeFocus = true, onFocusTaken = {})
                 }
             }

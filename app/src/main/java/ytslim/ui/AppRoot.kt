@@ -122,11 +122,16 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
     val openChannel: (Channel) -> Unit = { nav.navigate(ChannelRoute(it.id, it.title)) }
     val addAccount: () -> Unit = { nav.navigate(SignInRoute(adding = true)) { launchSingleTop = true } }
     val openRelated: (Video) -> Unit = { nav.navigate(RelatedRoute(it.id, it.title)) }
+    val openSubscribedChannels: () -> Unit = { nav.navigate(SubscribedChannelsRoute) { launchSingleTop = true } }
 
     // O marcador do Watch later nos cards: a playlist do botão Save é lida ao entrar.
     LaunchedEffect(Unit) { if (user != null && !guest) SavedVideos.refresh() }
 
-    CompositionLocalProvider(LocalAddAccount provides addAccount, LocalOpenRelated provides openRelated) {
+    CompositionLocalProvider(
+        LocalAddAccount provides addAccount,
+        LocalOpenRelated provides openRelated,
+        LocalOpenSubscribedChannels provides openSubscribedChannels,
+    ) {
         NavHost(navController = nav, startDestination = start) {
             composable<SignInRoute> { entry ->
                 val route = entry.toRoute<SignInRoute>()
@@ -155,6 +160,9 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
             }
             composable<TopicListsRoute> {
                 ui.TopicLists(viewModel<TopicListsViewModel>(), onBack = { nav.popBackStack() })
+            }
+            composable<SubscribedChannelsRoute> {
+                ui.SubscribedChannels(viewModel<SubscribedChannelsViewModel>(), onOpen = openChannel, onBack = { nav.popBackStack() })
             }
             composable<SubscribedPlaylistsRoute> {
                 ui.SubscribedPlaylists(viewModel<SubscribedPlaylistsViewModel>(), onOpen = openPlaylist, onBack = { nav.popBackStack() })
@@ -266,6 +274,7 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
                     vm = vm,
                     onPlay = play,
                     onOpenPlaylist = openPlaylist,
+                    onOpenChannel = openChannel,
                     onBack = { nav.popBackStack() },
                 )
             }
@@ -350,6 +359,10 @@ interface Screens {
     @Composable
     fun TopicLists(vm: TopicListsViewModel, onBack: () -> Unit)
 
+    /** Os canais inscritos, em ordem alfabética: abrir cada um. */
+    @Composable
+    fun SubscribedChannels(vm: SubscribedChannelsViewModel, onOpen: (Channel) -> Unit, onBack: () -> Unit)
+
     /** As playlists inscritas: abrir cada uma ou cancelar a inscrição. */
     @Composable
     fun SubscribedPlaylists(vm: SubscribedPlaylistsViewModel, onOpen: (Playlist) -> Unit, onBack: () -> Unit)
@@ -386,6 +399,7 @@ interface Screens {
         vm: ChannelViewModel,
         onPlay: (Video) -> Unit,
         onOpenPlaylist: (Playlist) -> Unit,
+        onOpenChannel: (Channel) -> Unit,
         onBack: () -> Unit,
     )
 }

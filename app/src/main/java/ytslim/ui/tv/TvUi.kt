@@ -59,6 +59,7 @@ import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
@@ -190,6 +191,9 @@ import ytslim.ui.HomeTab
 import ytslim.ui.LightSlit
 import ytslim.ui.LocalAddAccount
 import ytslim.ui.LocalOpenRelated
+import ytslim.ui.LocalOpenSubscribedChannels
+import ytslim.ui.SubscribedChannelsViewModel
+import ytslim.ui.channelPhoto
 import ytslim.ui.LocalSession
 import ytslim.ui.homeTabs
 import ytslim.ui.monogramOf
@@ -355,7 +359,7 @@ private val GlowCardScale = CardDefaults.scale(focusedScale = 1.06f)
 private val CircleCardShape = CardDefaults.shape(CircleShape)
 private val UserCardScale = CardDefaults.scale(focusedScale = 1.12f)
 private val TitleBarStyle = TypeScale.titleLarge.copy(fontSize = 22.sp, letterSpacing = (-0.2).sp)
-private val ChannelTabLabels = listOf(R.string.channel_videos, R.string.channel_playlists)
+private val ChannelTabLabels = listOf(R.string.channel_videos, R.string.channel_playlists, R.string.channel_channels)
 
 /** Interface da Android TV: D-pad, foco visível e cards maiores (Compose for TV). */
 object TvUi : Screens {
@@ -956,6 +960,21 @@ object TvUi : Screens {
                             modifier = Modifier.padding(start = 16.dp),
                         )
                     }
+                    // Os canais inscritos (pedido do Johan, 2026-11-29): na TV, a primeira linha do menu
+                    // da foto, porque as abas de cima não têm a barra com o nome onde o celular põe o ícone.
+                    val withChannels = user != null && !user.guest
+                    if (withChannels) {
+                        val openChannels = LocalOpenSubscribedChannels.current
+                        SettingsRow(
+                            onClick = {
+                                onDismiss()
+                                openChannels()
+                            },
+                            headlineContent = { Text(stringResource(R.string.subscribed_channels)) },
+                            leadingContent = { Icon(Icons.Outlined.Groups, contentDescription = null, modifier = Modifier.size(32.dp).padding(3.dp)) },
+                            modifier = Modifier.focusRequester(first),
+                        )
+                    }
                     others.forEachIndexed { index, other ->
                         SettingsRow(
                             onClick = {
@@ -965,7 +984,7 @@ object TvUi : Screens {
                             headlineContent = { Text(userName(other), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             supportingContent = if (other.guest) ({ Text(stringResource(R.string.user_guest_desc)) }) else null,
                             leadingContent = { UserPhoto(other, 32.dp) },
-                            modifier = if (index == 0) Modifier.focusRequester(first) else Modifier,
+                            modifier = if (index == 0 && !withChannels) Modifier.focusRequester(first) else Modifier,
                         )
                     }
                     SettingsRow(
@@ -974,7 +993,7 @@ object TvUi : Screens {
                             addAccount()
                         },
                         headlineContent = { Text("+ " + stringResource(R.string.user_add), color = Look.Glow) },
-                        modifier = if (others.isEmpty()) Modifier.focusRequester(first) else Modifier,
+                        modifier = if (others.isEmpty() && !withChannels) Modifier.focusRequester(first) else Modifier,
                     )
                 }
             }
@@ -2211,6 +2230,7 @@ object TvUi : Screens {
         vm: ChannelViewModel,
         onPlay: (Video) -> Unit,
         onOpenPlaylist: (Playlist) -> Unit,
+        onOpenChannel: (Channel) -> Unit,
         onBack: () -> Unit,
     ) {
         val state by vm.state.collectAsStateWithLifecycle()
@@ -2225,6 +2245,7 @@ object TvUi : Screens {
             onNearEnd = vm::loadMore,
             onPlay = onPlay,
             onOpenPlaylist = onOpenPlaylist,
+            onOpenChannel = onOpenChannel,
         )
     }
 
@@ -2241,8 +2262,10 @@ object TvUi : Screens {
         onNearEnd: () -> Unit,
         onPlay: (Video) -> Unit,
         onOpenPlaylist: (Playlist) -> Unit,
+        onOpenChannel: (Channel) -> Unit = {},
+        initialTab: Int = 0,
     ) {
-        var tab by rememberSaveable { mutableIntStateOf(0) }
+        var tab by rememberSaveable { mutableIntStateOf(initialTab) }
 
         Column(Modifier.fillMaxSize().padding(listScreenPadding)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2271,13 +2294,17 @@ object TvUi : Screens {
             }
             Spacer(Modifier.height(16.dp))
             Loadable(state, onRetry = onRetry) { content ->
+                // As abas que o canal tem: Vídeos sempre; Playlists e Canais só com o que mostrar.
+                val tabs = listOf(0) + listOfNotNull(1.takeIf { content.playlists.isNotEmpty() }, 2.takeIf { content.channels.isNotEmpty() })
                 Column(Modifier.fillMaxSize()) {
-                    if (content.playlists.isNotEmpty()) {
-                        ChannelTabs(tab, onTab = { tab = it })
+                    if (tabs.size > 1) {
+                        ChannelTabs(tabs, tab, onTab = { tab = it })
                         Spacer(Modifier.height(16.dp))
                     }
-                    if (tab == 1 && content.playlists.isNotEmpty()) {
+                    if (tab == 1 && 1 in tabs) {
                         PlaylistGrid(content.playlists, onOpenPlaylist)
+                    } else if (tab == 2 && 2 in tabs) {
+                        ChannelGrid(content.channels, emptyText = "", onOpen = onOpenChannel)
                     } else {
                         VideoGrid(
                             content = content.videos,
@@ -2316,10 +2343,11 @@ object TvUi : Screens {
 
     /** Vídeos e Playlists do canal. A aba muda com o foco, como as de cima. */
     @Composable
-    internal fun ChannelTabs(tab: Int, onTab: (Int) -> Unit) {
+    internal fun ChannelTabs(tabs: List<Int>, tab: Int, onTab: (Int) -> Unit) {
         val selected = remember { FocusRequester() }
-        TabRow(selectedTabIndex = tab, modifier = Modifier.entersAt(selected)) {
-            ChannelTabLabels.forEachIndexed { i, label ->
+        TabRow(selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0), modifier = Modifier.entersAt(selected)) {
+            tabs.forEach { i ->
+                val label = ChannelTabLabels[i]
                 Tab(
                     selected = tab == i,
                     onFocus = { onTab(i) },
@@ -2921,6 +2949,101 @@ object TvUi : Screens {
             CardText(title, subtitle)
         }
     }
+
+    @Composable
+    override fun SubscribedChannels(vm: SubscribedChannelsViewModel, onOpen: (Channel) -> Unit, onBack: () -> Unit) {
+        val state by vm.state.collectAsStateWithLifecycle()
+        SubscribedChannelsPage(state, onRetry = vm::reload, onOpen = onOpen)
+    }
+
+    /**
+     * Os canais inscritos (pedido do Johan, 2026-11-29): a foto e o nome, em ordem alfabética; OK
+     * abre o canal.
+     */
+    @Composable
+    internal fun SubscribedChannelsPage(state: UiState<List<Channel>>, onRetry: () -> Unit, onOpen: (Channel) -> Unit) {
+        val grid = remember { FocusRequester() }
+        Column(Modifier.fillMaxSize().padding(listScreenPadding)) {
+            Text(stringResource(R.string.subscribed_channels), style = MaterialTheme.typography.headlineMedium, maxLines = 1)
+            Spacer(Modifier.height(20.dp))
+            Loadable(state, onRetry = onRetry) { channels ->
+                ChannelGrid(
+                    channels,
+                    emptyText = stringResource(R.string.subscribed_channels_empty),
+                    onOpen = onOpen,
+                    modifier = Modifier.focusRequester(grid),
+                )
+            }
+        }
+        // O foco entra no primeiro canal assim que a lista aparece (a guardada aparece na hora).
+        val ready = state is UiState.Ready && state.data.isNotEmpty()
+        LaunchedEffect(ready) {
+            if (!ready) return@LaunchedEffect
+            repeat(FOCUS_TRIES) {
+                withFrameNanos { }
+                if (runCatching { grid.requestFocus() }.getOrElse { false } != false) return@LaunchedEffect
+            }
+        }
+    }
+
+    /** Canais numa grade (a foto redonda e o nome): os inscritos e os que um canal mostra na página dele. */
+    @Composable
+    internal fun ChannelGrid(channels: List<Channel>, emptyText: String, onOpen: (Channel) -> Unit, modifier: Modifier = Modifier) {
+        if (channels.isEmpty()) {
+            Hint(emptyText)
+            return
+        }
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(6),
+            horizontalArrangement = Arrangement.spacedBy(GridGapX),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 48.dp),
+            modifier = modifier.focusRestorer(),
+        ) {
+            itemsIndexed(channels, key = { _, c -> c.id }) { _, channel ->
+                ChannelTile(channel, onClick = { onOpen(channel) })
+            }
+        }
+    }
+
+    @Composable
+    private fun ChannelTile(channel: Channel, onClick: () -> Unit) {
+        val focusedBorder = remember(Look.accent) { Border(BorderStroke(3.dp, Look.GlowSoft), shape = CircleShape) }
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Card(
+                onClick = onClick,
+                shape = CircleCardShape,
+                border = CardDefaults.border(focusedBorder = focusedBorder),
+                modifier = Modifier.size(88.dp).semantics { contentDescription = channel.title },
+            ) {
+                if (channel.thumbnailUrl != null) {
+                    // A foto vem do tamanho dos avatares dos cards (88 px): aqui o círculo é maior.
+                    val photo = remember(channel.thumbnailUrl) { channelPhoto(channel.thumbnailUrl, TilePhotoPx) }
+                    AsyncImage(
+                        model = photo,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().background(Look.monogramTone(channel.title)),
+                    )
+                } else {
+                    Box(Modifier.fillMaxSize().background(Look.monogramTone(channel.title)), contentAlignment = Alignment.Center) {
+                        Text(monogramOf(channel.title), style = MaterialTheme.typography.headlineSmall.copy(fontSize = 38.sp), color = Look.Text)
+                    }
+                }
+            }
+            Text(
+                channel.title,
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+        }
+    }
+
+    /** A foto dos canais na grade: 88 dp a 2x. */
+    private const val TilePhotoPx = 176
 
     /** Um canal nos resultados: a foto redonda e o nome. */
     @Composable

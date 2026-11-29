@@ -1412,6 +1412,116 @@ class ScreenShots {
         }
     }
 
+    // ---- Os canais inscritos e a aba Channels na página do canal (pedido do Johan, 2026-11-29) ----
+
+    /** Os canais inscritos de mentira: os dos vídeos e mais alguns, com as fotos de `avatars/`. */
+    private val subscribedChannels: List<ytslim.data.Channel> by lazy {
+        val fromVideos = videos.mapNotNull { v -> v.channelId?.let { it to v.channelName.orEmpty() } }.distinct()
+        val more = listOf(
+            "Real Engineering", "Tom Scott", "Vsauce", "SmarterEveryDay", "Steve Mould", "Wendover Productions",
+            "Half as Interesting", "Practical Engineering", "Stand-up Maths", "PBS Space Time", "MinutePhysics",
+            "Jeff Geerling", "Technology Connections", "Ben Eater", "Sebastian Lague", "NileRed", "Applied Science",
+            "Two Minute Papers", "Captain Disillusion", "Map Men", "Hank Green", "Linus Tech Tips", "Tasting History",
+            "Adam Ragusea", "Kitchen Science Lab", "Mustard",
+        ).map { name -> "UC" + name.filter { it.isLetterOrDigit() }.take(22) to name }
+        sortedChannels((fromVideos + more).map { (id, name) -> ytslim.data.Channel(id, name, null, "avatar:$id") })
+    }
+
+    /** Os canais que a página do Veritasium mostra. */
+    private val featuredChannels: List<ytslim.data.Channel> by lazy {
+        val names = listOf("3Blue1Brown", "Steve Mould", "Physics Girl", "SmarterEveryDay", "Real Engineering", "Tom Scott", "Primer", "MinutePhysics")
+        names.map { name ->
+            subscribedChannels.firstOrNull { it.title == name }
+                ?: ("UC" + name.filter { it.isLetterOrDigit() }).let { ytslim.data.Channel(it, name, null, "avatar:$it") }
+        }
+    }
+
+    private fun channelWithChannels(subscribed: Boolean) = Triple(
+        "Veritasium",
+        UiState.Ready(
+            ChannelViewModel.Content(
+                feed((videos.filter { it.channelName == "Veritasium" } + videos.drop(8)).distinctBy { it.id }),
+                playlists.drop(1),
+                featuredChannels,
+            ),
+        ),
+        Subscription.Shown(subscribed = subscribed),
+    )
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneSubscribedChannels() = shot("phone-subscribed-channels") {
+        MobileUi.Theme { MobileUi.SubscribedChannelsPage(UiState.Ready(subscribedChannels), {}, {}, {}) }
+    }
+
+    @Test
+    @Config(qualifiers = "es-w411dp-h891dp-xxhdpi")
+    fun phoneSubscribedChannelsSpanish() = shot("phone-subscribed-channels-es") {
+        MobileUi.Theme { MobileUi.SubscribedChannelsPage(UiState.Ready(subscribedChannels), {}, {}, {}) }
+    }
+
+    @Test
+    @Config(qualifiers = "w1480dp-h924dp-xhdpi")
+    fun tabletSubscribedChannels() = shot("tablet-subscribed-channels") {
+        MobileUi.Theme { MobileUi.SubscribedChannelsPage(UiState.Ready(subscribedChannels), {}, {}, {}) }
+    }
+
+    /** A lista na TV: o foco entra sozinho no primeiro canal (uma tecla põe o Compose no modo de teclado). */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvSubscribedChannels() = shot("tv-subscribed-channels", action = {
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+    }) {
+        TvUi.Theme { TvUi.SubscribedChannelsPage(UiState.Ready(subscribedChannels), {}, {}) }
+    }
+
+    @Test
+    @Config(qualifiers = "pt-w960dp-h540dp-land-television-xhdpi")
+    fun tvSubscribedChannelsPortuguese() = shot("tv-subscribed-channels-pt") {
+        TvUi.Theme { TvUi.SubscribedChannelsPage(UiState.Ready(subscribedChannels), {}, {}) }
+    }
+
+    /** O menu da foto na TV, com a lista dos canais inscritos na primeira linha. */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvUsersMenuChannels() = tvUsersShot("tv-users-menu-channels", 0, HomeTab.SUBSCRIPTIONS, action = { focusPhoto(open = true) })
+
+    @Test
+    @Config(qualifiers = "pt-w411dp-h891dp-xxhdpi")
+    fun phoneSubscriptionsChannelsButtonPortuguese() = shot("phone-subscriptions-channels-pt") {
+        MobileUi.Theme { MobileUi.Home(HomeTab.SUBSCRIPTIONS, {}, {}) { MobileUi.VideoGrid(feed(), "", {}, {}, {}) } }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneChannelChannels() = shot("phone-channel-channels") {
+        val (title, state, subscription) = channelWithChannels(subscribed = true)
+        MobileUi.Theme { MobileUi.ChannelPage(title, state, false, subscription, {}, {}, {}, null, {}, {}, {}, {}, initialTab = 2) }
+    }
+
+    /** As três abas e o botão de inscrição numa linha, nos textos mais compridos. */
+    @Test
+    @Config(qualifiers = "pt-w411dp-h891dp-xxhdpi")
+    fun phoneChannelChannelsPortuguese() = shot("phone-channel-channels-pt") {
+        val (title, state, subscription) = channelWithChannels(subscribed = true)
+        MobileUi.Theme { MobileUi.ChannelPage(title, state, false, subscription, {}, {}, {}, null, {}, {}, {}, {}, initialTab = 2) }
+    }
+
+    @Test
+    @Config(qualifiers = "es-w411dp-h891dp-xxhdpi")
+    fun phoneChannelChannelsSpanish() = shot("phone-channel-channels-es") {
+        val (title, state, subscription) = channelWithChannels(subscribed = false)
+        MobileUi.Theme { MobileUi.ChannelPage(title, state, false, subscription, {}, {}, {}, null, {}, {}, {}, {}, initialTab = 2) }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvChannelChannels() = shot("tv-channel-channels") {
+        val (title, state, subscription) = channelWithChannels(subscribed = true)
+        TvUi.Theme { TvUi.ChannelPage(title, state, false, subscription, {}, {}, {}, {}, {}, {}, initialTab = 2) }
+    }
+
     private fun tvUsersShot(name: String, user: Int?, tab: HomeTab, side: Boolean = false, action: () -> Unit = {}) {
         openUser(user)
         if (side) TvLayouts.select(TvLayout.SIDE_MENU)
