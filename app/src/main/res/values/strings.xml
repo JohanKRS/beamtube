@@ -109,9 +109,9 @@
     <string name="settings_open_links_some">Some</string>
     <string name="settings_open_links_state_on">YouTube links from other apps open here.</string>
     <string name="settings_open_links_state_some">Still opening elsewhere: %1$s.</string>
-    <string name="settings_open_links_state_off">They open in the browser or another app. Tap to choose BeamTube.</string>
-    <string name="settings_open_links_hint">1. Tap Open in BeamTube, above.\n2. Turn on Open supported links.\n3. Tap Add link, check the YouTube addresses and confirm.\n\nIf an address can\'t be checked, another app already opens it. To free it, turn off Open supported links on that app\'s page.</string>
-    <string name="settings_open_links_no_settings">This phone didn\'t open its settings. Go to Settings &gt; Apps &gt; BeamTube &gt; Open by default.</string>
+    <string name="settings_open_links_state_off">They open in the browser or another app.</string>
+    <string name="settings_open_links_hint">1. Tap Open in BeamTube, above.\n2. Turn on Open supported links.\n3. Turn on the YouTube addresses: under Add link or, on Samsung phones, under Supported web addresses.\n\nIf an address can\'t be turned on, another app already opens it. To free it, turn off Open supported links on that app\'s page.</string>
+    <string name="settings_open_links_no_settings">This phone didn\'t open its settings. Go to Settings &gt; Apps &gt; BeamTube &gt; Open by default (Set as default on Samsung phones).</string>
     <string name="settings_end">When a video ends</string>
     <string name="settings_end_suggestions">Show suggestions</string>
     <string name="settings_end_back">Go back</string>

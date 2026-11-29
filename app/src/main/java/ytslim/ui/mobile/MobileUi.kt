@@ -1658,6 +1658,9 @@ object MobileUi : Screens {
             SettingsRow(
                 title = stringResource(R.string.settings_open_links_row),
                 subtitle = current?.let { openLinksText(it) },
+                // Inteiro, sem reticências: com a letra maior ou a tela estreita (o S24 Ultra do
+                // Johan), duas linhas cortavam o texto ao lado do "Desligado".
+                subtitleLines = 4,
                 modifier = Modifier.clickable {
                     if (!YouTubeLinks.openSettings(context.findActivity() ?: context)) {
                         Notices.show(context.getString(R.string.settings_open_links_no_settings), long = true)
@@ -1721,6 +1724,7 @@ object MobileUi : Screens {
         title: String,
         modifier: Modifier = Modifier,
         subtitle: String? = null,
+        subtitleLines: Int = 2,
         indent: Boolean = false,
         trailing: (@Composable () -> Unit)? = null,
     ) {
@@ -1732,7 +1736,7 @@ object MobileUi : Screens {
                 Text(title, style = SettingsRowTitleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (subtitle != null) {
                     val formatted = remember(subtitle) { spacedDots(subtitle) }
-                    Text(formatted, style = Meta, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                    Text(formatted, style = Meta, maxLines = subtitleLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                 }
             }
             trailing?.invoke()

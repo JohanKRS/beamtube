@@ -103,9 +103,9 @@
     <string name="settings_open_links_some">Em parte</string>
     <string name="settings_open_links_state_on">Os links do YouTube de outros apps abrem aqui.</string>
     <string name="settings_open_links_state_some">Ainda abrem em outro app: %1$s.</string>
-    <string name="settings_open_links_state_off">Eles abrem no navegador ou em outro app. Toque para escolher o BeamTube.</string>
-    <string name="settings_open_links_hint">1. Toque em Abrir no BeamTube, logo acima.\n2. Ligue Abrir links compatíveis.\n3. Toque em Adicionar link, marque os endereços do YouTube e confirme.\n\nSe um endereço não puder ser marcado, outro app já abre ele. Para liberar, desligue Abrir links compatíveis na página desse app.</string>
-    <string name="settings_open_links_no_settings">Este aparelho não abriu os ajustes. Vá em Configurações &gt; Apps &gt; BeamTube &gt; Abrir por padrão.</string>
+    <string name="settings_open_links_state_off">Abrem no navegador ou em outro app.</string>
+    <string name="settings_open_links_hint">1. Toque em Abrir no BeamTube, logo acima.\n2. Ligue Abrir links compatíveis.\n3. Ligue os endereços do YouTube: em Adicionar link ou, nos celulares Samsung, em Endereços web suportados.\n\nSe um endereço não puder ser ligado, outro app já abre ele. Para liberar, desligue Abrir links compatíveis na página desse app.</string>
+    <string name="settings_open_links_no_settings">Este aparelho não abriu os ajustes. Vá em Configurações &gt; Apps &gt; BeamTube &gt; Abrir por padrão (Definir como padrão nos celulares Samsung).</string>
     <string name="settings_end">Quando um vídeo termina</string>
     <string name="settings_end_suggestions">Mostrar sugestões</string>
     <string name="settings_end_back">Voltar</string>

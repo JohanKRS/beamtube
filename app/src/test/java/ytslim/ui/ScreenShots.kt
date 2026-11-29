@@ -963,6 +963,14 @@ class ScreenShots {
         YouTubeLinks.status(allowed = true, hosts = YOUTUBE_HOSTS.associateWith { false }),
     )
 
+    /** Tela estreita e letra maior (o S24 Ultra do Johan cortava o texto da linha em duas linhas). */
+    @Test
+    @Config(qualifiers = "pt-w360dp-h800dp-xxhdpi", fontScale = 1.3f)
+    fun phoneSettingsLinksNarrowPortuguese() = linksShot(
+        "phone-settings-links-narrow-pt",
+        YouTubeLinks.status(allowed = true, hosts = YOUTUBE_HOSTS.associateWith { false }),
+    )
+
     @Test
     @Config(qualifiers = "w411dp-h891dp-xxhdpi")
     fun phoneSettingsLinksSome() = linksShot(
