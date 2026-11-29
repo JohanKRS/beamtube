@@ -18,7 +18,7 @@ the fonts or the screenshots change. Everything it writes is committed.
 The drawing itself comes from tools/make_icons.py, so the site always matches the app.
 
 Usage: python3 tools/make_site_assets.py
-Needs fonttools, uharfbuzz, brotli, cairosvg and Pillow.
+Needs fonttools, uharfbuzz, brotli, cairosvg, numpy and Pillow.
 """
 import sys
 from pathlib import Path
@@ -94,14 +94,12 @@ def shapes_svg(shapes, defs, prefix):
 
 def hero():
     top, bottom, diagonal, light, glow, letters = mi.PALETTE["night"]
-    shapes, _ = mi.lockup(light, glow, letters, flat=False)
-    # lockup(): the glow, five beam layers, the dust, the slit, its core, then "beam" and "tube".
-    # The app draws the soft edge of the beam with five layers, because an Android vector has no
-    # blur. In a browser those layers show as lines along the edges and where each one ends, so
-    # the site draws one beam with the same light, blurred by the browser.
-    back = shapes[:1] + [soft_beam(light, glow)]
-    slit = shapes[-4:-2]
-    word = shapes[-2:]
+    lockup = mi.Lockup(light, glow, letters)
+    # The site draws its own beam, blurred by the browser, with the light fading out before the end
+    # of the hero (the TV banner keeps some light up to its right edge).
+    back = [lockup.bloom, soft_beam(light, glow)]
+    slit = lockup.slit
+    word = lockup.word
     for name, part in (("hero-back", back), ("hero-slit", slit), ("hero-word", word)):
         defs = []
         body = shapes_svg(part, defs, name[5])
@@ -110,7 +108,7 @@ def hero():
     # reads at header size. The light fades out before every edge of the cut (the beam widens past
     # the top and the bottom on the right) instead of ending in a hard line.
     # Only the sharp grains: the soft ones would add weight to the file and not show.
-    dots = [s for s in shapes[6:-4] if s.fill[0] == "solid"]
+    dots = [s for s in lockup.specks if s.fill[0] == "solid"]
     x, y, w, h = LOGO_VIEWBOX
     edge = 26
     defs = [f'<linearGradient id="fx" gradientUnits="userSpaceOnUse" x1="{x}" y1="0" x2="{x + w}" y2="0">'
@@ -139,7 +137,7 @@ def og_image():
     from PIL import Image, ImageFilter
 
     top, bottom, diagonal, light, glow, letters = mi.PALETTE["night"]
-    shapes, _ = mi.lockup(light, glow, letters, flat=False)
+    lockup = mi.Lockup(light, glow, letters)
     width, height = OG_SIZE
     # Centered between the slit and the end of the name, like the hero and the TV banner.
     middle_x, middle_y = (mi.LOCKUP_SLIT[0] + 603) / 2, mi.LOCKUP_MIDDLE
@@ -157,30 +155,45 @@ def og_image():
     sky = render([], f'<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b1f3b"/>'
                      f'<stop offset="1" stop-color="#161931"/></linearGradient>'
                      f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="url(#sky)"/>')
-    beam = render(shapes[:1] + [soft_beam(light, glow, blur=False)])
+    beam = render([lockup.bloom, soft_beam(light, glow, blur=False)])
     beam = beam.convert("RGBa").filter(ImageFilter.GaussianBlur(mi.LOCKUP_BEAM_SOFT * 0.8 * scale)).convert("RGBA")
     image = Image.alpha_composite(sky, beam)
-    image = Image.alpha_composite(image, render(shapes[6:-4]))
-    image = Image.alpha_composite(image, render(shapes[-4:]))
+    image = Image.alpha_composite(image, render(lockup.specks))
+    image = Image.alpha_composite(image, render(lockup.slit + lockup.word))
     image.convert("RGB").save(SITE / "og-image.png", optimize=True)
 
 
 def icons():
-    import cairosvg
+    import numpy as np
 
     for key, (top, bottom, diagonal, light, glow, _) in mi.PALETTE.items():
         defs = []
         bg = mi.svg_shapes([mi.background(top, bottom, diagonal, 108, 108)], defs, "b")
-        fg = mi.svg_shapes(mi.mark(light, glow), defs, "f")
+        # The mark sits where the app icon has it (make_icons.ICON_ZOOM): a little left of center.
+        # Its beam is blurred by the browser, like the soft edge of the app's icon.
+        mark = mi.Mark(light, glow)
+        fg = (f'<g transform="{mi.svg_placed()}">{mi.svg_shapes([mark.bloom], defs, "g")}{mark.beam.svg(defs, "beam")}'
+              f'{mi.svg_shapes(mark.top, defs, "f")}</g>')
         defs.append('<clipPath id="m"><rect x="18" y="18" width="72" height="72" rx="20"/></clipPath>')
         text = svg((18, 18, 72, 72), defs, f'<g clip-path="url(#m)">{bg}{fg}</g>')
         (BRAND / f"icon-{key}.svg").write_text(text)
         if key == "night":
             (SITE / "favicon.svg").write_text(text)
+            # The PNGs come from the app's own drawing (make_icons.icon_float), soft edge included.
             # The home screen icon of iOS and Android masks the corners by itself: a full square.
-            full = svg((18, 18, 72, 72), defs[:-1], f"{bg}{fg}")
-            cairosvg.svg2png(bytestring=full.encode(), write_to=str(SITE / "apple-touch-icon.png"), output_width=180, output_height=180)
-            cairosvg.svg2png(bytestring=text.encode(), write_to=str(SITE / "icon-192.png"), output_width=192, output_height=192)
+            for name, px, corner in (("apple-touch-icon.png", 180, 0), ("icon-192.png", 192, 20)):
+                n = px * 3 // 2  # the 108 grid, of which 72 show
+                image = mi.background_float(key, n, n)
+                art = mi.icon_float(key, n)
+                image = art + image * (1 - art[..., 3:])
+                if corner:
+                    units = (np.arange(n) + 0.5) * 108.0 / n
+                    x, y = np.meshgrid(units, units)
+                    inset = 36 - corner
+                    out = np.hypot(np.maximum(np.abs(x - 54) - inset, 0), np.maximum(np.abs(y - 54) - inset, 0))
+                    image = image * np.clip((corner - out) * n / 108, 0, 1)[..., None]
+                edge = (n - px) // 2
+                mi.to_8bit(image).crop((edge, edge, edge + px, edge + px)).save(SITE / name, optimize=True)
 
 
 def fonts():
