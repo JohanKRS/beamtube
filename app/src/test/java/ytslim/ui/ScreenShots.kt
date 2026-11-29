@@ -1034,10 +1034,10 @@ class ScreenShots {
         shot(name, action) {
             TvUi.Theme {
                 TvUi.Home(current.value, onTab = { current.value = it }, onReload = {}) { shown ->
-                    if (shown == HomeTab.SETTINGS) {
-                        TvUi.Settings(SettingsViewModel(), {}, {}, {}, {})
-                    } else {
-                        TvUi.VideoGrid(feed(), "", {}, {}, {}, takeFocus = takeFocus, onFocusTaken = {})
+                    when (shown) {
+                        HomeTab.SETTINGS -> TvUi.Settings(SettingsViewModel(), {}, {}, {}, {})
+                        HomeTab.SEARCH -> TvUi.Search(SearchViewModel(), {}, {}, {})
+                        else -> TvUi.VideoGrid(feed(), "", {}, {}, {}, takeFocus = takeFocus, onFocusTaken = {})
                     }
                 }
             }
@@ -1136,6 +1136,35 @@ class ScreenShots {
     fun tvSearch() = shot("tv-search") {
         TvUi.Theme { TvUi.Home(HomeTab.SEARCH, {}, {}) { TvUi.Search(SearchViewModel(), {}, {}, {}) } }
     }
+
+    /**
+     * A lupa da Busca à esquerda das Inscrições (pedido do Johan, 2026-11-29), com o foco nela: como
+     * as outras abas, o foco abre a Busca.
+     */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvSearchIconFocused() {
+        val current = androidx.compose.runtime.mutableStateOf(HomeTab.SUBSCRIPTIONS)
+        shot("tv-search-icon-focused", action = {
+            compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+            compose.onNode(androidx.compose.ui.test.hasContentDescription("Search") and hasClickAction(), useUnmergedTree = false).requestFocus()
+        }) {
+            TvUi.Theme {
+                TvUi.Home(current.value, onTab = { current.value = it }, onReload = {}) { shown ->
+                    if (shown == HomeTab.SEARCH) {
+                        TvUi.Search(SearchViewModel(), {}, {}, {})
+                    } else {
+                        TvUi.VideoGrid(feed(), "", {}, {}, {}, takeFocus = false, onFocusTaken = {})
+                    }
+                }
+            }
+        }
+    }
+
+    /** O mesmo no menu lateral, onde a lupa fica acima das Inscrições. */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvSideMenuSearchFocused() = tvSideMenuShot("tv-side-menu-search-focused", action = { focusSideItem("Search") })
 
     /** Os tópicos de ver mais e ver menos, um por um, na tela própria (1.0.8). */
     private fun withTopics(name: String, action: () -> Unit = {}, content: @Composable () -> Unit) {
