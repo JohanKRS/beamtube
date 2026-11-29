@@ -98,6 +98,14 @@
     <string name="settings_links_no_history">Reproducir sin guardar en el historial</string>
     <string name="settings_links_save_history">Guardar en mi historial</string>
     <string name="settings_links_ask">Preguntar siempre</string>
+    <string name="settings_open_links">Enlaces de YouTube</string>
+    <string name="settings_open_links_row">Abrir en BeamTube</string>
+    <string name="settings_open_links_some">En parte</string>
+    <string name="settings_open_links_state_on">Los enlaces de YouTube de otras apps se abren aquí.</string>
+    <string name="settings_open_links_state_some">Todavía se abren en otra app: %1$s.</string>
+    <string name="settings_open_links_state_off">Se abren en el navegador u otra app. Toca para elegir BeamTube.</string>
+    <string name="settings_open_links_hint">1. Toca Abrir en BeamTube, justo arriba.\n2. Activa Abrir enlaces compatibles.\n3. Toca Añadir enlace, marca las direcciones de YouTube y confirma.\n\nSi una dirección no se puede marcar, otra app ya la abre. Para liberarla, desactiva Abrir enlaces compatibles en la página de esa app.</string>
+    <string name="settings_open_links_no_settings">Este dispositivo no abrió sus ajustes. Ve a Ajustes &gt; Aplicaciones &gt; BeamTube &gt; Abrir de forma predeterminada.</string>
     <string name="settings_end">Cuando termina un video</string>
     <string name="settings_end_suggestions">Mostrar sugerencias</string>
     <string name="settings_end_back">Volver</string>

@@ -104,6 +104,14 @@
     <string name="settings_links_no_history">Play without saving to history</string>
     <string name="settings_links_save_history">Save to my history</string>
     <string name="settings_links_ask">Ask every time</string>
+    <string name="settings_open_links">YouTube links</string>
+    <string name="settings_open_links_row">Open in BeamTube</string>
+    <string name="settings_open_links_some">Some</string>
+    <string name="settings_open_links_state_on">YouTube links from other apps open here.</string>
+    <string name="settings_open_links_state_some">Still opening elsewhere: %1$s.</string>
+    <string name="settings_open_links_state_off">They open in the browser or another app. Tap to choose BeamTube.</string>
+    <string name="settings_open_links_hint">1. Tap Open in BeamTube, above.\n2. Turn on Open supported links.\n3. Tap Add link, check the YouTube addresses and confirm.\n\nIf an address can\'t be checked, another app already opens it. To free it, turn off Open supported links on that app\'s page.</string>
+    <string name="settings_open_links_no_settings">This phone didn\'t open its settings. Go to Settings &gt; Apps &gt; BeamTube &gt; Open by default.</string>
     <string name="settings_end">When a video ends</string>
     <string name="settings_end_suggestions">Show suggestions</string>
     <string name="settings_end_back">Go back</string>
