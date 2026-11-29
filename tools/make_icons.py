@@ -3,9 +3,9 @@
 
 O desenho é a marca aprovada pelo Johan em 2026-11-13: a fresta de luz e o facho que sai dela para
 a direita, com a poeira passando na frente da luz ("como a poeirinha na frente do brilho da TV de
-noite"). No ícone, a fresta fica no centro e o facho vai até a borda (a opção C dos estudos). No
-banner da TV, o facho atravessa o nome, "beamtube" em dois pesos da Outfit, com as letras acesas do
-lado da luz. Só as cores mudam de um ícone para o outro. A poeira sai de uma semente fixa: o
+noite"). No ícone, o facho vai até a borda (a opção C dos estudos), e desde 2026-11-29 a fresta
+fica um pouco à esquerda do centro, com a marca maior (ver ICON_ZOOM). No banner da TV, o facho
+atravessa o nome, "beamtube" em dois pesos da Outfit, com as letras acesas do lado da luz. Só as cores mudam de um ícone para o outro. A poeira sai de uma semente fixa: o
 desenho é sempre o mesmo.
 
 Para cada cor de PALETTE saem:
@@ -50,14 +50,25 @@ PALETTE = {
 }
 
 # A marca, na grade de 108 do ícone adaptativo. O launcher mostra os 72 do meio e corta com a
-# máscara (círculo, gota, quadrado arredondado). A fresta fica no centro, e o facho passa da borda
-# direita da área visível (até o fim da grade), para chegar à borda em qualquer recorte.
+# máscara (círculo, gota, quadrado arredondado). A fresta é desenhada no centro, e o facho passa da
+# borda direita da área visível (até o fim da grade), para chegar à borda em qualquer recorte. O ícone
+# depois aumenta a marca e a leva para a esquerda (ICON_ZOOM, logo abaixo).
 SLIT = (51.0, 32.0, 57.0, 76.0, 1.0)  # a fresta: x0, y0, x1, y1, raio
 CORE = (53.4, 35.0, 54.6, 73.0, 0.6)  # o miolo, mais claro
 BLOOM = (54.0, 54.0, 15.6, 27.3)  # o brilho em volta: centro x, y, raio x, y
 BEAM_END = 108.0  # até onde o facho vai
 BEAM_SPREAD = 0.2  # quanto ele abre, para cima e para baixo, a cada unidade para a direita
 BEAM_NEAR, BEAM_FAR = 0.42, 0.20  # a força da luz junto da fresta e na borda visível (x = 90)
+# Onde a marca fica no ícone. Desde 2026-11-29 (pedido do Johan) ela fica maior e mais para a
+# esquerda, como ele viu no celular com o Kiri Launcher dando 82% de "Zoom do desenho" ao BeamTube e
+# achou mais bonito: o Kiri leva ao centro do ícone o centro da parte visível da marca (x 42,75 a 90 e
+# y 27 a 81 na grade de 108: o brilho à esquerda e o facho até a borda) e faz essa parte, que ocupava
+# 75% do ícone, ocupar 82%. A fresta sai do centro para x 40,5 (31% da largura visível) e tudo cresce
+# 9,3%. A marca continua desenhada nas medidas acima e o ícone aplica a conta num grupo; o banner da
+# TV e o ícone da notificação ficam como eram.
+ICON_ZOOM = 82 / 75
+ICON_ART_CENTER = (66.375, 54.0)
+ICON_EDGE = ICON_ART_CENTER[0] + 36 / ICON_ZOOM  # o x da marca que cai na borda direita visível (era 90)
 # O facho em camadas, da mais larga à mais estreita, para a borda sair suave sem desfoque: quanto
 # da luz fica em cada uma. Poucas camadas, e cada uma com o degradê terminando num ponto um pouco
 # diferente: muitas camadas fracas iguais somam os degraus de cor nos mesmos lugares, e o facho
@@ -311,6 +322,18 @@ def group(body, tx, ty, s):
             f'        android:scaleX="{s:.4f}"\n        android:scaleY="{s:.4f}">\n{inner}    </group>\n')
 
 
+def placed(body):
+    """O desenho da marca na posição do ícone (ver ICON_ZOOM)."""
+    cx, cy = ICON_ART_CENTER
+    return group(body, 54 - ICON_ZOOM * cx, 54 - ICON_ZOOM * cy, ICON_ZOOM)
+
+
+def svg_placed():
+    """A mesma conta de placed(), como transform do SVG."""
+    cx, cy = ICON_ART_CENTER
+    return f"translate({54 - ICON_ZOOM * cx:.3f} {54 - ICON_ZOOM * cy:.3f}) scale({ICON_ZOOM:.4f})"
+
+
 # ---- saída: SVG (só para conferir) ---------------------------------------------------------------
 
 def svg_shapes(shapes, defs, prefix):
@@ -379,8 +402,8 @@ def icon(key, top, bottom, diagonal, light, glow):
     write(RES / f"drawable/ic_launcher_{key}_background.xml",
           HEADER + '<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">\n'
           + gradient_xml(key, diagonal) + "</shape>\n")
-    write(RES / f"drawable-v24/ic_launcher_{key}_foreground.xml", vector(108, 108, 108, 108, vector_shapes(mark(light, glow)), True))
-    write(RES / f"drawable/ic_launcher_{key}_foreground.xml", vector(108, 108, 108, 108, vector_shapes(mark(light, glow, flat=True)), False))
+    write(RES / f"drawable-v24/ic_launcher_{key}_foreground.xml", vector(108, 108, 108, 108, placed(vector_shapes(mark(light, glow))), True))
+    write(RES / f"drawable/ic_launcher_{key}_foreground.xml", vector(108, 108, 108, 108, placed(vector_shapes(mark(light, glow, flat=True))), False))
 
     write(RES / f"mipmap-anydpi-v26/ic_launcher_{key}.xml",
           HEADER + '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
@@ -397,27 +420,29 @@ def icon(key, top, bottom, diagonal, light, glow):
           f'    <item android:drawable="@drawable/ic_launcher_{key}_foreground" />\n</layer-list>\n')
 
 
-def one_color_mark(flat=False):
+def one_color_mark(flat=False, end=90.0):
     """Uma cor só (o sistema pinta, e só a opacidade conta): a fresta inteira e o facho mais fraco,
-    sumindo até a borda visível, com os grãos de poeira mais fortes do ícone. [flat]: o facho
-    chapado, sem a poeira (Android 6, e o tamanho pequeno da notificação)."""
+    sumindo até [end] (a borda visível), com os grãos de poeira mais fortes do ícone. [flat]: o
+    facho chapado, sem a poeira (Android 6, e o tamanho pequeno da notificação)."""
     x0 = SLIT[2]
     cy = (SLIT[1] + SLIT[3]) / 2
     half0 = (SLIT[3] - SLIT[1]) / 2 - 1.0
-    half1 = half0 + (90 - x0) * BEAM_SPREAD
-    beam = polygon([(x0, cy - half0), (90, cy - half1), (90, cy + half1), (x0, cy + half0)])
+    half1 = half0 + (end - x0) * BEAM_SPREAD
+    beam = polygon([(x0, cy - half0), (end, cy - half1), (end, cy + half1), (x0, cy + half0)])
     slit = Shape(rounded(*SLIT), ("solid", "#FFFFFF", 1.0))
     if flat:
         return [Shape(beam, ("solid", "#FFFFFF", 0.4)), slit]
-    fade = ("linear", x0, cy, 90, cy, [(0, "#FFFFFF", 0.62), (0.5, "#FFFFFF", 0.34), (1, "#FFFFFF", 0.1)])
+    fade = ("linear", x0, cy, end, cy, [(0, "#FFFFFF", 0.62), (0.5, "#FFFFFF", 0.34), (1, "#FFFFFF", 0.1)])
     dots = [Shape(circle(x, y, max(r, 0.9)), ("solid", "#FFFFFF", 0.9)) for kind, x, y, r, o in icon_specks() if kind == "dot" and o >= 0.45]
     return [Shape(beam, fade), *dots, slit]
 
 
 def monochrome():
     # O ícone temático só existe do Android 13 em diante, que desenha degradê: o arquivo fica na
-    # pasta dos ícones adaptativos (v26), fora do alcance do Android 6.
-    write(RES / "drawable-v26/ic_launcher_monochrome.xml", vector(108, 108, 108, 108, vector_shapes(one_color_mark()), True))
+    # pasta dos ícones adaptativos (v26), fora do alcance do Android 6. Na mesma posição do ícone
+    # colorido, com o facho indo até a borda visível depois da conta.
+    write(RES / "drawable-v26/ic_launcher_monochrome.xml",
+          vector(108, 108, 108, 108, placed(vector_shapes(one_color_mark(end=ICON_EDGE))), True))
 
 
 def notification_icon():
@@ -565,7 +590,7 @@ def preview(folder):
         for flat in (False, True):
             defs = []
             bg = svg_shapes([background(top, bottom, diagonal, 108, 108)], defs, "b")
-            fg = svg_shapes(mark(light, glow, flat), defs, "f")
+            fg = f'<g transform="{svg_placed()}">{svg_shapes(mark(light, glow, flat), defs, "f")}</g>'
             for mask_name, mask in masks.items():
                 svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="432" height="432">'
                        f'<defs>{"".join(defs)}<clipPath id="m">{mask}</clipPath></defs>'
@@ -581,7 +606,7 @@ def preview(folder):
             cairosvg.svg2png(bytestring=svg.encode(), write_to=str(folder / f"banner_{key}{'_flat' if flat else ''}.png"))
     defs = []
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="432" height="432"><rect x="18" y="18" width="72" height="72" fill="#333"/>'
-           f'{svg_shapes(one_color_mark(), defs, "m")}</svg>')
+           f'<g transform="{svg_placed()}">{svg_shapes(one_color_mark(end=ICON_EDGE), defs, "m")}</g></svg>')
     cairosvg.svg2png(bytestring=svg.encode(), write_to=str(folder / "monochrome.png"))
 
 

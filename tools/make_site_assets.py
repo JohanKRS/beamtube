@@ -171,7 +171,8 @@ def icons():
     for key, (top, bottom, diagonal, light, glow, _) in mi.PALETTE.items():
         defs = []
         bg = mi.svg_shapes([mi.background(top, bottom, diagonal, 108, 108)], defs, "b")
-        fg = mi.svg_shapes(mi.mark(light, glow), defs, "f")
+        # The mark sits where the app icon has it (make_icons.ICON_ZOOM): a little left of center.
+        fg = f'<g transform="{mi.svg_placed()}">{mi.svg_shapes(mi.mark(light, glow), defs, "f")}</g>'
         defs.append('<clipPath id="m"><rect x="18" y="18" width="72" height="72" rx="20"/></clipPath>')
         text = svg((18, 18, 72, 72), defs, f'<g clip-path="url(#m)">{bg}{fg}</g>')
         (BRAND / f"icon-{key}.svg").write_text(text)
