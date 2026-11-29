@@ -51,16 +51,15 @@ object VideoActions {
 
     /**
      * O canal de um vídeo pela página dele. Os cards das Recomendações vêm sem o id do canal (o
-     * YouTube não manda), e o "Go to channel" precisa dele (pedido do Johan, 2026-11-13).
+     * YouTube não manda), e o "Go to channel" precisa dele (pedido do Johan, 2026-11-13). A página
+     * é a que o menu do toque longo já pediu ao abrir ([WatchPages]).
      */
     suspend fun channel(videoId: String): Channel? {
         synchronized(channels) { channels[videoId] }?.let { return it }
         val channel = runCatching {
-            io {
-                val m = Engine.mediaItems.getMetadata(videoId) ?: return@io null
-                val id = m.channelId?.takeIf { it.isNotBlank() } ?: return@io null
-                Channel(id, Handles.channelName(m.author).orEmpty(), info = null, thumbnailUrl = null)
-            }
+            val m = WatchPages.get(videoId)
+            val id = m.channelId?.takeIf { it.isNotBlank() } ?: return@runCatching null
+            Channel(id, Handles.channelName(m.author).orEmpty(), info = null, thumbnailUrl = null)
         }.getOrNull() ?: return null
         synchronized(channels) { channels[videoId] = channel }
         return channel

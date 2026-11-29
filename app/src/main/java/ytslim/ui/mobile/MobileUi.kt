@@ -186,6 +186,18 @@ import ytslim.data.Users
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import ytslim.ui.LocalAddAccount
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.offset
+import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import ytslim.data.RelatedVideos
+import ytslim.ui.LocalOpenRelated
+import ytslim.ui.RelatedViewModel
 import ytslim.ui.homeTabs
 import ytslim.data.Channel
 import ytslim.data.ChannelPhotos
@@ -1835,6 +1847,49 @@ object MobileUi : Screens {
     }
 
     @Composable
+    override fun RelatedPage(
+        title: String,
+        vm: RelatedViewModel,
+        onPlay: (Video) -> Unit,
+        onOpenChannel: (Channel) -> Unit,
+        onBack: () -> Unit,
+    ) {
+        val state by vm.state.collectAsStateWithLifecycle()
+        RelatedPage(title, state, onRetry = vm::reload, onNearEnd = vm::loadMore, onPlay = onPlay, onOpenChannel = onOpenChannel, onBack = onBack)
+    }
+
+    /**
+     * Os vídeos relacionados (1.0.15): "Related videos" na barra de cima e, em cima da grade, o
+     * título do vídeo de onde se veio. Cartões vazios enquanto a primeira página não chega.
+     * Separada para as fotos de tela.
+     */
+    @Composable
+    internal fun RelatedPage(
+        title: String,
+        state: UiState<VideoListContent>,
+        onRetry: () -> Unit,
+        onNearEnd: () -> Unit,
+        onPlay: (Video) -> Unit,
+        onOpenChannel: (Channel) -> Unit,
+        onBack: () -> Unit,
+    ) {
+        DetailFrame(title = stringResource(R.string.related_title), navigation = { BackButton(onBack) }) {
+            Loadable(state, onRetry = onRetry, placeholder = { VideoGridSkeleton() }) { content ->
+                VideoGrid(
+                    content,
+                    emptyText = stringResource(R.string.related_empty),
+                    onNearEnd = onNearEnd,
+                    onPlay = onPlay,
+                    onOpenChannel = onOpenChannel,
+                    header = title.takeIf { it.isNotBlank() }?.let {
+                        { Text(it, style = Meta, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp)) }
+                    },
+                )
+            }
+        }
+    }
+
+    @Composable
     override fun ChannelPage(
         title: String,
         vm: ChannelViewModel,
@@ -2046,9 +2101,10 @@ object MobileUi : Screens {
 
     /**
      * O que os cards precisam além do vídeo: quais estão no Watch later, as fotos dos canais, o
-     * escopo compartilhado da grade (para abrir canal) e o toque longo (salvar). [onLongPress] é
-     * null dentro da própria playlist do botão Save. [saved] e [photos] ficam como State para que
-     * cada card leia só o seu vídeo/canal sem recompor a grade inteira.
+     * escopo compartilhado da grade (para abrir canal) e o que vai no menu do toque longo ([VideoMenu]):
+     * salvar ([onSave], null dentro da própria playlist do botão Save) e os relacionados
+     * ([onRelated]). [saved] e [photos] ficam como State para que cada card leia só o seu
+     * vídeo/canal sem recompor a grade inteira.
      */
     @Stable
     private class CardState(
@@ -2056,13 +2112,13 @@ object MobileUi : Screens {
         val photos: State<Map<String, String>>,
         val showSaved: Boolean,
         val scope: CoroutineScope,
-        val onLongPress: ((Video) -> Unit)?,
+        val onSave: ((Video) -> Unit)?,
+        val onRelated: ((Video) -> Unit)?,
     )
 
     /**
      * @param showSaved false na própria playlist do botão Save: lá o marcador estaria em todos os
-     * vídeos, e segurar a miniatura não faz nada (pedido do Johan, 2026-11-03: confundia com o
-     * deslizar, que é o jeito de tirar da playlist).
+     * vídeos, e o menu não tem o salvar (para tirar, é deslizar; pedido do Johan, 2026-11-03).
      */
     @Composable
     private fun rememberCardState(showSaved: Boolean = true): CardState {
@@ -2070,10 +2126,11 @@ object MobileUi : Screens {
         val photos = ChannelPhotos.photos.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
         val res = LocalContext.current.resources
+        val related = LocalOpenRelated.current
         // O convidado não tem conta: nem playlist do Save, nem marcador.
         val save = showSaved && !Users.isGuest
-        return remember(saved, photos, save, scope, res) {
-            CardState(saved, photos, save, scope, if (save) { video -> toggleSaved(res, video) } else null)
+        return remember(saved, photos, save, scope, res, related) {
+            CardState(saved, photos, save, scope, if (save) { video -> toggleSaved(res, video) } else null, related)
         }
     }
 
@@ -2159,8 +2216,6 @@ object MobileUi : Screens {
         val cards = rememberCardState(showSaved)
         val keys = remember(content.videos) { content.videos.map { it.rowKey } }
         val drag = if (onMove != null) rememberDragReorderState(grid, keys, onMove, onDrop) else null
-        val moveCards = remember(cards) { CardState(cards.saved, cards.photos, cards.showSaved, cards.scope, onLongPress = null) }
-        val haptics = LocalHapticFeedback.current
         // Enquanto um vídeo é arrastado, os outros deslizam para abrir espaço.
         val motion = rememberListMotion(keys) || drag?.draggingKey != null
         LazyVerticalGrid(
@@ -2205,15 +2260,8 @@ object MobileUi : Screens {
                         listMotion(motion)
                     },
                 ) {
-                    VideoRow(
-                        video,
-                        // Segurar pega o vídeo para arrastar, em vez de salvar no Watch later.
-                        if (drag != null) moveCards else cards,
-                        onPlay,
-                        onOpenChannel,
-                        reorder = drag?.let { Modifier.dragReorderOnLongPress(it, key) { haptics.performHapticFeedback(HapticFeedbackType.LongPress) } }
-                            ?: Modifier,
-                    )
+                    // Nas suas playlists, segurar pega o vídeo para arrastar; soltar sem arrastar abre o menu.
+                    VideoRow(video, cards, onPlay, onOpenChannel, drag = drag)
                 }
             }
             listEnd(content, onNearEnd)
@@ -2221,8 +2269,9 @@ object MobileUi : Screens {
     }
 
     /**
-     * Card de vídeo. Tocar abre o vídeo; tocar e segurar põe ou tira do Watch later (com um aviso);
-     * o avatar e o nome do canal abrem o canal.
+     * Card de vídeo. Tocar abre o vídeo; tocar e segurar abre o menu do vídeo ([VideoMenu], 1.0.15:
+     * até a 1.0.14 segurar punha ou tirava do Watch later direto); o avatar e o nome do canal abrem
+     * o canal.
      */
     @Composable
     private fun VideoCard(
@@ -2239,29 +2288,43 @@ object MobileUi : Screens {
         val photo by remember(video.channelId, cards) {
             derivedStateOf { video.channelId?.let { cards.photos.value[it] } }
         }
-        Column(
-            modifier.fillMaxWidth().clip(CardShape).background(Look.Ground).combinedClickable(
-                onClickLabel = video.title,
-                onLongClickLabel = cards.onLongPress?.let { stringResource(R.string.video_toggle_save) },
-                onLongClick = cards.onLongPress?.let { press -> { press(video) } },
-                onClick = { onPlay(video) },
-            ),
-        ) {
-            VideoThumb(video, saved = saved, shape = CardShape, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(10.dp))
-            Text(video.title, style = CardTitle, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
-            // Em várias colunas, o canal e o resto sempre em duas linhas (os cartões lado a lado ficam iguais).
-            MetaRow(video, photo, cards.scope, onOpenChannel, stacked = stacked)
+        val press = remember { PressPoint() }
+        var menuAt by remember { mutableStateOf<Offset?>(null) }
+        val hasMenu = cards.hasMenu(onOpenChannel)
+        Box(modifier.fillMaxWidth()) {
+            Column(
+                Modifier.fillMaxWidth().clip(CardShape).background(Look.Ground).pressPoint(press).combinedClickable(
+                    onClickLabel = video.title,
+                    onLongClickLabel = if (hasMenu) stringResource(R.string.video_menu_open) else null,
+                    onLongClick = if (hasMenu) {
+                        { menuAt = cards.openMenu(video, press) }
+                    } else {
+                        null
+                    },
+                    onClick = { onPlay(video) },
+                ),
+            ) {
+                VideoThumb(video, saved = saved, shape = CardShape, modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(10.dp))
+                Text(video.title, style = CardTitle, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 2.dp))
+                // Em várias colunas, o canal e o resto sempre em duas linhas (os cartões lado a lado ficam iguais).
+                MetaRow(video, photo, cards.scope, onOpenChannel, stacked = stacked)
+            }
+            menuAt?.let { at -> VideoMenu(video, cards, at, saved, photo, onOpenChannel) { menuAt = null } }
         }
     }
 
+    /**
+     * Uma linha de vídeo (Histórico e playlists). Com [drag] (as suas playlists), segurar pega o
+     * vídeo e arrastar muda a ordem; segurar e soltar sem arrastar abre o menu, como nas outras listas.
+     */
     @Composable
     private fun VideoRow(
         video: Video,
         cards: CardState,
         onPlay: (Video) -> Unit,
         onOpenChannel: (Channel) -> Unit,
-        reorder: Modifier = Modifier,
+        drag: DragReorderState? = null,
     ) {
         val saved by remember(video.id, cards) {
             derivedStateOf { cards.showSaved && video.id in cards.saved.value }
@@ -2269,19 +2332,136 @@ object MobileUi : Screens {
         val photo by remember(video.channelId, cards) {
             derivedStateOf { video.channelId?.let { cards.photos.value[it] } }
         }
-        Row(
-            Modifier.fillMaxWidth().clip(RowShape).background(Look.Ground).combinedClickable(
-                onClickLabel = video.title,
-                onLongClickLabel = cards.onLongPress?.let { stringResource(R.string.video_toggle_save) },
-                onLongClick = cards.onLongPress?.let { press -> { press(video) } },
-                onClick = { onPlay(video) },
-            ).then(reorder),
-            verticalAlignment = Alignment.Top,
-        ) {
-            VideoThumb(video, saved = saved, shape = RowShape, modifier = Modifier.width(152.dp), compact = true)
-            Column(Modifier.weight(1f).padding(start = 14.dp, top = 1.dp)) {
-                Text(video.title, style = RowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                MetaRow(video, photo, cards.scope, onOpenChannel, stacked = true)
+        val press = remember { PressPoint() }
+        var menuAt by remember { mutableStateOf<Offset?>(null) }
+        val hasMenu = cards.hasMenu(onOpenChannel)
+        val haptics = LocalHapticFeedback.current
+        // Na lista que se arrasta, o toque longo é do arrastar: ele abre o menu quando solta sem mover.
+        // O mesmo [onHold] entre recomposições, para não reiniciar o gesto no meio.
+        val currentVideo by rememberUpdatedState(video)
+        val onHold = remember(cards, hasMenu) {
+            if (hasMenu) { at: Offset -> menuAt = cards.openMenu(currentVideo, at) } else null
+        }
+        val reorder = if (drag != null) {
+            Modifier.dragReorderOnLongPress(
+                drag,
+                video.rowKey,
+                onLift = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+                onHold = onHold,
+            )
+        } else {
+            Modifier
+        }
+        val longClick = hasMenu && drag == null
+        Box(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().clip(RowShape).background(Look.Ground).pressPoint(press).combinedClickable(
+                    onClickLabel = video.title,
+                    onLongClickLabel = if (longClick) stringResource(R.string.video_menu_open) else null,
+                    onLongClick = if (longClick) {
+                        { menuAt = cards.openMenu(video, press) }
+                    } else {
+                        null
+                    },
+                    onClick = { onPlay(video) },
+                ).then(reorder),
+                verticalAlignment = Alignment.Top,
+            ) {
+                VideoThumb(video, saved = saved, shape = RowShape, modifier = Modifier.width(152.dp), compact = true)
+                Column(Modifier.weight(1f).padding(start = 14.dp, top = 1.dp)) {
+                    Text(video.title, style = RowTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    MetaRow(video, photo, cards.scope, onOpenChannel, stacked = true)
+                }
+            }
+            menuAt?.let { at -> VideoMenu(video, cards, at, saved, photo, onOpenChannel) { menuAt = null } }
+        }
+    }
+
+    /** O menu do toque longo tem alguma opção (salvar, o canal ou os relacionados)? */
+    private fun CardState.hasMenu(onOpenChannel: ((Channel) -> Unit)?): Boolean =
+        onSave != null || onOpenChannel != null || onRelated != null
+
+    /**
+     * Abre o menu de [video] onde o dedo desceu ([press]), e já pede a página do vídeo: enquanto
+     * a pessoa escolhe, os relacionados e o canal (nos cards que vêm sem ele) chegam.
+     */
+    private fun CardState.openMenu(video: Video, press: PressPoint): Offset = openMenu(video, press.offset)
+
+    private fun CardState.openMenu(video: Video, at: Offset): Offset {
+        RelatedVideos.prefetch(video.id)
+        return at
+    }
+
+    /**
+     * O menu do toque longo (1.0.15, pedido do Johan: "abrir o submenu de ir para o canal, botar
+     * na lista, daí ver os relacionados a partir daquele"), o mesmo da TV: salvar ou tirar do
+     * Watch later (a playlist do botão Save), ir para o canal e os vídeos relacionados. Abre onde
+     * o dedo está ([at]), como os menus do Android.
+     */
+    @Composable
+    private fun VideoMenu(
+        video: Video,
+        cards: CardState,
+        at: Offset,
+        saved: Boolean,
+        photo: String?,
+        onOpenChannel: ((Channel) -> Unit)?,
+        onDismiss: () -> Unit,
+    ) {
+        val res = LocalContext.current.resources
+        val target by SavedVideos.target.collectAsStateWithLifecycle()
+        val playlist = target.title ?: stringResource(R.string.watch_later)
+        val channelName = remember(video) { channelNameOf(video) }
+        Box(Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }) {
+            DropdownMenu(
+                expanded = true,
+                onDismissRequest = onDismiss,
+                shape = MenuShape,
+                containerColor = Look.SurfaceHigh,
+                modifier = Modifier.widthIn(min = 248.dp, max = 320.dp),
+            ) {
+                cards.onSave?.let { save ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(if (saved) R.string.video_menu_remove else R.string.video_menu_save, playlist), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        leadingIcon = {
+                            Icon(
+                                painterResource(if (saved) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border),
+                                contentDescription = null,
+                                tint = Look.Glow,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        },
+                        onClick = {
+                            onDismiss()
+                            save(video)
+                        },
+                    )
+                }
+                if (onOpenChannel != null) {
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text(stringResource(R.string.video_menu_channel), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (channelName != null) Text(channelName, style = Meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        },
+                        leadingIcon = { Avatar(channelName.orEmpty(), photo, 22.dp) },
+                        onClick = {
+                            onDismiss()
+                            cards.scope.openChannelOf(video, res, onOpenChannel)
+                        },
+                    )
+                }
+                cards.onRelated?.let { open ->
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.video_menu_related), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        leadingIcon = { Icon(Icons.Outlined.VideoLibrary, contentDescription = null, tint = Look.Sub, modifier = Modifier.size(22.dp)) },
+                        onClick = {
+                            onDismiss()
+                            open(video)
+                        },
+                    )
+                }
             }
         }
     }
@@ -2594,6 +2774,18 @@ private data class VideoColumns(val portrait: Boolean) : GridCells {
 
 /** A chave de um vídeo nas listas (um vídeo pode aparecer duas vezes numa playlist). */
 private val Video.rowKey: String get() = id + playlistIndex
+
+/** Onde o dedo desceu por último num card, para o menu do toque longo abrir ali. */
+private class PressPoint {
+    var offset: Offset = Offset.Zero
+}
+
+/** Guarda em [at] onde o dedo desce, sem tomar o toque (o clique e o rolar continuam iguais). */
+private fun Modifier.pressPoint(at: PressPoint): Modifier = pointerInput(at) {
+    awaitEachGesture {
+        at.offset = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position
+    }
+}
 
 /** Nas listas em linhas, quantos vídeos à frente a próxima página já é pedida. */
 private const val ROWS_AHEAD = 50

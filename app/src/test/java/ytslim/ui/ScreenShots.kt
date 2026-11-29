@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.activity.ComponentActivity
@@ -682,6 +683,131 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun tvRemoveAfter() = tvRemoveShot("tv-remove-after", remove = true)
+
+    /**
+     * O toque longo num vídeo (1.0.15, pedido do Johan): segurando o dedo no segundo vídeo das
+     * Inscrições, o menu abre ali, com salvar, o canal e os relacionados. Até a 1.0.14, segurar
+     * salvava direto no Watch later, com o aviso embaixo.
+     */
+    private fun phoneHoldShot(name: String) = shot(name, action = {
+        compose.onAllNodes(hasClickAction() and hasAnyChild(hasText(videos[1].title)), useUnmergedTree = true).onFirst().performTouchInput {
+            down(androidx.compose.ui.geometry.Offset(width * 0.62f, height * 0.3f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            up()
+        }
+        compose.mainClock.advanceTimeBy(400)
+    }) {
+        CompositionLocalProvider(LocalOpenRelated provides {}) {
+            MobileUi.Theme {
+                Box(Modifier.fillMaxSize()) {
+                    MobileUi.Home(HomeTab.SUBSCRIPTIONS, {}, {}) { MobileUi.VideoGrid(feed(), "", {}, {}, {}) }
+                    MobileUi.NoticePill(Notices.current.collectAsState().value)
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneHold() = phoneHoldShot("phone-hold")
+
+    @Test
+    @Config(qualifiers = "pt-w411dp-h891dp-xxhdpi")
+    fun phoneHoldPortuguese() = phoneHoldShot("phone-hold-pt")
+
+    /** Nas suas playlists, segurar e soltar sem arrastar abre o menu (sem o salvar: lá, tirar é deslizar). */
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneWatchLaterHold() = shot("phone-watch-later-hold", action = {
+        compose.onAllNodes(hasClickAction() and hasAnyChild(hasText(videos[10].title)), useUnmergedTree = true).onFirst().performTouchInput {
+            down(centerLeft + androidx.compose.ui.geometry.Offset(width * 0.3f, 0f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            up()
+        }
+        compose.mainClock.advanceTimeBy(400)
+    }) {
+        CompositionLocalProvider(LocalOpenRelated provides {}) {
+            MobileUi.Theme {
+                MobileUi.DetailFrame("Watch later", navigation = { MobileUi.BackButton {} }) {
+                    MobileUi.VideoRows(
+                        feed(videos.drop(8)), {}, {}, {}, showSaved = false, header = null, onRemove = {},
+                        onMove = { _, _ -> }, onDrop = {}, onMoveToTop = {},
+                    )
+                }
+            }
+        }
+    }
+
+    /** O vídeo de onde se veio nos relacionados: o "But what is a neural network?", do 3Blue1Brown. */
+    private val relatedFrom: Video get() = videos.first { it.id == "aircAruvnKk" }
+
+    /** Os relacionados de [relatedFrom]: os do mesmo canal primeiro, como o YouTube costuma mandar. */
+    private val related: List<Video>
+        get() = (videos.filter { it.channelName == "3Blue1Brown" } + videos).filter { it.id != relatedFrom.id }.distinctBy { it.id }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneRelated() = shot("phone-related") {
+        MobileUi.Theme {
+            MobileUi.RelatedPage(relatedFrom.title, UiState.Ready(feed(related)), {}, {}, {}, {}, {})
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "es-w411dp-h891dp-xxhdpi")
+    fun phoneRelatedLoadingSpanish() = shot("phone-related-loading-es") {
+        MobileUi.Theme {
+            MobileUi.RelatedPage(relatedFrom.title, UiState.Loading, {}, {}, {}, {}, {})
+        }
+    }
+
+    /** O OK longo no segundo vídeo das Inscrições, na TV: o menu com salvar, o canal e os relacionados. */
+    private fun tvHoldShot(name: String) = shot(name, action = {
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        val title = compose.onNode(hasText(videos[1].title)).fetchSemanticsNode().boundsInRoot
+        val focusable = androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Focused)
+        val card = compose.onAllNodes(focusable).fetchSemanticsNodes()
+            .filter { it.boundsInRoot.bottom <= title.top + 1 && it.boundsInRoot.left in (title.left - 8)..(title.left + 8) }
+            .maxBy { it.boundsInRoot.bottom }
+        compose.onNode(androidx.compose.ui.test.SemanticsMatcher("card") { it.id == card.id }).requestFocus()
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(1_000)
+        val ok = android.view.KeyEvent.KEYCODE_DPAD_CENTER
+        compose.runOnUiThread { compose.activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, ok)) }
+        compose.mainClock.advanceTimeBy(ytslim.ui.tv.OkHold.HOLD_MS + 100)
+        compose.runOnUiThread { compose.activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, ok)) }
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(400)
+    }) {
+        CompositionLocalProvider(LocalOpenRelated provides {}) {
+            TvUi.Theme {
+                TvUi.Home(HomeTab.SUBSCRIPTIONS, {}, {}) {
+                    TvUi.VideoGrid(feed(), "", {}, {}, {}, takeFocus = false, onFocusTaken = {})
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvHold() = tvHoldShot("tv-hold")
+
+    @Test
+    @Config(qualifiers = "es-w960dp-h540dp-land-television-xhdpi")
+    fun tvHoldSpanish() = tvHoldShot("tv-hold-es")
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvRelated() = shot("tv-related", action = {
+        // Uma tecla põe o Compose no modo de teclado, para o foco aparecer (ele já está no primeiro vídeo).
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        compose.mainClock.advanceTimeBy(1_000)
+    }) {
+        TvUi.Theme {
+            TvUi.RelatedPage(relatedFrom.title, UiState.Ready(feed(related)), {}, {}, {}, {})
+        }
+    }
 
     /** A tela de tópicos de uma instalação nova, com algumas sugestões já marcadas ([picks] falso: nenhuma). */
     private fun topicsVm(lessStep: Boolean, picks: Boolean = true): TopicsViewModel {

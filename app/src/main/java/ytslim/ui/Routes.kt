@@ -47,6 +47,10 @@ data class PlaylistRoute(
 @Serializable
 data class ChannelRoute(val channelId: String, val title: String)
 
+/** Os vídeos relacionados a um vídeo, pelo menu do toque longo (1.0.15). [title]: o do vídeo. */
+@Serializable
+data class RelatedRoute(val videoId: String, val title: String)
+
 /** A Busca é uma aba, mas no celular ela abre pela lupa da barra de cima. */
 enum class HomeTab { SUBSCRIPTIONS, RECOMMENDED, EXPLORE, SEARCH, PLAYLISTS, HISTORY, SETTINGS }
 

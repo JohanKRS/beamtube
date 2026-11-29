@@ -131,19 +131,38 @@ fun rememberDragReorderState(
  * Na linha de um vídeo: segurar pega ele ([onLift] avisa, para a vibração), e arrastar move. Fica
  * depois do clique da linha na cadeia de modificadores, para soltar sem arrastar não abrir o vídeo.
  * Rolar a lista ou deslizar para o lado antes do tempo do toque longo cancela a pegada.
+ *
+ * Segurar e soltar sem arrastar (o dedo não andou mais que o toque) chama [onHold] com o ponto
+ * onde o dedo desceu: é o menu do vídeo (1.0.15), o mesmo das outras listas.
  */
-fun Modifier.dragReorderOnLongPress(state: DragReorderState, key: Any, onLift: () -> Unit): Modifier =
-    pointerInput(state, key) {
+fun Modifier.dragReorderOnLongPress(
+    state: DragReorderState,
+    key: Any,
+    onLift: () -> Unit,
+    onHold: ((Offset) -> Unit)? = null,
+): Modifier =
+    pointerInput(state, key, onHold) {
+        var at = Offset.Zero
+        var moved = Offset.Zero
+        var farthest = 0f
         detectDragGesturesAfterLongPress(
-            onDragStart = {
+            onDragStart = { start ->
+                at = start
+                moved = Offset.Zero
+                farthest = 0f
                 onLift()
                 state.start(key)
             },
             onDrag = { change, amount ->
                 change.consume()
+                moved += amount
+                farthest = maxOf(farthest, moved.getDistance())
                 state.drag(amount)
             },
-            onDragEnd = state::stop,
+            onDragEnd = {
+                state.stop()
+                if (farthest < viewConfiguration.touchSlop) onHold?.invoke(at)
+            },
             onDragCancel = state::stop,
         )
     }
