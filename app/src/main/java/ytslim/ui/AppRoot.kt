@@ -121,11 +121,12 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
     val openPlaylist: (Playlist) -> Unit = { nav.navigate(PlaylistRoute.from(it)) }
     val openChannel: (Channel) -> Unit = { nav.navigate(ChannelRoute(it.id, it.title)) }
     val addAccount: () -> Unit = { nav.navigate(SignInRoute(adding = true)) { launchSingleTop = true } }
+    val openRelated: (Video) -> Unit = { nav.navigate(RelatedRoute(it.id, it.title)) }
 
     // O marcador do Watch later nos cards: a playlist do botão Save é lida ao entrar.
     LaunchedEffect(Unit) { if (user != null && !guest) SavedVideos.refresh() }
 
-    CompositionLocalProvider(LocalAddAccount provides addAccount) {
+    CompositionLocalProvider(LocalAddAccount provides addAccount, LocalOpenRelated provides openRelated) {
         NavHost(navController = nav, startDestination = start) {
             composable<SignInRoute> { entry ->
                 val route = entry.toRoute<SignInRoute>()
@@ -252,6 +253,11 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
                 }
                 ui.PlaylistPage(title = route.title, vm = vm, onPlay = playInOrder, onOpenChannel = openChannel, onBack = { nav.popBackStack() })
             }
+            composable<RelatedRoute> { entry ->
+                val route = entry.toRoute<RelatedRoute>()
+                val vm = viewModel { RelatedViewModel(route.videoId) }
+                ui.RelatedPage(title = route.title, vm = vm, onPlay = play, onOpenChannel = openChannel, onBack = { nav.popBackStack() })
+            }
             composable<ChannelRoute> { entry ->
                 val route = entry.toRoute<ChannelRoute>()
                 val vm = viewModel { ChannelViewModel(route.channelId, route.title) }
@@ -359,6 +365,16 @@ interface Screens {
     fun PlaylistPage(
         title: String,
         vm: PlaylistViewModel,
+        onPlay: (Video) -> Unit,
+        onOpenChannel: (Channel) -> Unit,
+        onBack: () -> Unit,
+    )
+
+    /** Os vídeos relacionados ao vídeo [title], pelo menu do toque longo (1.0.15). */
+    @Composable
+    fun RelatedPage(
+        title: String,
+        vm: RelatedViewModel,
         onPlay: (Video) -> Unit,
         onOpenChannel: (Channel) -> Unit,
         onBack: () -> Unit,

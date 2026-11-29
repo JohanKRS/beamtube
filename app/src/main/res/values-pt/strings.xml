@@ -23,12 +23,15 @@
     <string name="from_playlist_no_channel">De %1$s</string>
     <string name="from_playlist_short">de %1$s</string>
     <string name="video_open_channel">Abrir o canal %1$s</string>
-    <string name="video_toggle_save">Salvar ou tirar da playlist do botão Salvar</string>
     <string name="video_saved">Salvo</string>
     <string name="video_menu_save">Salvar em %1$s</string>
     <string name="video_menu_remove">Tirar de %1$s</string>
     <string name="video_menu_channel">Ir para o canal</string>
+    <string name="video_menu_open">Opções do vídeo</string>
+    <string name="video_menu_related">Vídeos relacionados</string>
     <string name="channel_not_found">Não deu para achar o canal deste vídeo.</string>
+    <string name="related_title">Vídeos relacionados</string>
+    <string name="related_empty">Nenhum vídeo relacionado para mostrar. Os tópicos que você tirou e os canais bloqueados não aparecem aqui.</string>
     <string name="list_empty">Nenhum vídeo aqui.</string>
     <string name="recommended_empty">Nada para recomendar agora. Os tópicos que você tirou e os canais bloqueados não aparecem aqui.</string>
     <string name="history_empty">Seu histórico ainda está vazio.</string>

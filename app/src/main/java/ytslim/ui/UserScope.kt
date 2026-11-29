@@ -5,12 +5,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import ytslim.data.Users
+import ytslim.data.Video
 
 /**
  * Abre a tela de entrar com outra conta (o "Add account" do menu da foto e dos Ajustes). Vem do
  * AppRoot; nas fotos de tela e nos testes, não faz nada.
  */
 val LocalAddAccount = staticCompositionLocalOf<() -> Unit> { {} }
+
+/**
+ * Abre os vídeos relacionados a um vídeo (o "Related videos" do menu do toque longo, 1.0.15). Vem
+ * do AppRoot, para não passar por cada tela; null (nas fotos de tela e nos testes) tira a opção do menu.
+ */
+val LocalOpenRelated = staticCompositionLocalOf<((Video) -> Unit)?> { null }
 
 /**
  * Identifica a vida atual dos ViewModels (muda quando o processo reinicia depois de morrer em

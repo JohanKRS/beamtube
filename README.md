@@ -178,7 +178,7 @@ Subscribed playlists lists them, and you can unsubscribe from there.
 ## On the TV
 
 - Made for the remote: big cards, clear focus, everything reachable with the D-pad.
-- Hold OK on a video for a quick menu: save it, remove it, or go to the channel.
+- Hold OK on a video for a quick menu: save it, remove it, go to the channel, or see related videos.
 - Sign in by scanning a QR code with your phone.
 - **The YouTube button on your remote can open BeamTube.** Turn on BeamTube's Accessibility
   service once (Settings > YouTube button on the remote takes you there), press the button, and
@@ -202,7 +202,8 @@ Subscribed playlists lists them, and you can unsubscribe from there.
 
 - Double-tap the sides of the video to skip 10 seconds; keep tapping to add more.
 - Swipe sideways to switch tabs, pull down to refresh.
-- Long-press a thumbnail to save it to Watch later.
+- Long-press a video for the same menu as on the TV: save it to Watch later, go to the channel, or see
+  related videos. In your own playlists, long-press and drag to reorder.
 - The player turns by itself to fit the video, and a button switches orientation.
 - On tablets, three columns in portrait and a side rail in landscape.
 

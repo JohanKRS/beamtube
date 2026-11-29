@@ -25,12 +25,15 @@
     <string name="from_playlist_no_channel">From %1$s</string>
     <string name="from_playlist_short">from %1$s</string>
     <string name="video_open_channel">Open channel %1$s</string>
-    <string name="video_toggle_save">Save or remove from the Save button playlist</string>
     <string name="video_saved">Saved</string>
     <string name="video_menu_save">Save to %1$s</string>
     <string name="video_menu_remove">Remove from %1$s</string>
     <string name="video_menu_channel">Go to channel</string>
+    <string name="video_menu_open">Video options</string>
+    <string name="video_menu_related">Related videos</string>
     <string name="channel_not_found">Couldn\'t find this video\'s channel.</string>
+    <string name="related_title">Related videos</string>
+    <string name="related_empty">No related videos to show. Topics you see less of and blocked channels don\'t show up here.</string>
     <string name="list_empty">No videos here.</string>
     <string name="recommended_empty">Nothing to recommend right now. Topics you see less of and blocked channels don\'t show up here.</string>
     <string name="history_empty">Nothing in your history yet.</string>

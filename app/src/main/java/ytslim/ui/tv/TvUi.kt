@@ -64,6 +64,7 @@ import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Subscriptions
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -166,6 +167,7 @@ import ytslim.data.Users
 import ytslim.data.Channel
 import ytslim.data.PlaybackRepository
 import ytslim.data.Playlist
+import ytslim.data.RelatedVideos
 import ytslim.data.SavedVideos
 import ytslim.data.SearchFilters
 import ytslim.data.SearchItem
@@ -187,6 +189,7 @@ import ytslim.ui.HistoryViewModel
 import ytslim.ui.HomeTab
 import ytslim.ui.LightSlit
 import ytslim.ui.LocalAddAccount
+import ytslim.ui.LocalOpenRelated
 import ytslim.ui.LocalSession
 import ytslim.ui.homeTabs
 import ytslim.ui.monogramOf
@@ -213,6 +216,7 @@ import ytslim.ui.PrefetchThumbnails
 import ytslim.ui.SeenRows
 import ytslim.ui.QrCode
 import ytslim.ui.RecommendedViewModel
+import ytslim.ui.RelatedViewModel
 import ytslim.ui.Screens
 import ytslim.ui.SearchFilterChoice
 import ytslim.ui.SearchViewModel
@@ -2003,6 +2007,64 @@ object TvUi : Screens {
         }
     }
 
+    @Composable
+    override fun RelatedPage(
+        title: String,
+        vm: RelatedViewModel,
+        onPlay: (Video) -> Unit,
+        onOpenChannel: (Channel) -> Unit,
+        onBack: () -> Unit,
+    ) {
+        val state by vm.state.collectAsStateWithLifecycle()
+        RelatedPage(title, state, onRetry = vm::reload, onNearEnd = vm::loadMore, onPlay = onPlay, onOpenChannel = onOpenChannel)
+    }
+
+    /**
+     * Os vídeos relacionados (1.0.15): "Related videos" em cima e o título do vídeo de onde se veio
+     * logo abaixo, como o nome e a nota de uma playlist. Os cartões vazios ficam até a primeira
+     * página chegar, e o foco vai para o primeiro vídeo. Separada para as fotos de tela.
+     */
+    @Composable
+    internal fun RelatedPage(
+        title: String,
+        state: UiState<VideoListContent>,
+        onRetry: () -> Unit,
+        onNearEnd: () -> Unit,
+        onPlay: (Video) -> Unit,
+        onOpenChannel: (Channel) -> Unit,
+    ) {
+        Column(Modifier.fillMaxSize().padding(listScreenPadding)) {
+            Text(
+                stringResource(R.string.related_title),
+                style = MaterialTheme.typography.headlineMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (title.isNotBlank()) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+            Loadable(state, onRetry = onRetry) { content ->
+                VideoGrid(
+                    content = content,
+                    emptyText = stringResource(R.string.related_empty),
+                    onNearEnd = onNearEnd,
+                    onPlay = onPlay,
+                    onOpenChannel = onOpenChannel,
+                    takeFocus = true,
+                    onFocusTaken = {},
+                )
+            }
+        }
+    }
+
     /**
      * O modo mover: OK pega o vídeo, cima e baixo levam ele pela lista, OK de novo solta (e a
      * posição nova vai para a conta). Chegando no fim do que carregou, a próxima página vem.
@@ -2401,8 +2463,9 @@ object TvUi : Screens {
 
     /**
      * Card de vídeo. OK abre o vídeo; segurar o OK abre um menu pequeno ao lado do card, com
-     * "Save to Watch later" (ou "Remove from…", se já estiver lá), "Go to channel" e, no Histórico
-     * e nas playlists do usuário ([onRemove]: o texto e a ação), tirar o vídeo da lista.
+     * "Save to Watch later" (ou "Remove from…", se já estiver lá), "Go to channel", "Related
+     * videos" (1.0.15) e, no Histórico e nas playlists do usuário ([onRemove]: o texto e a ação),
+     * tirar o vídeo da lista.
      *
      * @param showSaved false na própria playlist do botão Save: sem o marcador (estaria em todos)
      * e sem a opção de salvar (tirar é o [onRemove]).
@@ -2430,6 +2493,7 @@ object TvUi : Screens {
         // primeira opção) e o card ficaria esperando um soltar que não vem.
         var menuFocusable by remember { mutableStateOf(false) }
         val res = LocalContext.current.resources
+        val openRelated = LocalOpenRelated.current
         // Com o foco parado no card, o vídeo é pedido ao YouTube antes do OK ([PlaybackRepository.focused]).
         // Uma live ou uma estreia marcada, não: o que o YouTube entrega para elas muda a cada instante.
         val ahead = !video.isLive && !video.isUpcoming
@@ -2452,6 +2516,9 @@ object TvUi : Screens {
                     onLongClick = {
                         menuFocusable = false
                         menu = true
+                        // A página do vídeo vem enquanto a pessoa escolhe: os relacionados e o canal
+                        // (nos cards que vêm sem ele) abrem sem esperar a rede.
+                        if (openRelated != null || onOpenChannel != null) RelatedVideos.prefetch(video.id)
                     },
                 ) {
                     Box(Modifier.fillMaxSize()) {
@@ -2498,6 +2565,7 @@ object TvUi : Screens {
                         },
                         // Sempre, também sem o ID do canal no card (as Recomendações): ele é procurado na hora.
                         onChannel = onOpenChannel?.let { open -> { scope.openChannelOf(video, res, open) } },
+                        onRelated = openRelated?.let { open -> { open(video) } },
                         remove = onRemove?.let { (label, remove) -> label to { remove(video) } },
                     )
                 }
@@ -2515,6 +2583,7 @@ object TvUi : Screens {
         onDismiss: () -> Unit,
         onSave: (() -> Unit)?,
         onChannel: (() -> Unit)?,
+        onRelated: (() -> Unit)? = null,
         remove: Pair<String, () -> Unit>? = null,
     ) {
         val gap = with(LocalDensity.current) { 18.dp.roundToPx() }
@@ -2537,6 +2606,12 @@ object TvUi : Screens {
             ) {
                 // O foco começa na primeira opção que aparece.
                 val firstFocus = Modifier.focusRequester(first)
+                val firstItem = when {
+                    onSave != null -> 0
+                    onChannel != null -> 1
+                    onRelated != null -> 2
+                    else -> 3
+                }
                 if (onSave != null) {
                     MenuItem(
                         text = stringResource(if (saved) R.string.video_menu_remove else R.string.video_menu_save, playlist),
@@ -2559,7 +2634,7 @@ object TvUi : Screens {
                     MenuItem(
                         text = stringResource(R.string.video_menu_channel),
                         supporting = channelName,
-                        modifier = if (onSave == null) firstFocus else Modifier,
+                        modifier = if (firstItem == 1) firstFocus else Modifier,
                         leading = {
                             Box(
                                 Modifier.size(24.dp).background(Look.monogramTone(channelName.orEmpty()), CircleShape),
@@ -2573,12 +2648,23 @@ object TvUi : Screens {
                         onChannel()
                     }
                 }
+                if (onRelated != null) {
+                    MenuItem(
+                        text = stringResource(R.string.video_menu_related),
+                        supporting = null,
+                        leading = { Icon(Icons.Outlined.VideoLibrary, contentDescription = null, tint = Look.Sub, modifier = Modifier.size(22.dp)) },
+                        modifier = if (firstItem == 2) firstFocus else Modifier,
+                    ) {
+                        onDismiss()
+                        onRelated()
+                    }
+                }
                 if (remove != null) {
                     MenuItem(
                         text = remove.first,
                         supporting = null,
                         leading = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = Look.Sub, modifier = Modifier.size(22.dp)) },
-                        modifier = if (onSave == null && onChannel == null) firstFocus else Modifier,
+                        modifier = if (firstItem == 3) firstFocus else Modifier,
                     ) {
                         onDismiss()
                         remove.second()

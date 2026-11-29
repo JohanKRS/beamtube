@@ -208,6 +208,36 @@ class EngineOnlineTest {
     }
 
     /**
+     * Os relacionados do menu do toque longo (1.0.15): as fileiras da página do vídeo, o que fica
+     * depois das regras ([RelatedVideos.keep]) e a página seguinte pela continuação.
+     */
+    @Test
+    fun relatedVideosOfAVideoAndTheNextPage() = withMainLooper {
+        val m = WatchPages.get(RELATED_VIDEO)
+        m.suggestions.orEmpty().filterNotNull().forEachIndexed { i, group ->
+            val items = group.mediaItems.orEmpty().filterNotNull()
+            println("[online] fileira $i: \"${group.title}\" ${items.size} itens, continuação=${group.nextPageKey != null}")
+            items.take(4).forEach { println("[online]   video=${it.videoId} playlist=${it.playlistId} canal=${it.channelId} ${it.title}") }
+            items.filter { it.playlistId != null }.take(3).forEach { println("[online]   com playlist: ${it.playlistId} ${it.title}") }
+        }
+        val first = RelatedVideos.first(RELATED_VIDEO)
+        val kept = RelatedVideos.keep(RELATED_VIDEO, listOf(first.videos), ContentFilters())
+        println("[online] relacionados: ${first.videos.size} da página, ${kept.size} na tela, tem mais: ${first.hasMore}")
+        kept.take(5).forEach { println("[online]   ${it.id} | ${it.title} | ${it.channelName} | ${it.info}") }
+        assertTrue("poucos relacionados: ${kept.size}", kept.size >= 5)
+        assertTrue("o próprio vídeo na lista", kept.none { it.id == RELATED_VIDEO })
+        if (first.hasMore) {
+            val more = RelatedVideos.more(first)
+            val all = RelatedVideos.keep(RELATED_VIDEO, listOf(first.videos, more.videos), ContentFilters())
+            println("[online] segunda página: ${more.videos.size} da página, ${all.size - kept.size} novos na tela, tem mais: ${more.hasMore}")
+        }
+        // O menu pede antes: a segunda vez vem da memória, sem rede.
+        val started = System.nanoTime()
+        WatchPages.get(RELATED_VIDEO)
+        println("[online] de novo: ${(System.nanoTime() - started) / 1_000_000} ms")
+    }
+
+    /**
      * Os Observables do motor entregam o resultado na thread principal. No Robolectric o looper
      * principal só anda quando alguém manda, então o teste roda o bloco em outra thread e vai
      * girando o looper até terminar.
@@ -243,6 +273,8 @@ class EngineOnlineTest {
         // MrBeast publica com várias faixas de áudio (original em inglês + dublagens).
         const val MULTI_AUDIO_VIDEO = "0e3GPea1Tyg"
         const val REGULAR_VIDEO = "jNQXAC9IVRw"
+        // 3Blue1Brown, "But what is a neural network?".
+        const val RELATED_VIDEO = "aircAruvnKk"
         const val CLIENTS_TO_TRY = 12
         const val THREE_BLUE_ONE_BROWN = "UCYO_jab_esuFRV4b17AJtAw"
         const val VERITASIUM = "UCHnyfMqiRRG1u-2MsSQLbXA"
