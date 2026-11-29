@@ -20,12 +20,13 @@ import ytslim.data.Video
 import ytslim.data.VideoPage
 
 /**
- * Os vídeos relacionados a [videoId] (o menu do toque longo, 1.0.15). A primeira página costuma
- * já ter chegado quando a tela abre: o menu pediu a página do vídeo assim que apareceu. As outras
- * vêm conforme a lista rola. Os filtros (canais bloqueados, tópicos de "see less") valem na hora
+ * Os vídeos relacionados a [videoId], de título [title] (o menu do toque longo, 1.0.15; do mesmo
+ * assunto desde a 1.0.16). A primeira página costuma já ter chegado quando a tela abre: o menu
+ * pediu a página do vídeo e a busca pelo título assim que apareceu. As outras vêm conforme a lista
+ * rola. Os filtros (canais bloqueados, tópicos de "see less") valem na hora
  * de mostrar, fora da thread da tela.
  */
-class RelatedViewModel(private val videoId: String) : ViewModel() {
+class RelatedViewModel(private val videoId: String, private val title: String) : ViewModel() {
     private sealed interface Raw {
         data object Loading : Raw
         data class Error(val message: String) : Raw
@@ -60,7 +61,7 @@ class RelatedViewModel(private val videoId: String) : ViewModel() {
         job?.cancel()
         raw.value = Raw.Loading
         job = viewModelScope.launch {
-            raw.value = runCatching { RelatedVideos.first(videoId) }.fold(
+            raw.value = runCatching { RelatedVideos.first(videoId, title) }.fold(
                 { Raw.Loaded(listOf(it.videos), it, loadingMore = false) },
                 { Raw.Error(it.toMessage()) },
             )

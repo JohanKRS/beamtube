@@ -278,7 +278,7 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
             }
             composable<RelatedRoute> { entry ->
                 val route = entry.toRoute<RelatedRoute>()
-                val vm = viewModel { RelatedViewModel(route.videoId) }
+                val vm = viewModel { RelatedViewModel(route.videoId, route.title) }
                 ui.RelatedPage(title = route.title, vm = vm, onPlay = play, onOpenChannel = openChannel, onBack = { nav.popBackStack() })
             }
             composable<ChannelRoute> { entry ->
