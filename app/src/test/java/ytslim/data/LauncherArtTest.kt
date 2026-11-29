@@ -64,10 +64,10 @@ class LauncherArtTest {
     @Config(sdk = [35], qualifiers = "xxhdpi")
     fun android15Phone() = assertAllOpen()
 
-    /** O Android 6 usa os desenhos chapados (drawable/, sem degradê), com o leitor antigo, em Java. */
+    /** O Android 6 abre as mesmas imagens (o ícone e o banner são WebP sem perda desde 2026-11-29). */
     @Test
     @Config(sdk = [23], qualifiers = "xhdpi")
-    fun android6FlatVersionsParse() = AppIcon.entries.forEach { icon ->
+    fun android6Opens() = AppIcon.entries.forEach { icon ->
         val key = icon.name.lowercase()
         load("drawable", "tv_banner_$key")
         load("drawable", "ic_launcher_${key}_foreground")

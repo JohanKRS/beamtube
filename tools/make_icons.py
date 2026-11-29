@@ -11,19 +11,21 @@ desenho é sempre o mesmo.
 Para cada cor de PALETTE saem:
   - values/launcher.xml (as cores de todas);
   - drawable/ic_launcher_<cor>_background.xml (o fundo, em degradê);
-  - drawable-v24/ic_launcher_<cor>_foreground.xml (a marca, com degradês: Android 7 ou mais);
-  - drawable/ic_launcher_<cor>_foreground.xml (a mesma marca em camadas chapadas, para o Android 6);
+  - drawable-xxxhdpi/ic_launcher_<cor>_foreground.webp (a marca, imagem de 432 px sem perda);
   - mipmap-anydpi-v26/ic_launcher_<cor>.xml (ícone adaptativo) e mipmap-anydpi/ic_launcher_<cor>.xml (Android 6 e 7);
-  - drawable-v24/tv_banner_<cor>.xml e drawable/tv_banner_<cor>.xml (banner da TV, 320x180dp, vetor).
-E também drawable/ic_launcher_monochrome.xml (ícones temáticos do Android 13+) e
-drawable/ic_notification.xml (o ícone pequeno da notificação do player com a tela desligada).
+  - drawable-xhdpi/tv_banner_<cor>.webp (banner da TV, 320x180dp, imagem de 640x360 sem perda).
+E também drawable-v26/ic_launcher_monochrome.xml (ícones temáticos do Android 13+) e
+drawable/ic_notification.xml (o ícone pequeno da notificação do player com a tela desligada), que
+continuam vetores: são de uma cor só, sem a borda suave.
 
 Cada cor tem um activity-alias no AndroidManifest.xml e uma entrada em ytslim.data.AppIcon.
 
 Uso: python3 tools/make_icons.py [--preview PASTA]
-Requer fonttools e uharfbuzz (o nome do banner); --preview também requer cairosvg.
+Requer fonttools e uharfbuzz (o nome do banner), numpy, Pillow (com WebP) e cairosvg.
 """
 import argparse
+import io
+import math
 import random
 from pathlib import Path
 
@@ -63,17 +65,25 @@ BEAM_NEAR, BEAM_FAR = 0.42, 0.20  # a força da luz junto da fresta e na borda v
 # esquerda, como ele viu no celular com o Kiri Launcher dando 82% de "Zoom do desenho" ao BeamTube e
 # achou mais bonito: o Kiri leva ao centro do ícone o centro da parte visível da marca (x 42,75 a 90 e
 # y 27 a 81 na grade de 108: o brilho à esquerda e o facho até a borda) e faz essa parte, que ocupava
-# 75% do ícone, ocupar 82%. A fresta sai do centro para x 40,5 (31% da largura visível) e tudo cresce
+# 75% do ícone, ocupar 82%. Vendo as fotos, ele pediu a fresta "bem pouca coisa" mais à esquerda: mais
+# 2 unidades (ICON_NUDGE). A fresta sai do centro para x 38,5 (28% da largura visível) e tudo cresce
 # 9,3%. A marca continua desenhada nas medidas acima e o ícone aplica a conta num grupo; o banner da
 # TV e o ícone da notificação ficam como eram.
 ICON_ZOOM = 82 / 75
 ICON_ART_CENTER = (66.375, 54.0)
-ICON_EDGE = ICON_ART_CENTER[0] + 36 / ICON_ZOOM  # o x da marca que cai na borda direita visível (era 90)
-# O facho em camadas, da mais larga à mais estreita, para a borda sair suave sem desfoque: quanto
-# da luz fica em cada uma. Poucas camadas, e cada uma com o degradê terminando num ponto um pouco
-# diferente: muitas camadas fracas iguais somam os degraus de cor nos mesmos lugares, e o facho
-# aparece em faixas. Com menos de cinco, a borda aparece em degraus.
-LAYERS = (0.14, 0.17, 0.2, 0.23, 0.26)
+ICON_NUDGE = -2.0
+ICON_EDGE = ICON_ART_CENTER[0] + (36 - ICON_NUDGE) / ICON_ZOOM  # o x da marca que cai na borda direita visível
+# A borda suave do facho. O vetor do Android não tem desfoque: até 2026-11-29 o ícone e o banner eram
+# vetores com o facho desenhado em cinco camadas, cada uma um pouco mais estreita, e cada camada
+# deixava um degrau de 2 ou 3 pixels na borda, que o Johan via no ícone e no banner da TV. Mais
+# camadas trocavam o degrau por um granulado (o Android pontilha cada degradê, e os pontilhados das
+# camadas se somam). Desde então o ícone colorido e o banner são imagens desenhadas aqui (Beam e
+# os *_bitmap): a borda é uma curva suave de verdade e as cores ganham um pontilhado leve ao virar
+# 8 bits (to_8bit), para os degradês escuros não aparecerem em faixas. A largura da borda do facho do ícone,
+# junto da fresta e no fim (cresce com a distância, como uma penumbra):
+ICON_BEAM_SOFT = (2.6, 5.6)
+ICON_PX = 432  # a imagem do ícone: os 108dp em xxxhdpi
+BANNER_PX = (640, 360)  # a do banner: os 320x180dp em xhdpi, a densidade das TVs em 1080p
 
 HEADER = '<?xml version="1.0" encoding="utf-8"?>\n<!-- Gerado por tools/make_icons.py; não editar à mão. -->\n'
 
@@ -138,19 +148,63 @@ def ellipse(cx, cy, rx, ry, stops):
     return Shape(circle(cx, cy, rx), ("radial", cx, cy, rx, stops), squash=(cx, cy, ry / rx))
 
 
-def layer_alpha(alpha, share):
-    """A opacidade de uma camada do facho que leva [share] da luz, para todas somadas darem [alpha] no miolo."""
-    return 1 - (1 - alpha) ** share
+def smoothstep(e0, e1, x):
+    import numpy as np
+    t = np.clip((x - e0) / (e1 - e0), 0.0, 1.0)
+    return t * t * (3 - 2 * t)
 
 
-def speck_shapes(items, dust, flat):
+class Beam:
+    """O facho: um trapézio de x0 a x1, com a borda de cima indo de top[0] (em x0) a top[1] (em x1)
+    e a de baixo de bottom[0] a bottom[1]. Cada borda é suave numa faixa que vai de soft_out para
+    fora a soft_in para dentro da linha (os dois pares: em x0 e em x1), numa curva em S. A luz cai
+    ao longo dele pelas paradas fade, [(x, opacidade)]. Os dois lados do trapézio ficam escondidos:
+    o da esquerda atrás da fresta, o da direita depois da borda."""
+
+    def __init__(self, color, x0, x1, top, bottom, soft_out, soft_in, fade):
+        self.color, self.x0, self.x1 = color, x0, x1
+        self.top, self.bottom, self.soft_out, self.soft_in, self.fade = top, bottom, soft_out, soft_in, fade
+
+    def alpha(self, X, Y):
+        """A opacidade em cada ponto (X, Y: matrizes do numpy, nas medidas do desenho)."""
+        import numpy as np
+        s = np.clip((X - self.x0) / (self.x1 - self.x0), 0.0, 1.0)
+
+        def lerp(pair):
+            return pair[0] + (pair[1] - pair[0]) * s
+
+        def side(line, sign):
+            slope = (line[1] - line[0]) / (self.x1 - self.x0)
+            inside = sign * (Y - lerp(line)) / math.hypot(1.0, slope)
+            return smoothstep(-lerp(self.soft_out), lerp(self.soft_in), inside)
+
+        xs, alphas = zip(*self.fade)
+        light = np.interp(X, xs, alphas)
+        return light * side(self.top, 1) * side(self.bottom, -1) * ((X >= self.x0) & (X <= self.x1))
+
+    def svg(self, defs, gid):
+        """Para o navegador (o site): o trapézio na linha do meio da borda, desfocado pelo navegador."""
+        mid0 = (self.soft_in[0] - self.soft_out[0]) / 2
+        mid1 = (self.soft_in[1] - self.soft_out[1]) / 2
+        blur = ((self.soft_in[0] + self.soft_out[0]) + (self.soft_in[1] + self.soft_out[1])) / 2 / 4.5
+        d = polygon([(self.x0, self.top[0] + mid0), (self.x1, self.top[1] + mid1),
+                     (self.x1, self.bottom[1] - mid1), (self.x0, self.bottom[0] - mid0)])
+        span = self.x1 - self.x0
+        stops = "".join(f'<stop offset="{(x - self.x0) / span:.4f}" stop-color="{self.color}" stop-opacity="{a:g}"/>'
+                        for x, a in self.fade)
+        defs.append(f'<linearGradient id="{gid}g" gradientUnits="userSpaceOnUse" x1="{num(self.x0)}" y1="0" '
+                    f'x2="{num(self.x1)}" y2="0">{stops}</linearGradient>')
+        defs.append(f'<filter id="{gid}f" x="-5%" y="-20%" width="110%" height="140%">'
+                    f'<feGaussianBlur stdDeviation="{blur:.3f}"/></filter>')
+        return f'<path d="{d}" fill="url(#{gid}g)" filter="url(#{gid}f)"/>'
+
+
+def speck_shapes(items, dust):
     """Os grãos de poeira: (tipo, x, y, raio, opacidade). "dot" é nítido; "soft", fora de foco."""
     shapes = []
     for kind, x, y, r, o in items:
         if kind == "dot":
             shapes.append(Shape(circle(x, y, r), ("solid", dust, o)))
-        elif flat:
-            shapes.append(Shape(circle(x, y, r * 0.55), ("solid", dust, o * 0.5)))
         else:
             shapes.append(Shape(circle(x, y, r), ("radial", x, y, r, [(0, dust, o), (0.35, dust, o * 0.6), (1, dust, 0.0)])))
     return shapes
@@ -197,50 +251,32 @@ def icon_specks():
     return out
 
 
-def mark(light, glow, flat=False):
-    """A marca do ícone: o brilho, o facho com a poeira, a fresta e o miolo dela.
-    [flat]: sem degradês (o Android 6 não desenha degradê em vetor)."""
-    core = mix(light, "#FFFFFF", 0.6)
-    cone = mix(light, glow, 0.5)
-    dust = mix(light, "#FFFFFF", 0.5)
-    cx, cy, rx, ry = BLOOM
-    x0 = SLIT[2]
-    half0 = (SLIT[3] - SLIT[1]) / 2 - 1.0
-    half1 = half0 + (BEAM_END - x0) * BEAM_SPREAD
+class Mark:
+    """A marca do ícone, nas medidas da grade de 108 com a fresta no centro: o brilho, o facho, e por
+    cima a poeira, a fresta e o miolo dela (top). O ícone aplica a posição (placement) por fora."""
 
-    def beam(inset0, inset1):
-        return polygon([(x0 - 0.5, cy - half0 - 1.4 + inset0), (BEAM_END, cy - half1 - 2.5 + inset1),
-                        (BEAM_END, cy + half1 + 2.5 - inset1), (x0 - 0.5, cy + half0 + 1.4 - inset0)])
-
-    if flat:
-        return [
-            Shape(rounded(cx - rx * 0.62, cy - ry * 0.9, cx + rx * 0.62, cy + ry * 0.9, rx * 0.6), ("solid", glow, 0.07)),
-            Shape(rounded(cx - rx * 0.4, cy - ry * 0.84, cx + rx * 0.4, cy + ry * 0.84, rx * 0.36), ("solid", glow, 0.12)),
-            Shape(beam(0, 0), ("solid", cone, 0.09)),
-            Shape(beam(1.6, 3.4), ("solid", cone, 0.12)),
-            *speck_shapes(icon_specks(), dust, flat=True),
+    def __init__(self, light, glow):
+        core = mix(light, "#FFFFFF", 0.6)
+        cone = mix(light, glow, 0.5)
+        dust = mix(light, "#FFFFFF", 0.5)
+        cx, cy, rx, ry = BLOOM
+        self.bloom = ellipse(cx, cy, rx, ry, [(0, glow, 0.55), (0.45, glow, 0.18), (1, glow, 0.0)])
+        x0 = SLIT[2]
+        half0 = (SLIT[3] - SLIT[1]) / 2 - 1.0
+        half1 = half0 + (BEAM_END - x0) * BEAM_SPREAD
+        w0, w1 = ICON_BEAM_SOFT
+        # A luz cai de BEAM_NEAR junto da fresta a BEAM_FAR na borda direita visível do ícone, e o
+        # facho passa dela: chega inteiro à borda, em qualquer recorte.
+        self.beam = Beam(cone, x0 - 0.5, BEAM_END,
+                         (cy - half0 - 1.4, cy - half1 - 2.5), (cy + half0 + 1.4, cy + half1 + 2.5),
+                         (0.15 * w0, 0.15 * w1), (1.15 * w0, 1.15 * w1),
+                         [(x0, BEAM_NEAR), (x0 + (ICON_EDGE - x0) * 0.45, (BEAM_NEAR + BEAM_FAR) / 2 * 0.92),
+                          (ICON_EDGE, BEAM_FAR), (BEAM_END, BEAM_FAR * 0.45)])
+        self.top = [
+            *speck_shapes(icon_specks(), dust),
             Shape(rounded(*SLIT), ("solid", light, 1.0)),
-            Shape(rounded(*CORE), ("solid", core, 0.9)),
+            Shape(rounded(*CORE), ("linear", 54, CORE[1], 54, CORE[3], [(0, core, 0.0), (0.25, core, 0.8), (0.75, core, 0.8), (1, core, 0.0)])),
         ]
-    edge = (90 - x0) / (BEAM_END - x0)  # onde fica a borda visível, ao longo do facho
-
-    def layer(i, share):
-        stops = [
-            (0, cone, layer_alpha(BEAM_NEAR, share)),
-            (edge * 0.45, cone, layer_alpha((BEAM_NEAR + BEAM_FAR) / 2 * 0.92, share)),
-            (edge, cone, layer_alpha(BEAM_FAR, share)),
-            (1, cone, layer_alpha(BEAM_FAR * 0.45, share)),
-        ]
-        f = i / (len(LAYERS) - 1)
-        return Shape(beam(f * 2.6, f * 5.6), ("linear", x0, cy, BEAM_END + f * 3.4, cy, stops))
-
-    return [
-        ellipse(cx, cy, rx, ry, [(0, glow, 0.55), (0.45, glow, 0.18), (1, glow, 0.0)]),
-        *(layer(i, share) for i, share in enumerate(LAYERS)),
-        *speck_shapes(icon_specks(), dust, flat=False),
-        Shape(rounded(*SLIT), ("solid", light, 1.0)),
-        Shape(rounded(*CORE), ("linear", 54, CORE[1], 54, CORE[3], [(0, core, 0.0), (0.25, core, 0.8), (0.75, core, 0.8), (1, core, 0.0)])),
-    ]
 
 
 def text_run(text, font_path, size, x, baseline, spacing):
@@ -322,16 +358,21 @@ def group(body, tx, ty, s):
             f'        android:scaleX="{s:.4f}"\n        android:scaleY="{s:.4f}">\n{inner}    </group>\n')
 
 
+def placement():
+    """A conta de ICON_ZOOM como deslocamento e escala: x' = tx + ZOOM * x."""
+    cx, cy = ICON_ART_CENTER
+    return 54 + ICON_NUDGE - ICON_ZOOM * cx, 54 - ICON_ZOOM * cy, ICON_ZOOM
+
+
 def placed(body):
     """O desenho da marca na posição do ícone (ver ICON_ZOOM)."""
-    cx, cy = ICON_ART_CENTER
-    return group(body, 54 - ICON_ZOOM * cx, 54 - ICON_ZOOM * cy, ICON_ZOOM)
+    return group(body, *placement())
 
 
 def svg_placed():
     """A mesma conta de placed(), como transform do SVG."""
-    cx, cy = ICON_ART_CENTER
-    return f"translate({54 - ICON_ZOOM * cx:.3f} {54 - ICON_ZOOM * cy:.3f}) scale({ICON_ZOOM:.4f})"
+    tx, ty, zoom = placement()
+    return f"translate({tx:.3f} {ty:.3f}) scale({zoom:.4f})"
 
 
 # ---- saída: SVG (só para conferir) ---------------------------------------------------------------
@@ -402,8 +443,9 @@ def icon(key, top, bottom, diagonal, light, glow):
     write(RES / f"drawable/ic_launcher_{key}_background.xml",
           HEADER + '<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">\n'
           + gradient_xml(key, diagonal) + "</shape>\n")
-    write(RES / f"drawable-v24/ic_launcher_{key}_foreground.xml", vector(108, 108, 108, 108, placed(vector_shapes(mark(light, glow))), True))
-    write(RES / f"drawable/ic_launcher_{key}_foreground.xml", vector(108, 108, 108, 108, placed(vector_shapes(mark(light, glow, flat=True))), False))
+    path = RES / f"drawable-xxxhdpi/ic_launcher_{key}_foreground.webp"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    icon_bitmap(key).save(path, lossless=True, quality=100, method=6)
 
     write(RES / f"mipmap-anydpi-v26/ic_launcher_{key}.xml",
           HEADER + '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
@@ -467,6 +509,10 @@ LOCKUP_CORE = (156.4, 96.0, 159.6, 203.0, 1.6)
 LOCKUP_BLOOM = (158.0, 149.4, 50.0, 75.0)
 LOCKUP_BEAM = (160.0, 700.0, 89.4, 210.0, 39.0, 261.0)  # x0, x1, em cima e embaixo na fresta, em cima e embaixo no fim
 LOCKUP_BEAM_SOFT = 5.0  # a borda suave do facho, para cada lado
+# A luz do facho do banner: junto da fresta, no meio do caminho e na borda direita do banner. Até
+# 2026-11-29 ela sumia logo antes da borda, e o Johan via o facho quase não chegar ao fim do cartão:
+# agora ela ainda tem um pouco de luz na borda e passa dela.
+LOCKUP_BEAM_LIGHT = (0.38, 0.17, 0.1)
 LOCKUP_TEXT_X, LOCKUP_TEXT_SIZE, LOCKUP_BASELINE = 210.0, 88.0, 182.56
 LOCKUP_MIDDLE = 150.0  # a altura que fica no meio do banner
 
@@ -513,97 +559,218 @@ def lockup_specks():
     return [s for s in out if s[4] >= 0.06]
 
 
-def lockup(light, glow, letters, flat):
-    """As formas do logotipo, nas medidas do estudo, e a largura do nome."""
-    core = mix(light, "#FFFFFF", 0.6)
-    cone = mix(light, glow, 0.5)
-    dust = mix(light, "#FFFFFF", 0.5)
-    first, middle, last = letters
-    spacing = -0.02 * LOCKUP_TEXT_SIZE
-    runs, x = [], LOCKUP_TEXT_X
-    for (text, font), (start, end) in zip(NAME, ((first, middle), (middle, last))):
-        d, width = text_run(text, font, LOCKUP_TEXT_SIZE, x, LOCKUP_BASELINE, spacing)
-        fill = ("solid", mix(start, end, 0.5), 1.0) if flat else ("linear", x, 0, x + width, 0, [(0, start, 1.0), (1, end, 1.0)])
-        runs.append(Shape(d, fill))
-        x += width
-    text_end = x - spacing
-    cx, cy, rx, ry = LOCKUP_BLOOM
-    bx0, bx1, top0, bottom0, top1, bottom1 = LOCKUP_BEAM
+def lockup_edge(text_end):
+    """O x do logotipo que cai na borda direita do banner."""
+    width = (text_end - LOCKUP_SLIT[0]) * LOCKUP_SCALE
+    tx = (BANNER_W - width) / 2 - LOCKUP_SLIT[0] * LOCKUP_SCALE
+    return (BANNER_W - tx) / LOCKUP_SCALE
 
-    def beam(inset):
-        return polygon([(bx0, top0 + inset), (bx1, top1 + inset), (bx1, bottom1 - inset), (bx0, bottom0 - inset)])
 
-    if flat:
-        shapes = [
-            Shape(rounded(cx - rx * 0.62, cy - ry * 0.9, cx + rx * 0.62, cy + ry * 0.9, rx * 0.6), ("solid", glow, 0.07)),
-            Shape(rounded(cx - rx * 0.4, cy - ry * 0.84, cx + rx * 0.4, cy + ry * 0.84, rx * 0.36), ("solid", glow, 0.12)),
-            Shape(beam(0), ("solid", cone, 0.1)),
-            *speck_shapes([s for s in lockup_specks() if s[0] == "dot"], dust, flat=True),
-            Shape(rounded(*LOCKUP_SLIT), ("solid", light, 1.0)),
-            Shape(rounded(*LOCKUP_CORE), ("solid", core, 0.9)),
-        ]
-    else:
-        def layer(i, share):
-            stops = [(0, cone, layer_alpha(0.38, share)), (0.45, cone, layer_alpha(0.17, share)), (1, cone, 0.0)]
-            inset = LOCKUP_BEAM_SOFT * (2 * i / (len(LAYERS) - 1) - 1)
-            return Shape(beam(inset), ("linear", bx0, cy, bx1 - i * 9, cy, stops))
+class Lockup:
+    """O logotipo, nas medidas do estudo: o brilho, o facho, a poeira, a fresta com o miolo (slit) e
+    o nome (word, "beam" e "tube"), e onde o nome termina (text_end)."""
 
-        shapes = [
-            ellipse(cx, cy, rx, ry, [(0, glow, 0.55), (0.45, glow, 0.18), (1, glow, 0.0)]),
-            *(layer(i, share) for i, share in enumerate(LAYERS)),
-            *speck_shapes(lockup_specks(), dust, flat=False),
+    def __init__(self, light, glow, letters):
+        core = mix(light, "#FFFFFF", 0.6)
+        cone = mix(light, glow, 0.5)
+        dust = mix(light, "#FFFFFF", 0.5)
+        first, middle, last = letters
+        spacing = -0.02 * LOCKUP_TEXT_SIZE
+        self.word, x = [], LOCKUP_TEXT_X
+        for (text, font), (start, end) in zip(NAME, ((first, middle), (middle, last))):
+            d, width = text_run(text, font, LOCKUP_TEXT_SIZE, x, LOCKUP_BASELINE, spacing)
+            self.word.append(Shape(d, ("linear", x, 0, x + width, 0, [(0, start, 1.0), (1, end, 1.0)])))
+            x += width
+        self.text_end = x - spacing
+        cx, cy, rx, ry = LOCKUP_BLOOM
+        self.bloom = ellipse(cx, cy, rx, ry, [(0, glow, 0.55), (0.45, glow, 0.18), (1, glow, 0.0)])
+        bx0, bx1, top0, bottom0, top1, bottom1 = LOCKUP_BEAM
+        near, middle_light, far = LOCKUP_BEAM_LIGHT
+        soft = LOCKUP_BEAM_SOFT * 1.2
+        self.beam = Beam(cone, bx0, bx1, (top0, top1), (bottom0, bottom1), (soft, soft), (soft, soft),
+                         [(bx0, near), (bx0 + (bx1 - bx0) * 0.45, middle_light),
+                          (lockup_edge(self.text_end), far), (bx1, far * 0.6)])
+        self.specks = speck_shapes(lockup_specks(), dust)
+        self.slit = [
             Shape(rounded(*LOCKUP_SLIT), ("solid", light, 1.0)),
             Shape(rounded(*LOCKUP_CORE), ("linear", 158, LOCKUP_CORE[1], 158, LOCKUP_CORE[3], [(0, core, 0.0), (0.25, core, 0.8), (0.75, core, 0.8), (1, core, 0.0)])),
         ]
-    return shapes + runs, text_end
 
 
-def banner_parts(top, bottom, diagonal, light, glow, letters, flat):
-    shapes, text_end = lockup(light, glow, letters, flat)
-    # A fresta de um lado e o fim da palavra do outro, à mesma distância das bordas.
+def banner_offset(text_end):
+    """Onde o logotipo fica no banner: a fresta de um lado e o fim da palavra do outro, à mesma
+    distância das bordas."""
     width = (text_end - LOCKUP_SLIT[0]) * LOCKUP_SCALE
     tx = (BANNER_W - width) / 2 - LOCKUP_SLIT[0] * LOCKUP_SCALE
     ty = BANNER_H / 2 - LOCKUP_MIDDLE * LOCKUP_SCALE
-    bg = background(top, bottom, diagonal, BANNER_W, BANNER_H)
-    if flat:
-        bg = Shape(bg.d, ("solid", mix(top, bottom, 0.5), 1.0))
-    return bg, shapes, (tx, ty)
+    return tx, ty
 
 
-def tv_banner(key, top, bottom, diagonal, light, glow, letters):
-    for folder, flat in (("drawable-v24", False), ("drawable", True)):
-        bg, shapes, (tx, ty) = banner_parts(top, bottom, diagonal, light, glow, letters, flat)
-        body = vector_shapes([bg]) + group(vector_shapes(shapes), tx, ty, LOCKUP_SCALE)
-        write(RES / f"{folder}/tv_banner_{key}.xml", vector(BANNER_W, BANNER_H, BANNER_W, BANNER_H, body, not flat))
+# ---- saída: imagem (o ícone colorido e o banner da TV) ------------------------------------------
+
+def hexf(hex_color):
+    import numpy as np
+    return np.array(rgb(hex_color), dtype=np.float64) / 255.0
+
+
+def paint(img, color, alpha):
+    """Pinta [color] com a opacidade [alpha] por cima de [img] (RGBA pré-multiplicado, de 0 a 1)."""
+    a = alpha[..., None]
+    img[..., :3] = hexf(color) * a + img[..., :3] * (1 - a)
+    img[..., 3:] = a + img[..., 3:] * (1 - a)
+
+
+def radial(img, shape, X, Y):
+    """O brilho (uma elipse com degradê radial), calculado ponto a ponto."""
+    _, cx, cy, r, stops = shape.fill
+    k = shape.squash[2] if shape.squash else 1.0
+    t = ((X - cx) / r) ** 2 + ((Y - cy) / (r * k)) ** 2
+    import numpy as np
+    t = np.sqrt(t)
+    positions, colors, alphas = zip(*stops)
+    alpha = np.interp(t, positions, alphas) * (t <= 1)
+    paint(img, colors[0], alpha)
+
+
+def cairo_layer(img, body, defs, view):
+    """Desenha formas SVG pelo cairo (a poeira, a fresta e o nome: nítidos, sem borda suave) e põe
+    por cima de [img]."""
+    import cairosvg
+    import numpy as np
+    from PIL import Image
+    h, w = img.shape[:2]
+    x, y, vw, vh = view
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{num(x)} {num(y)} {num(vw)} {num(vh)}" width="{w}" height="{h}">'
+           f'<defs>{"".join(defs)}</defs>{body}</svg>')
+    layer = np.asarray(Image.open(io.BytesIO(cairosvg.svg2png(bytestring=svg.encode()))).convert("RGBA")) / 255.0
+    layer = np.concatenate([layer[..., :3] * layer[..., 3:], layer[..., 3:]], axis=2)
+    img[...] = layer + img * (1 - layer[..., 3:])
+
+
+def bayer(n=8):
+    """A matriz de Bayer n x n, com os valores entre -0,5 e 0,5."""
+    import numpy as np
+    b = np.zeros((1, 1))
+    while b.shape[0] < n:
+        b = np.block([[4 * b, 4 * b + 2], [4 * b + 3, 4 * b + 1]])
+    return (b + 0.5) / b.size - 0.5
+
+
+def to_8bit(img, alpha=True):
+    """De volta a 8 bits, com um pontilhado ordenado (Bayer 8x8, meio passo para cada lado), para
+    os degradês escuros e longos não aparecerem em faixas. Ordenado, e não sorteado, para a imagem
+    sem perda ficar pequena (o padrão se repete) e sair sempre igual; e onde é transparente continua
+    transparente."""
+    import numpy as np
+    from PIL import Image
+    h, w = img.shape[:2]
+    pattern = np.tile(bayer(), (h // 8 + 1, w // 8 + 1))[:h, :w][..., None]
+    a = img[..., 3:]
+    color = np.where(a > 1e-6, img[..., :3] / np.maximum(a, 1e-6), 0.0)
+
+    def quantize(v):
+        return np.clip(np.round(v * 255 + pattern), 0, 255).astype(np.uint8)
+
+    if not alpha:
+        return Image.fromarray(quantize(color), "RGB")
+    return Image.fromarray(np.concatenate([quantize(color), quantize(a)], axis=2), "RGBA")
+
+
+def icon_float(key, size=ICON_PX):
+    """A marca do ícone, na posição dele, numa imagem de [size] pixels para os 108dp (pré-multiplicada)."""
+    import numpy as np
+    top, bottom, diagonal, light, glow, letters = PALETTE[key]
+    units = (np.arange(size) + 0.5) * 108.0 / size
+    X, Y = np.meshgrid(units, units)
+    tx, ty, zoom = placement()
+    MX, MY = (X - tx) / zoom, (Y - ty) / zoom
+    img = np.zeros((size, size, 4))
+    mark = Mark(light, glow)
+    radial(img, mark.bloom, MX, MY)
+    paint(img, mark.beam.color, mark.beam.alpha(MX, MY))
+    defs = []
+    cairo_layer(img, f'<g transform="{svg_placed()}">{svg_shapes(mark.top, defs, "t")}</g>', defs, (0, 0, 108, 108))
+    return img
+
+
+def icon_bitmap(key, size=ICON_PX):
+    return to_8bit(icon_float(key, size))
+
+
+def background_float(key, w, h):
+    """O fundo do ícone ou do banner: de cima para baixo, ou na diagonal (o vivo)."""
+    import numpy as np
+    top, bottom, diagonal = PALETTE[key][:3]
+    xs, ys = (np.arange(w) + 0.5) / w, (np.arange(h) + 0.5) / h
+    X, Y = np.meshgrid(xs, ys)
+    if diagonal:
+        # O degradê vai do canto de cima à esquerda ao de baixo à direita, como no vetor (x1=0,y1=0 a x2=w,y2=h).
+        t = (X * w * w + Y * h * h) / (w * w + h * h)
+    else:
+        t = Y
+    img = np.ones((h, w, 4))
+    img[..., :3] = hexf(top) + (hexf(bottom) - hexf(top)) * t[..., None]
+    return img
+
+
+def banner_float(key, size=BANNER_PX):
+    import numpy as np
+    top, bottom, diagonal, light, glow, letters = PALETTE[key]
+    w, h = size
+    img = background_float(key, w, h)
+    lockup = Lockup(light, glow, letters)
+    tx, ty = banner_offset(lockup.text_end)
+    X, Y = np.meshgrid((np.arange(w) + 0.5) * BANNER_W / w, (np.arange(h) + 0.5) * BANNER_H / h)
+    LX, LY = (X - tx) / LOCKUP_SCALE, (Y - ty) / LOCKUP_SCALE
+    radial(img, lockup.bloom, LX, LY)
+    paint(img, lockup.beam.color, lockup.beam.alpha(LX, LY))
+    defs = []
+    body = (f'<g transform="translate({tx:.4f} {ty:.4f}) scale({LOCKUP_SCALE:.6f})">'
+            + svg_shapes(lockup.specks + lockup.slit + lockup.word, defs, "t") + "</g>")
+    cairo_layer(img, body, defs, (0, 0, BANNER_W, BANNER_H))
+    return img
+
+
+def banner_bitmap(key, size=BANNER_PX):
+    return to_8bit(banner_float(key, size), alpha=False)
+
+
+def tv_banner(key):
+    path = RES / f"drawable-xhdpi/tv_banner_{key}.webp"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    banner_bitmap(key).save(path, lossless=True, quality=100, method=6)
+
+
+def remove_old_vectors():
+    """Os vetores do ícone colorido e do banner, de antes das imagens (até 2026-11-29)."""
+    for key in PALETTE:
+        for folder in ("drawable", "drawable-v24"):
+            for name in (f"ic_launcher_{key}_foreground.xml", f"tv_banner_{key}.xml"):
+                (RES / folder / name).unlink(missing_ok=True)
 
 
 def preview(folder):
-    """Desenha o ícone (com as máscaras) e o banner em PNG, para conferir."""
+    """Desenha o ícone (com as máscaras, em 432 px para os 72dp visíveis), o banner (em 1280x720) e
+    o monocromático em PNG, para conferir."""
     import cairosvg
+    import numpy as np
 
     folder.mkdir(parents=True, exist_ok=True)
-    for key, (top, bottom, diagonal, light, glow, letters) in PALETTE.items():
+    for key in PALETTE:
+        n = 648
+        img = background_float(key, n, n)
+        mark = icon_float(key, n)
+        img = mark + img * (1 - mark[..., 3:])
+        units = (np.arange(n) + 0.5) * 108.0 / n
+        X, Y = np.meshgrid(units, units)
         masks = {
-            "circle": '<circle cx="54" cy="54" r="36"/>',
-            "squircle": '<rect x="18" y="18" width="72" height="72" rx="20"/>',
+            "circle": np.clip(36 - np.hypot(X - 54, Y - 54), 0, 1 / 6) * 6,
+            "squircle": np.clip(20 - np.hypot(np.maximum(np.abs(X - 54) - 16, 0), np.maximum(np.abs(Y - 54) - 16, 0)), 0, 1 / 6) * 6,
         }
-        for flat in (False, True):
-            defs = []
-            bg = svg_shapes([background(top, bottom, diagonal, 108, 108)], defs, "b")
-            fg = f'<g transform="{svg_placed()}">{svg_shapes(mark(light, glow, flat), defs, "f")}</g>'
-            for mask_name, mask in masks.items():
-                svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="432" height="432">'
-                       f'<defs>{"".join(defs)}<clipPath id="m">{mask}</clipPath></defs>'
-                       f'<g clip-path="url(#m)">{bg}{fg}</g></svg>')
-                name = f"icon_{key}_{mask_name}{'_flat' if flat else ''}.png"
-                cairosvg.svg2png(bytestring=svg.encode(), write_to=str(folder / name))
-            defs = []
-            bgs, shapes, (tx, ty) = banner_parts(top, bottom, diagonal, light, glow, letters, flat)
-            body = (svg_shapes([bgs], defs, "B") + f'<g transform="translate({tx} {ty}) scale({LOCKUP_SCALE})">'
-                    + svg_shapes(shapes, defs, "D") + "</g>")
-            svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {BANNER_W} {BANNER_H}" width="{BANNER_W * 4}" height="{BANNER_H * 4}">'
-                   f'<defs>{"".join(defs)}</defs>{body}</svg>')
-            cairosvg.svg2png(bytestring=svg.encode(), write_to=str(folder / f"banner_{key}{'_flat' if flat else ''}.png"))
+        for name, mask in masks.items():
+            shown = img * mask[..., None]
+            to_8bit(shown).crop((108, 108, 540, 540)).save(folder / f"icon_{key}_{name}.png")
+        to_8bit(banner_float(key, (1280, 720)), alpha=False).save(folder / f"banner_{key}.png")
     defs = []
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="432" height="432"><rect x="18" y="18" width="72" height="72" fill="#333"/>'
            f'<g transform="{svg_placed()}">{svg_shapes(one_color_mark(end=ICON_EDGE), defs, "m")}</g></svg>')
@@ -620,9 +787,10 @@ def main():
     colors()
     monochrome()
     notification_icon()
+    remove_old_vectors()
     for key, (top, bottom, diagonal, light, glow, letters) in PALETTE.items():
         icon(key, top, bottom, diagonal, light, glow)
-        tv_banner(key, top, bottom, diagonal, light, glow, letters)
+        tv_banner(key)
         print(key)
 
 
