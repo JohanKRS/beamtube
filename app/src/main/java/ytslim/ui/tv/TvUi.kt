@@ -191,6 +191,8 @@ import ytslim.ui.LocalAddAccount
 import ytslim.ui.ChannelsEntry
 import ytslim.ui.ChannelsPrototype
 import ytslim.ui.LocalOpenSubscribedChannels
+import ytslim.ui.SubscribedChannelsViewModel
+import ytslim.ui.channelPhoto
 import ytslim.ui.LocalSession
 import ytslim.ui.homeTabs
 import ytslim.ui.monogramOf
@@ -2788,6 +2790,12 @@ object TvUi : Screens {
         }
     }
 
+    @Composable
+    override fun SubscribedChannels(vm: SubscribedChannelsViewModel, onOpen: (Channel) -> Unit, onBack: () -> Unit) {
+        val state by vm.state.collectAsStateWithLifecycle()
+        SubscribedChannelsPage(state, onRetry = vm::reload, onOpen = onOpen)
+    }
+
     /**
      * Os canais inscritos (pedido do Johan, 2026-11-29): a foto e o nome, em ordem alfabética; OK
      * abre o canal.
@@ -2834,8 +2842,10 @@ object TvUi : Screens {
                 modifier = Modifier.size(88.dp),
             ) {
                 if (channel.thumbnailUrl != null) {
+                    // A foto vem do tamanho dos avatares dos cards (88 px): aqui o círculo é maior.
+                    val photo = remember(channel.thumbnailUrl) { channelPhoto(channel.thumbnailUrl, TilePhotoPx) }
                     AsyncImage(
-                        model = channel.thumbnailUrl,
+                        model = photo,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize().background(Look.monogramTone(channel.title)),
@@ -2856,6 +2866,9 @@ object TvUi : Screens {
             )
         }
     }
+
+    /** A foto dos canais na grade: 88 dp a 2x. */
+    private const val TilePhotoPx = 176
 
     /** Um canal nos resultados: a foto redonda e o nome. */
     @Composable

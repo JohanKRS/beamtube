@@ -190,6 +190,7 @@ import ytslim.ui.LocalAddAccount
 import ytslim.ui.ChannelsEntry
 import ytslim.ui.ChannelsPrototype
 import ytslim.ui.LocalOpenSubscribedChannels
+import ytslim.ui.SubscribedChannelsViewModel
 import ytslim.ui.homeTabs
 import ytslim.data.Channel
 import ytslim.data.ChannelPhotos
@@ -1266,6 +1267,12 @@ object MobileUi : Screens {
                 PlaylistRow(playlist, onClick = { onOpen(playlist) })
             }
         }
+    }
+
+    @Composable
+    override fun SubscribedChannels(vm: SubscribedChannelsViewModel, onOpen: (Channel) -> Unit, onBack: () -> Unit) {
+        val state by vm.state.collectAsStateWithLifecycle()
+        SubscribedChannelsPage(state, onRetry = vm::reload, onOpen = onOpen, onBack = onBack)
     }
 
     /**

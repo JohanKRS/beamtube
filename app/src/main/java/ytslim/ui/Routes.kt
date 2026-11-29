@@ -26,6 +26,10 @@ data object TopicListsRoute
 @Serializable
 data object SubscribedPlaylistsRoute
 
+/** Os canais inscritos (2026-11-29). */
+@Serializable
+data object SubscribedChannelsRoute
+
 @Serializable
 data class PlaylistRoute(
     val browseId: String,
