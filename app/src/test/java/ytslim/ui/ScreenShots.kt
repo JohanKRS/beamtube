@@ -54,6 +54,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.performSemanticsAction
 import org.junit.After
@@ -1121,6 +1122,56 @@ class ScreenShots {
     }) {
         MobileUi.Theme { MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(SettingsViewModel(), {}, {}, {}, {}) } }
     }
+
+    /** Os endereços do manifesto, como o Android os devolve. */
+    private val YOUTUBE_HOSTS = listOf("youtu.be", "m.youtube.com", "youtube.com", "www.youtube.com", "music.youtube.com")
+
+    /**
+     * O grupo "YouTube links" dos Ajustes do celular (pedido do Johan, 2026-11-29), entre as
+     * legendas e os links de outros apps. O Robolectric não tem o serviço de verificação de
+     * domínios: o estado vem de [YouTubeLinks.forTests].
+     */
+    private fun linksShot(name: String, status: YouTubeLinks.Status?) {
+        YouTubeLinks.forTests = status
+        try {
+            shot(name, action = {
+                compose.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToKey("captions")
+            }) {
+                MobileUi.Theme { MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(SettingsViewModel(), {}, {}, {}, {}) } }
+            }
+        } finally {
+            YouTubeLinks.forTests = null
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "pt-w411dp-h891dp-xxhdpi")
+    fun phoneSettingsLinksPortuguese() = linksShot(
+        "phone-settings-links-pt",
+        YouTubeLinks.status(allowed = true, hosts = YOUTUBE_HOSTS.associateWith { false }),
+    )
+
+    /** Tela estreita e letra maior (o S24 Ultra do Johan cortava o texto da linha em duas linhas). */
+    @Test
+    @Config(qualifiers = "pt-w360dp-h800dp-xxhdpi", fontScale = 1.3f)
+    fun phoneSettingsLinksNarrowPortuguese() = linksShot(
+        "phone-settings-links-narrow-pt",
+        YouTubeLinks.status(allowed = true, hosts = YOUTUBE_HOSTS.associateWith { false }),
+    )
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneSettingsLinksSome() = linksShot(
+        "phone-settings-links-some",
+        YouTubeLinks.status(allowed = true, hosts = YOUTUBE_HOSTS.associateWith { it == "youtube.com" || it == "www.youtube.com" }),
+    )
+
+    @Test
+    @Config(qualifiers = "es-w411dp-h891dp-xxhdpi")
+    fun phoneSettingsLinksOnSpanish() = linksShot(
+        "phone-settings-links-on-es",
+        YouTubeLinks.status(allowed = true, hosts = YOUTUBE_HOSTS.associateWith { it != "music.youtube.com" }),
+    )
 
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")

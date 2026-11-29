@@ -167,6 +167,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import dev.chrisbanes.haze.ExperimentalHazeApi
@@ -239,6 +240,7 @@ import ytslim.ui.findActivity
 import ytslim.ui.label
 import ytslim.ui.TypeScale
 import ytslim.ui.Wordmark
+import ytslim.ui.YouTubeLinks
 import ytslim.ui.spacedDots
 import ytslim.ui.channelNameOf
 import ytslim.ui.Notice
@@ -1495,6 +1497,11 @@ object MobileUi : Screens {
                 }
             }
 
+            // Os links do YouTube de outros apps (pedido do Johan, 2026-11-29): do Android 12 em
+            // diante eles só abrem aqui depois que a pessoa marca os endereços na tela "Abrir por
+            // padrão" do BeamTube. A linha diz como está e abre essa tela.
+            if (YouTubeLinks.supported) item(key = "open_links") { OpenLinksGroup() }
+
             item(key = "links") {
                 SettingsGroup(stringResource(R.string.settings_links)) {
                     externalLinkOptions.forEachIndexed { i, (mode, label) ->
@@ -1726,6 +1733,61 @@ object MobileUi : Screens {
         }
     }
 
+    /**
+     * Se os links do YouTube abrem no BeamTube, com a linha que abre a tela "Abrir por padrão" do
+     * Android. Lido de novo a cada volta para o app: a pessoa marca os endereços com ele por trás.
+     */
+    @Composable
+    private fun OpenLinksGroup() {
+        val context = LocalContext.current
+        var status by remember { mutableStateOf(YouTubeLinks.read(context)) }
+        LifecycleResumeEffect(Unit) {
+            status = YouTubeLinks.read(context)
+            onPauseOrDispose { }
+        }
+        // Os passos só enquanto falta algo: com tudo ligado, a linha basta.
+        val current = status
+        val hint = if (current?.state == YouTubeLinks.State.ON) null else stringResource(R.string.settings_open_links_hint)
+        SettingsGroup(stringResource(R.string.settings_open_links), hint = hint) {
+            SettingsRow(
+                title = stringResource(R.string.settings_open_links_row),
+                subtitle = current?.let { openLinksText(it) },
+                // Inteiro, sem reticências: com a letra maior ou a tela estreita (o S24 Ultra do
+                // Johan), duas linhas cortavam o texto ao lado do "Desligado".
+                subtitleLines = 4,
+                modifier = Modifier.clickable {
+                    if (!YouTubeLinks.openSettings(context.findActivity() ?: context)) {
+                        Notices.show(context.getString(R.string.settings_open_links_no_settings), long = true)
+                    }
+                },
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (current != null) {
+                        Text(
+                            stringResource(openLinksLabel(current.state)),
+                            style = SettingsValueStyle,
+                            color = if (current.state == YouTubeLinks.State.ON) Look.Glow else Look.Sub,
+                        )
+                    }
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Look.Sub)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun openLinksText(status: YouTubeLinks.Status): String = when (status.state) {
+        YouTubeLinks.State.ON -> stringResource(R.string.settings_open_links_state_on)
+        YouTubeLinks.State.SOME -> stringResource(R.string.settings_open_links_state_some, status.missing.joinToString(", "))
+        YouTubeLinks.State.OFF -> stringResource(R.string.settings_open_links_state_off)
+    }
+
+    private fun openLinksLabel(state: YouTubeLinks.State): Int = when (state) {
+        YouTubeLinks.State.ON -> R.string.settings_remote_on
+        YouTubeLinks.State.SOME -> R.string.settings_open_links_some
+        YouTubeLinks.State.OFF -> R.string.settings_remote_off
+    }
+
     /** Um grupo das Configurações: o nome em cima, um cartão com as linhas e a explicação embaixo. */
     @Composable
     private fun SettingsGroup(title: String?, hint: String? = null, content: @Composable () -> Unit) {
@@ -1756,6 +1818,7 @@ object MobileUi : Screens {
         title: String,
         modifier: Modifier = Modifier,
         subtitle: String? = null,
+        subtitleLines: Int = 2,
         indent: Boolean = false,
         trailing: (@Composable () -> Unit)? = null,
     ) {
@@ -1767,7 +1830,7 @@ object MobileUi : Screens {
                 Text(title, style = SettingsRowTitleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (subtitle != null) {
                     val formatted = remember(subtitle) { spacedDots(subtitle) }
-                    Text(formatted, style = Meta, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                    Text(formatted, style = Meta, maxLines = subtitleLines, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                 }
             }
             trailing?.invoke()
