@@ -689,8 +689,8 @@ class ScreenShots {
 
     /**
      * O toque longo num vídeo (1.0.15, pedido do Johan): segurando o dedo no segundo vídeo das
-     * Inscrições, o menu abre ali, com salvar, o canal e os relacionados. Até a 1.0.14, segurar
-     * salvava direto no Watch later, com o aviso embaixo.
+     * Inscrições, o menu abre ali, com salvar, o canal e os relacionados; na 1.0.18, com o vídeo
+     * em cima e o Share. Até a 1.0.14, segurar salvava direto no Watch later, com o aviso embaixo.
      */
     private fun phoneHoldShot(name: String) = shot(name, action = {
         compose.onAllNodes(hasClickAction() and hasAnyChild(hasText(videos[1].title)), useUnmergedTree = true).onFirst().performTouchInput {
@@ -717,6 +717,20 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "pt-w411dp-h891dp-xxhdpi")
     fun phoneHoldPortuguese() = phoneHoldShot("phone-hold-pt")
+
+    @Test
+    @Config(qualifiers = "es-w411dp-h891dp-xxhdpi")
+    fun phoneHoldSpanish() = phoneHoldShot("phone-hold-es")
+
+    /** O mesmo menu no tablet deitado, com o "Share" no fim (1.0.18). */
+    @Test
+    @Config(qualifiers = "w1480dp-h924dp-xhdpi")
+    fun tabletHold() = phoneHoldShot("tablet-hold")
+
+    /** Com a letra grande (130%) num celular estreito, em português: os textos quebram em vez de cortar. */
+    @Test
+    @Config(qualifiers = "pt-w360dp-h800dp-xxhdpi", fontScale = 1.3f)
+    fun phoneHoldLargeText() = phoneHoldShot("phone-hold-large-text-pt")
 
     /** Nas suas playlists, segurar e soltar sem arrastar abre o menu (sem o salvar: lá, tirar é deslizar). */
     @Test

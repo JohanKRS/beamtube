@@ -29,6 +29,7 @@
     <string name="video_menu_channel">Ir para o canal</string>
     <string name="video_menu_open">Opções do vídeo</string>
     <string name="video_menu_related">Vídeos relacionados</string>
+    <string name="video_menu_share">Compartilhar</string>
     <string name="channel_not_found">Não deu para achar o canal deste vídeo.</string>
     <string name="related_title">Vídeos relacionados</string>
     <string name="related_empty">Nenhum vídeo relacionado para mostrar. Os tópicos que você tirou e os canais bloqueados não aparecem aqui.</string>

@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -79,6 +80,7 @@ import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Subscriptions
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
@@ -88,6 +90,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -146,6 +150,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -157,6 +162,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -265,6 +271,7 @@ import ytslim.ui.topicCounts
 import ytslim.ui.SignInViewModel
 import ytslim.ui.UiState
 import ytslim.ui.VideoListContent
+import ytslim.ui.VideoShare
 import ytslim.ui.openChannelOf
 import ytslim.ui.exploreFilterChoices
 import ytslim.ui.captionChoices
@@ -434,6 +441,9 @@ private val PillLabelStyle = TypeScale.labelLarge.copy(fontSize = 14.sp)
 private val TopBarTitleStyle = TypeScale.titleLarge.copy(fontSize = 20.sp, letterSpacing = (-0.2).sp)
 private val DetailTitleStyle = TypeScale.titleMedium.copy(fontSize = 17.sp)
 private val MenuUserTitleStyle = RowTitle.copy(fontSize = 16.sp)
+private val MenuVideoTitleStyle = RowTitle.copy(fontSize = 14.sp, lineHeight = 19.sp)
+private val MenuItemStyle = TypeScale.bodyLarge.copy(fontSize = 15.sp)
+private val MenuButtonStyle = MenuItemStyle.copy(fontWeight = FontWeight.Medium, color = Look.Text)
 private val SettingsUserStyle = TypeScale.bodyLarge.copy(fontSize = 15.sp)
 private val SettingsActionStyle = TypeScale.labelLarge.copy(fontSize = 15.sp)
 private val SettingsTitleStyle = TypeScale.labelLarge.copy(letterSpacing = 0.2.sp)
@@ -445,6 +455,14 @@ private val BadgeStyleCompact = TextStyle(fontFamily = Look.Outfit, fontWeight =
 
 private val PillShape = RoundedCornerShape(22.dp)
 private val MenuShape = RoundedCornerShape(18.dp)
+private val MenuThumbShape = RoundedCornerShape(8.dp)
+
+private val VideoMenuWidth = 320.dp
+private val MenuButtonIcon = 20.dp
+private val MenuButtonPadding = 10.dp
+
+/** As linhas finas do menu do vídeo: embaixo do vídeo, entre Save e Share e antes das opções. */
+private val MenuLine: Color get() = Look.Outline.copy(alpha = 0.5f)
 private val SearchFieldShape = RoundedCornerShape(26.dp)
 private val CardShape = RoundedCornerShape(14.dp)
 private val RowShape = RoundedCornerShape(10.dp)
@@ -2500,17 +2518,12 @@ object MobileUi : Screens {
         }
         val press = remember { PressPoint() }
         var menuAt by remember { mutableStateOf<Offset?>(null) }
-        val hasMenu = cards.hasMenu(onOpenChannel)
         Box(modifier.fillMaxWidth()) {
             Column(
                 Modifier.fillMaxWidth().clip(CardShape).background(Look.Ground).pressPoint(press).combinedClickable(
                     onClickLabel = video.title,
-                    onLongClickLabel = if (hasMenu) stringResource(R.string.video_menu_open) else null,
-                    onLongClick = if (hasMenu) {
-                        { menuAt = cards.openMenu(video, press) }
-                    } else {
-                        null
-                    },
+                    onLongClickLabel = stringResource(R.string.video_menu_open),
+                    onLongClick = { menuAt = cards.openMenu(video, press) },
                     onClick = { onPlay(video) },
                 ),
             ) {
@@ -2544,14 +2557,11 @@ object MobileUi : Screens {
         }
         val press = remember { PressPoint() }
         var menuAt by remember { mutableStateOf<Offset?>(null) }
-        val hasMenu = cards.hasMenu(onOpenChannel)
         val haptics = LocalHapticFeedback.current
         // Na lista que se arrasta, o toque longo é do arrastar: ele abre o menu quando solta sem mover.
         // O mesmo [onHold] entre recomposições, para não reiniciar o gesto no meio.
         val currentVideo by rememberUpdatedState(video)
-        val onHold = remember(cards, hasMenu) {
-            if (hasMenu) { at: Offset -> menuAt = cards.openMenu(currentVideo, at) } else null
-        }
+        val onHold = remember(cards) { { at: Offset -> menuAt = cards.openMenu(currentVideo, at) } }
         val reorder = if (drag != null) {
             Modifier.dragReorderOnLongPress(
                 drag,
@@ -2562,7 +2572,7 @@ object MobileUi : Screens {
         } else {
             Modifier
         }
-        val longClick = hasMenu && drag == null
+        val longClick = drag == null
         Box(Modifier.fillMaxWidth()) {
             Row(
                 Modifier.fillMaxWidth().clip(RowShape).background(Look.Ground).pressPoint(press).combinedClickable(
@@ -2587,10 +2597,6 @@ object MobileUi : Screens {
         }
     }
 
-    /** O menu do toque longo tem alguma opção (salvar, o canal ou os relacionados)? */
-    private fun CardState.hasMenu(onOpenChannel: ((Channel) -> Unit)?): Boolean =
-        onSave != null || onOpenChannel != null || onRelated != null
-
     /**
      * Abre o menu de [video] onde o dedo desceu ([press]), e já pede a página do vídeo e a busca
      * pelo título: enquanto a pessoa escolhe, os relacionados e o canal (nos cards que vêm sem ele)
@@ -2605,9 +2611,18 @@ object MobileUi : Screens {
 
     /**
      * O menu do toque longo (1.0.15, pedido do Johan: "abrir o submenu de ir para o canal, botar
-     * na lista, daí ver os relacionados a partir daquele"), o mesmo da TV: salvar ou tirar do
-     * Watch later (a playlist do botão Save), ir para o canal e os vídeos relacionados. Abre onde
+     * na lista, daí ver os relacionados a partir daquele"), com as mesmas ações da TV: salvar ou tirar
+     * do Watch later (a playlist do botão Save), os vídeos relacionados e ir para o canal. Abre onde
      * o dedo está ([at]), como os menus do Android.
+     *
+     * Na 1.0.18 (pedido do Johan, 2026-11-30: o "Share" e "opções para melhorar o layout", e depois
+     * "watch later e share como botões em uma linha e os outros como opções abaixo"), o vídeo que se
+     * segurou vai em cima (miniatura, título e canal), porque o menu tapa o card; logo abaixo, Save e
+     * Share como dois botões lado a lado ([MenuButton]), sem fundo, entre linhas finas (ele escolheu
+     * assim, "sem o background nos botões, só linhas finas separando"); e embaixo os relacionados e o
+     * canal. O botão diz "Save"/"Saved", como o do player, porque o nome da playlist ("Assistir mais
+     * tarde") não cabe na metade do menu; o marcador fica âmbar com o vídeo já salvo, e tocar tira.
+     * O "Share" ([VideoShare]) a TV não tem. "Go to channel" fica numa linha só: o canal já está em cima.
      */
     @Composable
     private fun VideoMenu(
@@ -2619,9 +2634,8 @@ object MobileUi : Screens {
         onOpenChannel: ((Channel) -> Unit)?,
         onDismiss: () -> Unit,
     ) {
-        val res = LocalContext.current.resources
-        val target by SavedVideos.target.collectAsStateWithLifecycle()
-        val playlist = target.title ?: stringResource(R.string.watch_later)
+        val context = LocalContext.current
+        val res = context.resources
         val channelName = remember(video) { channelNameOf(video) }
         Box(Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }) {
             DropdownMenu(
@@ -2629,52 +2643,123 @@ object MobileUi : Screens {
                 onDismissRequest = onDismiss,
                 shape = MenuShape,
                 containerColor = Look.SurfaceHigh,
-                modifier = Modifier.widthIn(min = 248.dp, max = 320.dp),
+                modifier = Modifier.width(VideoMenuWidth),
             ) {
-                cards.onSave?.let { save ->
-                    DropdownMenuItem(
-                        text = { Text(stringResource(if (saved) R.string.video_menu_remove else R.string.video_menu_save, playlist), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        leadingIcon = {
-                            Icon(
-                                painterResource(if (saved) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border),
-                                contentDescription = null,
-                                tint = Look.Glow,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        },
-                        onClick = {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Thumbnail(video.thumbnailUrl, Modifier.width(96.dp), shape = MenuThumbShape)
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text(video.title, style = MenuVideoTitleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (channelName != null) {
+                            Text(channelName, style = Meta, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                        }
+                    }
+                }
+                HorizontalDivider(color = MenuLine)
+                // O menu tem largura fixa: cada botão fica com a metade, menos a linha (ou tudo, só com o Share).
+                val buttonWidth = if (cards.onSave != null) (VideoMenuWidth - 1.dp) / 2 else VideoMenuWidth
+                val saveLabel = stringResource(if (saved) R.string.player_saved else R.string.player_save)
+                val shareLabel = stringResource(R.string.video_menu_share)
+                val stacked = buttonsStacked(listOfNotNull(saveLabel.takeIf { cards.onSave != null }, shareLabel), buttonWidth)
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                    cards.onSave?.let { save ->
+                        MenuButton(
+                            saveLabel,
+                            stacked,
+                            icon = {
+                                Icon(
+                                    painterResource(if (saved) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border),
+                                    contentDescription = null,
+                                    tint = if (saved) Look.Glow else Look.Text,
+                                    modifier = Modifier.size(MenuButtonIcon),
+                                )
+                            },
+                        ) {
                             onDismiss()
                             save(video)
-                        },
-                    )
+                        }
+                        VerticalDivider(color = MenuLine)
+                    }
+                    MenuButton(
+                        shareLabel,
+                        stacked,
+                        icon = { Icon(Icons.Outlined.Share, contentDescription = null, tint = Look.Text, modifier = Modifier.size(MenuButtonIcon)) },
+                    ) {
+                        onDismiss()
+                        VideoShare.share(context, video)
+                    }
+                }
+                HorizontalDivider(Modifier.padding(bottom = 4.dp), color = MenuLine)
+                cards.onRelated?.let { open ->
+                    VideoMenuItem(stringResource(R.string.video_menu_related), icon = { MenuIcon(Icons.Outlined.VideoLibrary) }) {
+                        onDismiss()
+                        open(video)
+                    }
                 }
                 if (onOpenChannel != null) {
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text(stringResource(R.string.video_menu_channel), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                if (channelName != null) Text(channelName, style = Meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        },
-                        leadingIcon = { Avatar(channelName.orEmpty(), photo, 22.dp) },
-                        onClick = {
-                            onDismiss()
-                            cards.scope.openChannelOf(video, res, onOpenChannel)
-                        },
-                    )
-                }
-                cards.onRelated?.let { open ->
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.video_menu_related), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        leadingIcon = { Icon(Icons.Outlined.VideoLibrary, contentDescription = null, tint = Look.Sub, modifier = Modifier.size(22.dp)) },
-                        onClick = {
-                            onDismiss()
-                            open(video)
-                        },
-                    )
+                    VideoMenuItem(stringResource(R.string.video_menu_channel), icon = { Avatar(channelName.orEmpty(), photo, 22.dp) }) {
+                        onDismiss()
+                        cards.scope.openChannelOf(video, res, onOpenChannel)
+                    }
                 }
             }
         }
+    }
+
+    @Composable
+    private fun VideoMenuItem(label: String, icon: @Composable () -> Unit, onClick: () -> Unit) {
+        DropdownMenuItem(
+            // Com a letra grande, quebra a linha em vez de cortar o texto.
+            text = { Text(label, style = MenuItemStyle, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+            leadingIcon = icon,
+            onClick = onClick,
+            contentPadding = PaddingValues(horizontal = 16.dp),
+        )
+    }
+
+    /**
+     * Os botões do menu do vídeo põem o ícone ao lado do nome; se algum nome não cabe ao lado, na
+     * largura [width] de cada botão (letra grande nos Ajustes do Android), os dois passam a ter o
+     * ícone em cima e o nome embaixo, inteiro, em vez de cortado.
+     */
+    @Composable
+    private fun buttonsStacked(labels: List<String>, width: Dp): Boolean {
+        val measurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        return remember(labels, width, measurer, density) {
+            val room = with(density) { (width - MenuButtonIcon - 8.dp - MenuButtonPadding * 2).roundToPx() }
+            labels.any { measurer.measure(it, MenuButtonStyle, maxLines = 1, density = density).size.width > room }
+        }
+    }
+
+    /**
+     * Um dos dois botões do menu do vídeo (Save e Share), metade da largura cada, sem fundo: só as
+     * linhas finas em volta separam (pedido do Johan, 2026-11-30). Com [stacked], o ícone em cima do nome.
+     */
+    @Composable
+    private fun RowScope.MenuButton(label: String, stacked: Boolean, icon: @Composable () -> Unit, onClick: () -> Unit) {
+        val modifier = Modifier.weight(1f).heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = MenuButtonPadding, vertical = 6.dp)
+        if (stacked) {
+            Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                icon()
+                Spacer(Modifier.height(4.dp))
+                Text(label, style = MenuButtonStyle, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            }
+        } else {
+            Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                icon()
+                Spacer(Modifier.width(8.dp))
+                Text(label, style = MenuButtonStyle, maxLines = 1)
+            }
+        }
+    }
+
+    @Composable
+    private fun MenuIcon(icon: ImageVector) {
+        Icon(icon, contentDescription = null, tint = Look.Sub, modifier = Modifier.size(22.dp))
     }
 
     /** Miniatura com a duração, o progresso em âmbar e, se o vídeo estiver no Watch later, o marcador discreto. */
