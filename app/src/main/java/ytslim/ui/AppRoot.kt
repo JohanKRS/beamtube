@@ -1,5 +1,8 @@
 package ytslim.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -95,6 +98,13 @@ private fun NoticeOverlay(ui: Screens) {
 }
 
 /** As telas de um usuário ([user] null: ninguém entrou ainda, a tela de entrar com o convidado). */
+/**
+ * A troca entre as páginas (abrir e voltar): o fade padrão do Navigation leva 0,7 s, e o Johan achou
+ * longo entre as Inscrições e a lista dos canais inscritos (2026-11-29). Com as animações desligadas
+ * no Android, troca na hora.
+ */
+private const val PAGE_FADE_MS = 300
+
 @Composable
 private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>) {
     val context = LocalContext.current
@@ -132,7 +142,12 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
         LocalOpenRelated provides openRelated,
         LocalOpenSubscribedChannels provides openSubscribedChannels,
     ) {
-        NavHost(navController = nav, startDestination = start) {
+        NavHost(
+            navController = nav,
+            startDestination = start,
+            enterTransition = { fadeIn(tween(PAGE_FADE_MS)) },
+            exitTransition = { fadeOut(tween(PAGE_FADE_MS)) },
+        ) {
             composable<SignInRoute> { entry ->
                 val route = entry.toRoute<SignInRoute>()
                 val vm: SignInViewModel = viewModel()
@@ -263,7 +278,7 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
             }
             composable<RelatedRoute> { entry ->
                 val route = entry.toRoute<RelatedRoute>()
-                val vm = viewModel { RelatedViewModel(route.videoId) }
+                val vm = viewModel { RelatedViewModel(route.videoId, route.title) }
                 ui.RelatedPage(title = route.title, vm = vm, onPlay = play, onOpenChannel = openChannel, onBack = { nav.popBackStack() })
             }
             composable<ChannelRoute> { entry ->

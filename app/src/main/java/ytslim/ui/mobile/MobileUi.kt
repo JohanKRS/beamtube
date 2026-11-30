@@ -2536,13 +2536,14 @@ object MobileUi : Screens {
         onSave != null || onOpenChannel != null || onRelated != null
 
     /**
-     * Abre o menu de [video] onde o dedo desceu ([press]), e já pede a página do vídeo: enquanto
-     * a pessoa escolhe, os relacionados e o canal (nos cards que vêm sem ele) chegam.
+     * Abre o menu de [video] onde o dedo desceu ([press]), e já pede a página do vídeo e a busca
+     * pelo título: enquanto a pessoa escolhe, os relacionados e o canal (nos cards que vêm sem ele)
+     * chegam.
      */
     private fun CardState.openMenu(video: Video, press: PressPoint): Offset = openMenu(video, press.offset)
 
     private fun CardState.openMenu(video: Video, at: Offset): Offset {
-        RelatedVideos.prefetch(video.id)
+        RelatedVideos.prefetch(video, related = onRelated != null)
         return at
     }
 

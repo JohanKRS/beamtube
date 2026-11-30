@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -97,6 +98,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -104,6 +107,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -144,6 +149,7 @@ import androidx.tv.material3.IconButton
 import androidx.tv.material3.IconButtonDefaults
 import androidx.tv.material3.ListItem
 import androidx.tv.material3.ListItemDefaults
+import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.OutlinedButtonDefaults
@@ -576,7 +582,11 @@ object TvUi : Screens {
                         modifier = Modifier.onFocusChanged { tabsFocused = it.hasFocus }.entersAt(selectedTab)
                             .oneTabPerPress(android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT),
                         separator = { Spacer(Modifier.width(TabSeparator)) },
-                        indicator = { positions, _ -> positions.getOrNull(selectedIndex)?.let { SlitIndicator(it) } },
+                        // A lupa não ganha a fresta embaixo (pedido do Johan: nela, a fresta fica do tamanho
+                        // do ícone e destoa); escolhida, ela só fica mais grossa, como os nomes.
+                        indicator = { positions, _ ->
+                            if (tabIds.getOrNull(selectedIndex) !in iconTabs) positions.getOrNull(selectedIndex)?.let { SlitIndicator(it) }
+                        },
                     ) {
                         tabs.forEachIndexed { index, (item, _) ->
                             Tab(
@@ -592,9 +602,8 @@ object TvUi : Screens {
                                 ),
                                 modifier = tabFocus(item).reloadsOnOk(item, pressedTab, onReload),
                             ) {
-                                val icon = iconTabs[item]
-                                if (icon != null) {
-                                    TabIcon(icon, labels[index], size = labelSize)
+                                if (item in iconTabs) {
+                                    TabIcon(labels[index], selected = item == tab, size = labelSize)
                                 } else {
                                     TabLabel(labels[index], selected = item == tab, size = labelSize)
                                 }
@@ -799,23 +808,62 @@ object TvUi : Screens {
     }
 
     /** As abas de cima que são só um ícone, sem o nome: a lupa da Busca (pedido do Johan, 2026-11-29). */
-    private val iconTabs = mapOf(HomeTab.SEARCH to Icons.Outlined.Search)
-
-    /** O lado do ícone de uma aba, em relação à letra dos nomes (que diminui quando não cabem). */
-    private const val TabIconScale = 1.3f
+    private val iconTabs = setOf(HomeTab.SEARCH)
 
     /**
-     * Uma aba de ícone ([iconTabs]): o ícone com o mesmo respiro e a mesma altura de linha dos nomes,
-     * para a fresta da aba escolhida ficar na mesma linha. [label] é o nome para a Acessibilidade.
+     * A altura da lupa em relação à letra dos nomes: a altura das maiúsculas da Outfit (0,69 a 0,71
+     * do tamanho da letra), para ela ficar do tamanho dos nomes (pedido do Johan: com o ícone do
+     * Material, de 1,3 vez a letra, ela parecia maior que as outras abas). A largura é a mesma.
+     */
+    private const val TabIconScale = 0.8f
+
+    /**
+     * A espessura do traço da lupa, em relação à letra: a das hastes da Outfit Light (0,07) e da Bold
+     * (0,15), os pesos dos nomes das abas fora e dentro da escolhida ([TabLabel]).
+     */
+    private const val TabIconLight = 0.075f
+    private const val TabIconBold = 0.13f
+
+    /**
+     * Uma aba de ícone ([iconTabs]): a lupa, desenhada do tamanho das maiúsculas dos nomes e
+     * apoiada na mesma linha de base, com o mesmo respiro e a mesma altura de linha deles. Como os
+     * nomes, ela fica mais grossa quando escolhida ([selected]). [label] é o nome para a
+     * Acessibilidade.
      */
     @Composable
-    private fun TabIcon(icon: ImageVector, label: String, size: TextUnit) {
+    private fun TabIcon(label: String, selected: Boolean, size: TextUnit) {
         val line = remember(size) { TypeScale.titleMedium.copy(fontSize = size, fontWeight = FontWeight.Bold) }
-        val side = with(LocalDensity.current) { (size * TabIconScale).toDp() }
-        Box(Modifier.padding(horizontal = TabLabelPadding, vertical = 6.dp), contentAlignment = Alignment.Center) {
-            Text("", style = line, maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
-            Icon(icon, contentDescription = label, modifier = Modifier.size(side))
+        val color = LocalContentColor.current
+        val stroke = with(LocalDensity.current) { (size * if (selected) TabIconBold else TabIconLight).toPx() }
+        Layout(
+            content = {
+                Text("", style = line, maxLines = 1, modifier = Modifier.clearAndSetSemantics {})
+                Canvas(Modifier) { drawSearchGlyph(color, stroke) }
+            },
+            modifier = Modifier.padding(horizontal = TabLabelPadding, vertical = 6.dp).semantics { contentDescription = label },
+        ) { measurables, constraints ->
+            val text = measurables[0].measure(constraints.copy(minWidth = 0))
+            val side = (size * TabIconScale).roundToPx()
+            val glyph = measurables[1].measure(androidx.compose.ui.unit.Constraints.fixed(side, side))
+            val baseline = text[FirstBaseline].takeIf { it != androidx.compose.ui.layout.AlignmentLine.Unspecified } ?: text.height
+            layout(side, text.height) {
+                glyph.place(0, baseline - side)
+            }
         }
+    }
+
+    /** A lupa num quadrado: o aro em cima à esquerda e o cabo descendo até o canto de baixo à direita. */
+    private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSearchGlyph(color: Color, stroke: Float) {
+        val side = size.minDimension
+        // O aro ocupa 3/4 do lado, por fora do traço; o cabo sai dele a 45 graus.
+        val outer = side * 0.75f
+        val radius = (outer - stroke) / 2
+        val center = Offset(outer / 2, outer / 2)
+        drawCircle(color, radius, center, style = Stroke(stroke))
+        val diagonal = 0.70710677f
+        val from = center + Offset(diagonal, diagonal) * (radius + stroke / 2)
+        val to = Offset(side - stroke / 2 * diagonal, side - stroke / 2 * diagonal)
+        drawLine(color, from, to, strokeWidth = stroke, cap = StrokeCap.Round)
     }
 
     /** O espaço de cada lado do nome de uma aba. */
@@ -877,7 +925,7 @@ object TvUi : Screens {
             val size = fitted.getOrPut(room) {
                 fun width(size: TextUnit) =
                     labels.sumOf { measurer.measure(it, style.copy(fontSize = size), maxLines = 1, softWrap = false).size.width } +
-                        icons * kotlin.math.round((size * TabIconScale).toPx()).toInt()
+                        icons * (size * TabIconScale).roundToPx()
                 // Diminui de pouco em pouco: com a letra maior da Acessibilidade (Android 14+), a
                 // letra pequena cresce mais que a grande, e a largura não cai na mesma proporção.
                 var size = style.fontSize
@@ -2603,9 +2651,9 @@ object TvUi : Screens {
                     onLongClick = {
                         menuFocusable = false
                         menu = true
-                        // A página do vídeo vem enquanto a pessoa escolhe: os relacionados e o canal
-                        // (nos cards que vêm sem ele) abrem sem esperar a rede.
-                        if (openRelated != null || onOpenChannel != null) RelatedVideos.prefetch(video.id)
+                        // A página do vídeo (e a busca pelo título) vem enquanto a pessoa escolhe: os
+                        // relacionados e o canal (nos cards que vêm sem ele) abrem sem esperar a rede.
+                        if (openRelated != null || onOpenChannel != null) RelatedVideos.prefetch(video, related = openRelated != null)
                     },
                 ) {
                     Box(Modifier.fillMaxSize()) {
