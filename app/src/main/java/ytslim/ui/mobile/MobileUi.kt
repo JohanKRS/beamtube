@@ -685,17 +685,21 @@ object MobileUi : Screens {
      * não passar despercebido com a fileira fechada; com ela aberta, um círculo claro por trás.
      */
     @Composable
-    private fun FilterToggle(bar: ExploreFilterBar) {
-        val label = stringResource(if (bar.open) R.string.explore_filters_hide else R.string.explore_filters_show)
-        IconButton(onClick = bar::toggle, modifier = Modifier.padding(start = 2.dp)) {
+    private fun FilterToggle(bar: ExploreFilterBar) = FilterToggle(open = bar.open, active = bar.active, onClick = bar::toggle)
+
+    /** O botão dos filtros ([open]: a fileira aberta; [active]: algum filtro mudado), na Explore e nos relacionados. */
+    @Composable
+    private fun FilterToggle(open: Boolean, active: Boolean, onClick: () -> Unit) {
+        val label = stringResource(if (open) R.string.explore_filters_hide else R.string.explore_filters_show)
+        IconButton(onClick = onClick, modifier = Modifier.padding(start = 2.dp)) {
             Box(
-                Modifier.size(34.dp).background(if (bar.open) Look.SurfaceHigh else Color.Transparent, CircleShape),
+                Modifier.size(34.dp).background(if (open) Look.SurfaceHigh else Color.Transparent, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     Icons.Outlined.FilterList,
                     contentDescription = label,
-                    tint = if (bar.active) Look.Glow else if (bar.open) Look.Text else Look.Sub,
+                    tint = if (active) Look.Glow else if (open) Look.Text else Look.Sub,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -935,30 +939,56 @@ object MobileUi : Screens {
         Box(modifier.background(Look.Hairline))
     }
 
-    /** Página fora das abas (playlist, canal): barra de vidro com o Voltar, e o conteúdo rolando por baixo. */
+    /**
+     * Página fora das abas (playlist, canal): barra de vidro com o Voltar, e o conteúdo rolando por
+     * baixo. [titleEnd] fica logo depois do título (o botão dos filtros nos relacionados, como o
+     * da Explore); [extra] a mais de altura mostra [below] embaixo da linha do título, e o
+     * conteúdo desce junto.
+     */
     @Composable
     internal fun DetailFrame(
         title: String,
         navigation: @Composable () -> Unit,
         actions: @Composable RowScope.() -> Unit = {},
+        titleEnd: (@Composable RowScope.() -> Unit)? = null,
+        extra: Dp = 0.dp,
+        below: @Composable () -> Unit = {},
         content: @Composable () -> Unit,
     ) {
         val haze = rememberGlassState()
         val system = systemInsets()
-        val bars = PaddingValues(start = system.start, top = system.top + TopBarHeight, end = system.end, bottom = system.bottom)
+        val bars = PaddingValues(start = system.start, top = system.top + TopBarHeight + extra, end = system.end, bottom = system.bottom)
         Box(Modifier.fillMaxSize().background(Look.Ground)) {
             Box(Modifier.fillMaxSize().glassSource(haze)) {
                 CompositionLocalProvider(LocalBars provides bars) { content() }
             }
-            TopBar(haze, system) {
+            TopBar(
+                haze,
+                system,
+                extra = extra,
+                below = { Box(Modifier.padding(start = system.start, end = system.end)) { below() } },
+            ) {
                 navigation()
-                Text(
-                    title,
-                    style = DetailTitleStyle,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(start = 4.dp),
-                )
+                if (titleEnd == null) {
+                    Text(
+                        title,
+                        style = DetailTitleStyle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(start = 4.dp),
+                    )
+                } else {
+                    Row(Modifier.weight(1f).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            title,
+                            style = DetailTitleStyle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        titleEnd()
+                    }
+                }
                 actions()
             }
         }
@@ -2000,29 +2030,55 @@ object MobileUi : Screens {
         onBack: () -> Unit,
     ) {
         val state by vm.state.collectAsStateWithLifecycle()
-        RelatedPage(title, state, onRetry = vm::reload, onNearEnd = vm::loadMore, onPlay = onPlay, onOpenChannel = onOpenChannel, onBack = onBack)
+        val filters by vm.filters.collectAsStateWithLifecycle()
+        RelatedPage(
+            title, state, filters,
+            onFilters = vm::setFilters,
+            onRetry = vm::reload,
+            onNearEnd = vm::loadMore,
+            onPlay = onPlay,
+            onOpenChannel = onOpenChannel,
+            onBack = onBack,
+        )
     }
 
     /**
      * Os vídeos relacionados (1.0.15): "Related videos" na barra de cima e, em cima da grade, o
      * título do vídeo de onde se veio. Cartões vazios enquanto a primeira página não chega.
      * Separada para as fotos de tela.
+     *
+     * Os filtros de data, duração e ordem (pedido do Johan, 2026-11-30) ficam como os da Explore:
+     * atrás do botão logo depois do nome, que abre e fecha a fileira na barra de cima e fica na
+     * cor de destaque quando algum filtro está mudado ([filtersOpen]: aberta já de início, para as
+     * fotos).
      */
     @Composable
     internal fun RelatedPage(
         title: String,
         state: UiState<VideoListContent>,
+        filters: SearchFilters,
+        onFilters: (SearchFilters) -> Unit,
         onRetry: () -> Unit,
         onNearEnd: () -> Unit,
         onPlay: (Video) -> Unit,
         onOpenChannel: (Channel) -> Unit,
         onBack: () -> Unit,
+        filtersOpen: Boolean = false,
     ) {
-        DetailFrame(title = stringResource(R.string.related_title), navigation = { BackButton(onBack) }) {
+        var open by rememberSaveable { mutableStateOf(filtersOpen) }
+        val choices = remember(filters) { exploreFilterChoices(filters) }
+        val filtersHeight by animateDpAsState(if (open) FilterBarHeight else 0.dp, tween(FILTER_BAR_MS), label = "related filters")
+        DetailFrame(
+            title = stringResource(R.string.related_title),
+            navigation = { BackButton(onBack) },
+            titleEnd = { FilterToggle(open = open, active = !filters.isDefault, onClick = { open = !open }) },
+            extra = filtersHeight,
+            below = { FilterRow(choices, onChange = onFilters, padding = PaddingValues(start = 16.dp, end = 16.dp, top = 2.dp)) },
+        ) {
             Loadable(state, onRetry = onRetry, placeholder = { VideoGridSkeleton() }) { content ->
                 VideoGrid(
                     content,
-                    emptyText = stringResource(R.string.related_empty),
+                    emptyText = stringResource(if (filters.isDefault) R.string.related_empty else R.string.related_filtered_empty),
                     onNearEnd = onNearEnd,
                     onPlay = onPlay,
                     onOpenChannel = onOpenChannel,

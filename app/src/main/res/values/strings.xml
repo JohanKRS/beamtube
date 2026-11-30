@@ -34,6 +34,7 @@
     <string name="channel_not_found">Couldn\'t find this video\'s channel.</string>
     <string name="related_title">Related videos</string>
     <string name="related_empty">No related videos to show. Topics you see less of and blocked channels don\'t show up here.</string>
+    <string name="related_filtered_empty">No related videos match the filters.</string>
     <string name="list_empty">No videos here.</string>
     <string name="recommended_empty">Nothing to recommend right now. Topics you see less of and blocked channels don\'t show up here.</string>
     <string name="history_empty">Nothing in your history yet.</string>

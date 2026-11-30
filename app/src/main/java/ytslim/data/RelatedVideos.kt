@@ -5,26 +5,27 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Um pedido à rede feito uma vez por chave e guardado por alguns minutos (os últimos [KEPT]). O
  * menu do toque longo pede assim que abre ([prefetch]): enquanto a pessoa escolhe, a resposta
  * chega, e o que ela escolher abre sem esperar a rede.
  */
-internal class Prefetched<T : Any>(private val load: suspend (String) -> T) {
+internal class Prefetched<K : Any, T : Any>(private val load: suspend (K) -> T) {
     private class Entry<V>(val at: Long, val value: Deferred<V>)
 
-    private val entries = object : LinkedHashMap<String, Entry<T>>(KEPT, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry<T>>?) = size > KEPT
+    private val entries = object : LinkedHashMap<K, Entry<T>>(KEPT, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, Entry<T>>?) = size > KEPT
     }
 
     /** Começa a pedir [key], por trás (no máximo uma vez enquanto a resposta vale). */
-    fun prefetch(key: String) {
+    fun prefetch(key: K) {
         entry(key)
     }
 
     /** A resposta de [key]: a já pedida, ou uma nova. Falhou: a próxima vez pede de novo. */
-    suspend fun get(key: String): T {
+    suspend fun get(key: K): T {
         val entry = entry(key)
         return try {
             entry.value.await()
@@ -34,7 +35,7 @@ internal class Prefetched<T : Any>(private val load: suspend (String) -> T) {
         }
     }
 
-    private fun entry(key: String): Entry<T> {
+    private fun entry(key: K): Entry<T> {
         val now = System.currentTimeMillis()
         return synchronized(entries) {
             // Um pedido que falhou também conta como cancelado: pede de novo.
@@ -55,12 +56,21 @@ internal class Prefetched<T : Any>(private val load: suspend (String) -> T) {
  *
  * O player não usa: ele quer a avaliação e a inscrição do momento ([VideoActions.state]).
  */
-internal val WatchPages = Prefetched<MediaItemMetadata> { videoId ->
+internal val WatchPages = Prefetched<String, MediaItemMetadata> { videoId ->
     Engine.mediaItems.getMetadata(videoId) ?: error("no video page")
 }
 
-/** A busca do YouTube pelo título de um vídeo: a primeira página, só vídeos. */
-internal val TitleSearches = Prefetched { title -> SearchRepository.search(title, SearchFilters(type = ResultType.VIDEO)) }
+/** Uma busca pelo título de um vídeo, com os filtros da tela dos relacionados. */
+internal data class TitleSearch(val title: String, val filters: SearchFilters)
+
+/**
+ * A busca do YouTube pelo título de um vídeo: a primeira página, só vídeos, com a data, a duração e
+ * a ordem dos filtros (o YouTube filtra a busca, e o app ainda confere cada vídeo: ver
+ * [RelatedVideos.firstPage]).
+ */
+internal val TitleSearches = Prefetched<TitleSearch, SearchPage> { (title, filters) ->
+    SearchRepository.search(title, filters.copy(type = ResultType.VIDEO))
+}
 
 /**
  * Os vídeos relacionados a um vídeo, no menu do toque longo (pedido do Johan, 2026-11-29).
@@ -75,35 +85,88 @@ internal val TitleSearches = Prefetched { title -> SearchRepository.search(title
  */
 object RelatedVideos {
     /**
+     * Os filtros da última tela de relacionados, de cada usuário (pedido do Johan, 2026-11-30:
+     * duração, data e ordem, como na Explore). A próxima tela abre com eles, e o menu do toque
+     * longo já pede a busca com eles; valem até o app fechar, como os da Explore.
+     */
+    private val lastFilters = ConcurrentHashMap<String, SearchFilters>()
+
+    var filters: SearchFilters
+        get() = lastFilters[Users.slot] ?: SearchFilters()
+        set(value) {
+            lastFilters[Users.slot] = value
+        }
+
+    /**
      * O menu do toque longo abriu: a página do vídeo começa a vir (os relacionados e o canal) e,
-     * com os relacionados no menu ([related]), a busca pelo título.
+     * com os relacionados no menu ([related]), a busca pelo título, com os filtros da última vez.
      */
     fun prefetch(video: Video, related: Boolean = true) {
         WatchPages.prefetch(video.id)
-        if (related && video.title.isNotBlank()) TitleSearches.prefetch(video.title)
+        if (related && video.title.isNotBlank()) TitleSearches.prefetch(TitleSearch(video.title, filters))
     }
 
     /**
-     * A primeira página. Sem a busca (ela falhou), fica a lista do YouTube como veio, para a tela
-     * não ficar vazia; sem as duas, o erro.
+     * A primeira página, com os filtros [filters]. Sem a busca (ela falhou), fica a lista do
+     * YouTube como veio (só com o que passa pelos filtros), para a tela não ficar vazia; sem as
+     * duas, o erro.
      */
-    suspend fun first(videoId: String, title: String): VideoPage = coroutineScope {
+    suspend fun first(videoId: String, title: String, filters: SearchFilters = SearchFilters()): VideoPage = coroutineScope {
         val watch = async { runCatching { WatchPages.get(videoId) } }
-        val search = async { if (title.isBlank()) null else runCatching { TitleSearches.get(title) } }
+        val search = async { if (title.isBlank()) null else runCatching { TitleSearches.get(TitleSearch(title, filters)) } }
         val page = watch.await()
         val groups = page.getOrNull()?.suggestions.orEmpty().filterNotNull()
         val beside = groups.flatMap { group -> group.mediaItems.orEmpty().mapNotNull { it?.toVideo() } }
         val found = search.await()?.getOrNull()
+        val now = System.currentTimeMillis()
         if (found == null) {
             page.getOrThrow()
-            return@coroutineScope VideoPage(beside, next = groups.firstOrNull { it.nextPageKey != null })
+            return@coroutineScope VideoPage(filtered(beside, filters, now), next = groups.firstOrNull { it.nextPageKey != null })
         }
         val results = found.items.mapNotNull { (it as? SearchItem.VideoItem)?.video }
-        VideoPage(blend(videoId, title, beside, results), next = found.next)
+        VideoPage(firstPage(videoId, title, beside, results, filters, now), next = found.next)
     }
 
-    /** As próximas, pela continuação da busca (ou da lista do YouTube, quando a busca falhou). */
-    suspend fun more(page: VideoPage): VideoPage = LibraryRepository.more(page)
+    /** As próximas, pela continuação da busca (ou da lista do YouTube, quando a busca falhou), com os filtros da primeira. */
+    suspend fun more(page: VideoPage, filters: SearchFilters = SearchFilters()): VideoPage {
+        val next = LibraryRepository.more(page)
+        if (filters.isDefault) return next
+        return VideoPage(filtered(next.videos, filters, System.currentTimeMillis()), next.next)
+    }
+
+    /**
+     * A primeira página com os filtros: a lista ao lado e a busca juntas ([blend]), só com o que
+     * passa pela data e pela duração, na ordem pedida.
+     *
+     * A busca já vem filtrada pelo YouTube, mas o app olha cada vídeo das duas, como na Explore
+     * ([FeedFilter]): a lista ao lado não vem filtrada, o YouTube não sabe "30 minutos ou mais", e
+     * o "Before <ano>" só mostra o que com certeza é anterior. Os dois trazem a duração e o "3
+     * years ago" (conferido no YouTube de verdade em 2026-11-30).
+     */
+    internal fun firstPage(
+        videoId: String,
+        title: String,
+        beside: List<Video>,
+        found: List<Video>,
+        filters: SearchFilters,
+        nowMs: Long,
+    ): List<Video> {
+        if (filters.isDefault) return blend(videoId, title, beside, found)
+        val keep = FeedFilter.matcher(filters, nowMs)
+        return ordered(blend(videoId, title, beside.filter(keep), found.filter(keep)), filters.sort)
+    }
+
+    private fun filtered(videos: List<Video>, filters: SearchFilters, nowMs: Long): List<Video> =
+        if (filters.isDefault) videos else ordered(videos.filter(FeedFilter.matcher(filters, nowMs)), filters.sort)
+
+    /**
+     * Na ordem pedida, uma página de cada vez: as que chegam entram abaixo, também em ordem, sem
+     * mexer no que já está na tela. O YouTube ordena a busca por visualizações, mas não por data
+     * (conferido em 2026-11-30: "Upload date" volta na ordem da relevância), então "Newest" é o app
+     * que faz, pelo "3 days ago" de cada vídeo.
+     */
+    private fun ordered(videos: List<Video>, sort: SortBy): List<Video> =
+        if (sort == SortBy.RELEVANCE) videos else FeedFilter.sort(videos, sort)
 
     /**
      * Junta a lista ao lado do vídeo ([beside]) e a busca pelo título ([found]), um de cada, a

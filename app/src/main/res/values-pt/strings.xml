@@ -32,6 +32,7 @@
     <string name="channel_not_found">Não deu para achar o canal deste vídeo.</string>
     <string name="related_title">Vídeos relacionados</string>
     <string name="related_empty">Nenhum vídeo relacionado para mostrar. Os tópicos que você tirou e os canais bloqueados não aparecem aqui.</string>
+    <string name="related_filtered_empty">Nenhum vídeo relacionado combina com os filtros.</string>
     <string name="list_empty">Nenhum vídeo aqui.</string>
     <string name="recommended_empty">Nada para recomendar agora. Os tópicos que você tirou e os canais bloqueados não aparecem aqui.</string>
     <string name="history_empty">Seu histórico ainda está vazio.</string>
