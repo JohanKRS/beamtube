@@ -7,6 +7,14 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -144,6 +152,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
@@ -450,6 +460,9 @@ private val BadgeStyleCompact = TextStyle(fontFamily = Look.Outfit, fontWeight =
 
 private val PillShape = RoundedCornerShape(22.dp)
 private val MenuShape = RoundedCornerShape(18.dp)
+
+/** A folga entre o menu do toque longo e as bordas da tela (pedido do Johan, 2026-11-30). */
+private val MenuEdgeMargin = 12.dp
 private val MenuThumbShape = RoundedCornerShape(8.dp)
 private val SearchFieldShape = RoundedCornerShape(26.dp)
 private val CardShape = RoundedCornerShape(14.dp)
@@ -2601,7 +2614,8 @@ object MobileUi : Screens {
      * O menu do toque longo (1.0.15, pedido do Johan: "abrir o submenu de ir para o canal, botar
      * na lista, daí ver os relacionados a partir daquele"), com as mesmas ações da TV: salvar ou tirar
      * do Watch later (a playlist do botão Save), os vídeos relacionados e ir para o canal. Abre onde
-     * o dedo está ([at]), como os menus do Android.
+     * o dedo está ([at]): desde a 1.0.20, centralizado nele e a [MenuEdgeMargin] das bordas
+     * ([VideoMenuPosition]), em vez de encostar num lado da tela como o DropdownMenu fazia.
      *
      * Desde a 1.0.19 (pedido do Johan, 2026-11-30, depois do "Share" e de "opções para melhorar o
      * layout"), a opção B das fotos: o vídeo que se segurou vai em cima (miniatura, título e canal),
@@ -2626,57 +2640,89 @@ object MobileUi : Screens {
         val target by SavedVideos.target.collectAsStateWithLifecycle()
         val playlist = target.title ?: stringResource(R.string.watch_later)
         val channelName = remember(video) { channelNameOf(video) }
+        val density = LocalDensity.current
+        var origin by remember { mutableStateOf(TransformOrigin.Center) }
+        val position = remember(density) { with(density) { VideoMenuPosition(MenuEdgeMargin.roundToPx()) { origin = it } } }
+        // Cresce a partir do dedo, como o DropdownMenu do Material fazia.
+        val appear = remember { Animatable(0f) }
+        LaunchedEffect(Unit) { appear.animateTo(1f, tween(120, easing = LinearOutSlowInEasing)) }
         Box(Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }) {
-            DropdownMenu(
-                expanded = true,
-                onDismissRequest = onDismiss,
-                shape = MenuShape,
-                containerColor = Look.SurfaceHigh,
-                modifier = Modifier.width(320.dp),
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Thumbnail(video.thumbnailUrl, Modifier.width(96.dp), shape = MenuThumbShape)
-                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text(video.title, style = MenuVideoTitleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (channelName != null) {
-                            Text(channelName, style = Meta, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-                        }
-                    }
-                }
-                HorizontalDivider(Modifier.padding(bottom = 6.dp), color = Look.Outline.copy(alpha = 0.5f))
-                cards.onSave?.let { save ->
-                    VideoMenuItem(
-                        stringResource(if (saved) R.string.video_menu_remove else R.string.video_menu_save, playlist),
-                        icon = {
-                            Icon(
-                                painterResource(if (saved) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border),
-                                contentDescription = null,
-                                tint = if (saved) Look.Glow else Look.Sub,
-                                modifier = Modifier.size(22.dp),
+            Popup(popupPositionProvider = position, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+                Surface(
+                    shape = MenuShape,
+                    color = Look.SurfaceHigh,
+                    shadowElevation = 3.dp,
+                    modifier = Modifier
+                        // Nunca maior que a tela menos as folgas: numa tela estreita fica mais fino, e mais alto
+                        // que a tela (letra grande, celular deitado) rola.
+                        .layout { measurable, constraints ->
+                            val edges = (MenuEdgeMargin * 2).roundToPx()
+                            val placeable = measurable.measure(
+                                Constraints(
+                                    maxWidth = if (constraints.hasBoundedWidth) (constraints.maxWidth - edges).coerceAtLeast(0) else Constraints.Infinity,
+                                    maxHeight = if (constraints.hasBoundedHeight) (constraints.maxHeight - edges).coerceAtLeast(0) else Constraints.Infinity,
+                                ),
                             )
+                            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                        }
+                        .graphicsLayer {
+                            val t = appear.value
+                            scaleX = 0.8f + 0.2f * t
+                            scaleY = 0.8f + 0.2f * t
+                            alpha = (t * 4f).coerceAtMost(1f)
+                            transformOrigin = origin
                         },
+                ) {
+                    Column(
+                        Modifier.width(320.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = 8.dp),
                     ) {
-                        onDismiss()
-                        save(video)
-                    }
-                }
-                VideoMenuItem(stringResource(R.string.video_menu_share), icon = { MenuIcon(Icons.Outlined.Share) }) {
-                    onDismiss()
-                    VideoShare.share(context, video)
-                }
-                cards.onRelated?.let { open ->
-                    VideoMenuItem(stringResource(R.string.video_menu_related), icon = { MenuIcon(Icons.Outlined.VideoLibrary) }) {
-                        onDismiss()
-                        open(video)
-                    }
-                }
-                if (onOpenChannel != null) {
-                    VideoMenuItem(stringResource(R.string.video_menu_channel), icon = { Avatar(channelName.orEmpty(), photo, 22.dp) }) {
-                        onDismiss()
-                        cards.scope.openChannelOf(video, res, onOpenChannel)
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Thumbnail(video.thumbnailUrl, Modifier.width(96.dp), shape = MenuThumbShape)
+                            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                Text(video.title, style = MenuVideoTitleStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (channelName != null) {
+                                    Text(channelName, style = Meta, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                                }
+                            }
+                        }
+                        HorizontalDivider(Modifier.padding(bottom = 6.dp), color = Look.Outline.copy(alpha = 0.5f))
+                        cards.onSave?.let { save ->
+                            VideoMenuItem(
+                                stringResource(if (saved) R.string.video_menu_remove else R.string.video_menu_save, playlist),
+                                icon = {
+                                    Icon(
+                                        painterResource(if (saved) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border),
+                                        contentDescription = null,
+                                        tint = if (saved) Look.Glow else Look.Sub,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                },
+                            ) {
+                                onDismiss()
+                                save(video)
+                            }
+                        }
+                        VideoMenuItem(stringResource(R.string.video_menu_share), icon = { MenuIcon(Icons.Outlined.Share) }) {
+                            onDismiss()
+                            VideoShare.share(context, video)
+                        }
+                        cards.onRelated?.let { open ->
+                            VideoMenuItem(stringResource(R.string.video_menu_related), icon = { MenuIcon(Icons.Outlined.VideoLibrary) }) {
+                                onDismiss()
+                                open(video)
+                            }
+                        }
+                        if (onOpenChannel != null) {
+                            VideoMenuItem(stringResource(R.string.video_menu_channel), icon = { Avatar(channelName.orEmpty(), photo, 22.dp) }) {
+                                onDismiss()
+                                cards.scope.openChannelOf(video, res, onOpenChannel)
+                            }
+                        }
                     }
                 }
             }

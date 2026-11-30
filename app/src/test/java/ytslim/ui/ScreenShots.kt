@@ -692,9 +692,9 @@ class ScreenShots {
      * Inscrições, o menu abre ali, com salvar, o canal e os relacionados; na 1.0.18, com o vídeo
      * em cima e o Share. Até a 1.0.14, segurar salvava direto no Watch later, com o aviso embaixo.
      */
-    private fun phoneHoldShot(name: String) = shot(name, action = {
+    private fun phoneHoldShot(name: String, x: Float = 0.62f) = shot(name, action = {
         compose.onAllNodes(hasClickAction() and hasAnyChild(hasText(videos[1].title)), useUnmergedTree = true).onFirst().performTouchInput {
-            down(androidx.compose.ui.geometry.Offset(width * 0.62f, height * 0.3f))
+            down(androidx.compose.ui.geometry.Offset(width * x, height * 0.3f))
             advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
             up()
         }
@@ -714,6 +714,19 @@ class ScreenShots {
     @Config(qualifiers = "w411dp-h891dp-xxhdpi")
     fun phoneHold() = phoneHoldShot("phone-hold")
 
+    /**
+     * O menu abre centralizado onde o dedo está, a 12 dp das bordas (pedido do Johan, 2026-11-30:
+     * "se ele estiver no centro, ele aparecer flutuando no centro"): segurando no meio do card,
+     * perto da borda esquerda e no tablet, num card do meio.
+     */
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneHoldCenter() = phoneHoldShot("phone-hold-center", x = 0.5f)
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneHoldLeft() = phoneHoldShot("phone-hold-left", x = 0.08f)
+
     @Test
     @Config(qualifiers = "pt-w411dp-h891dp-xxhdpi")
     fun phoneHoldPortuguese() = phoneHoldShot("phone-hold-pt")
@@ -731,6 +744,11 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "pt-w360dp-h800dp-xxhdpi", fontScale = 1.3f)
     fun phoneHoldLargeText() = phoneHoldShot("phone-hold-large-text-pt")
+
+    /** Deitado e com a letra grande, o menu é mais alto que a tela: rola, com a folga em cima e embaixo (1.0.20). */
+    @Test
+    @Config(qualifiers = "pt-w800dp-h360dp-land-xxhdpi", fontScale = 1.3f)
+    fun phoneLandscapeHoldLargeText() = phoneHoldShot("phone-land-hold-large-text-pt")
 
     /** Nas suas playlists, segurar e soltar sem arrastar abre o menu (sem o salvar: lá, tirar é deslizar). */
     @Test
