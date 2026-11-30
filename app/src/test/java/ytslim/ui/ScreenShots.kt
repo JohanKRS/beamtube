@@ -68,6 +68,8 @@ import org.robolectric.annotation.GraphicsMode
 import ytslim.data.ChannelPhotos
 import ytslim.data.Playlist
 import ytslim.data.SearchFilters
+import ytslim.data.SearchDuration
+import ytslim.data.FeedFilter
 import ytslim.data.SuggestedTopic
 import ytslim.data.Video
 import ytslim.ui.mobile.MobileUi
@@ -750,7 +752,7 @@ class ScreenShots {
     @Config(qualifiers = "w411dp-h891dp-xxhdpi")
     fun phoneRelated() = shot("phone-related") {
         MobileUi.Theme {
-            MobileUi.RelatedPage(relatedFrom.title, UiState.Ready(feed(related)), {}, {}, {}, {}, {})
+            MobileUi.RelatedPage(relatedFrom.title, UiState.Ready(feed(related)), SearchFilters(), {}, {}, {}, {}, {}, {})
         }
     }
 
@@ -758,7 +760,44 @@ class ScreenShots {
     @Config(qualifiers = "es-w411dp-h891dp-xxhdpi")
     fun phoneRelatedLoadingSpanish() = shot("phone-related-loading-es") {
         MobileUi.Theme {
-            MobileUi.RelatedPage(relatedFrom.title, UiState.Loading, {}, {}, {}, {}, {})
+            MobileUi.RelatedPage(relatedFrom.title, UiState.Loading, SearchFilters(), {}, {}, {}, {}, {}, {})
+        }
+    }
+
+    /** Os filtros dos relacionados (pedido do Johan, 2026-11-30): "Over 20 minutes" escolhido. */
+    private val longOnes = SearchFilters(duration = SearchDuration.OVER_20)
+
+    private val longRelated: List<Video> get() = FeedFilter.apply(related, longOnes, System.currentTimeMillis())
+
+    /** A fileira dos filtros aberta pelo botão ao lado do nome, como na Explore. */
+    private fun phoneRelatedFiltersShot(name: String, open: Boolean = true) = shot(name) {
+        MobileUi.Theme {
+            MobileUi.RelatedPage(relatedFrom.title, UiState.Ready(feed(longRelated)), longOnes, {}, {}, {}, {}, {}, {}, filtersOpen = open)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneRelatedFilters() = phoneRelatedFiltersShot("phone-related-filters")
+
+    @Test
+    @Config(qualifiers = "pt-w411dp-h891dp-xxhdpi")
+    fun phoneRelatedFiltersPortuguese() = phoneRelatedFiltersShot("phone-related-filters-pt")
+
+    /** Fechada, com um filtro mudado: o botão fica na cor de destaque. */
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneRelatedFiltersClosed() = phoneRelatedFiltersShot("phone-related-filters-closed", open = false)
+
+    /** Tocar no chip da duração abre a lista dos valores. */
+    @Test
+    @Config(qualifiers = "es-w411dp-h891dp-xxhdpi")
+    fun phoneRelatedDurationMenuSpanish() = shot("phone-related-duration-menu-es", action = {
+        compose.onNode(hasText("Más de 20 minutos") and hasClickAction()).performClick()
+        compose.mainClock.advanceTimeBy(400)
+    }) {
+        MobileUi.Theme {
+            MobileUi.RelatedPage(relatedFrom.title, UiState.Ready(feed(longRelated)), longOnes, {}, {}, {}, {}, {}, {}, filtersOpen = true)
         }
     }
 
@@ -806,9 +845,43 @@ class ScreenShots {
         compose.mainClock.advanceTimeBy(1_000)
     }) {
         TvUi.Theme {
-            TvUi.RelatedPage(relatedFrom.title, UiState.Ready(feed(related)), {}, {}, {}, {})
+            TvUi.RelatedPage(relatedFrom.title, UiState.Ready(feed(related)), SearchFilters(), {}, {}, {}, {}, {})
         }
     }
+
+    /** Na TV, os botões da Explore entre o título e a grade: "cima" do primeiro vídeo, "direita" e OK na duração. */
+    private fun tvRelatedFiltersShot(name: String, openMenu: Boolean) = shot(name, action = {
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        compose.mainClock.advanceTimeBy(500)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        compose.mainClock.advanceTimeBy(300)
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        compose.mainClock.advanceTimeBy(300)
+        if (openMenu) {
+            val ok = android.view.KeyEvent.KEYCODE_DPAD_CENTER
+            compose.runOnUiThread { compose.activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, ok)) }
+            compose.runOnUiThread { compose.activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, ok)) }
+            compose.waitForIdle()
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+    }) {
+        TvUi.Theme {
+            TvUi.RelatedPage(relatedFrom.title, UiState.Ready(feed(longRelated)), longOnes, {}, {}, {}, {}, {})
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvRelatedFilters() = tvRelatedFiltersShot("tv-related-filters", openMenu = false)
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvRelatedDurationMenu() = tvRelatedFiltersShot("tv-related-duration-menu", openMenu = true)
+
+    @Test
+    @Config(qualifiers = "pt-w960dp-h540dp-land-television-xhdpi")
+    fun tvRelatedFiltersPortuguese() = tvRelatedFiltersShot("tv-related-filters-pt", openMenu = false)
 
     /** A tela de tópicos de uma instalação nova, com algumas sugestões já marcadas ([picks] falso: nenhuma). */
     private fun topicsVm(lessStep: Boolean, picks: Boolean = true): TopicsViewModel {

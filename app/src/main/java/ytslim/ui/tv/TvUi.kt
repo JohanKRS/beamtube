@@ -2142,23 +2142,34 @@ object TvUi : Screens {
         onBack: () -> Unit,
     ) {
         val state by vm.state.collectAsStateWithLifecycle()
-        RelatedPage(title, state, onRetry = vm::reload, onNearEnd = vm::loadMore, onPlay = onPlay, onOpenChannel = onOpenChannel)
+        val filters by vm.filters.collectAsStateWithLifecycle()
+        RelatedPage(title, state, filters, onFilters = vm::setFilters, onRetry = vm::reload, onNearEnd = vm::loadMore, onPlay = onPlay, onOpenChannel = onOpenChannel)
     }
 
     /**
      * Os vídeos relacionados (1.0.15): "Related videos" em cima e o título do vídeo de onde se veio
      * logo abaixo, como o nome e a nota de uma playlist. Os cartões vazios ficam até a primeira
      * página chegar, e o foco vai para o primeiro vídeo. Separada para as fotos de tela.
+     *
+     * Os filtros de data, duração e ordem (pedido do Johan, 2026-11-30) são os botões da Explore,
+     * entre o título e a grade: do primeiro vídeo, "cima" chega neles. Mudar um filtro traz a lista
+     * nova sem tirar o foco do botão (só a primeira lista pega o foco), para dar para mudar outro.
      */
     @Composable
     internal fun RelatedPage(
         title: String,
         state: UiState<VideoListContent>,
+        filters: SearchFilters,
+        onFilters: (SearchFilters) -> Unit,
         onRetry: () -> Unit,
         onNearEnd: () -> Unit,
         onPlay: (Video) -> Unit,
         onOpenChannel: (Channel) -> Unit,
     ) {
+        val choices = remember(filters) { exploreFilterChoices(filters) }
+        // A primeira lista pega o foco (e de novo ao voltar de outra página, como antes); a de um
+        // filtro novo, não: o foco fica no botão.
+        var focusTaken by remember { mutableStateOf(false) }
         Column(Modifier.fillMaxSize().padding(listScreenPadding)) {
             Text(
                 stringResource(R.string.related_title),
@@ -2176,16 +2187,18 @@ object TvUi : Screens {
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
+            FilterButtons(choices, onChange = onFilters)
+            Spacer(Modifier.height(16.dp))
             Loadable(state, onRetry = onRetry) { content ->
                 VideoGrid(
                     content = content,
-                    emptyText = stringResource(R.string.related_empty),
+                    emptyText = stringResource(if (filters.isDefault) R.string.related_empty else R.string.related_filtered_empty),
                     onNearEnd = onNearEnd,
                     onPlay = onPlay,
                     onOpenChannel = onOpenChannel,
-                    takeFocus = true,
-                    onFocusTaken = {},
+                    takeFocus = !focusTaken,
+                    onFocusTaken = { focusTaken = true },
                 )
             }
         }
@@ -2590,7 +2603,13 @@ object TvUi : Screens {
         }
         LaunchedEffect(content.videos.isNotEmpty()) {
             if (takeFocus && content.videos.isNotEmpty()) {
-                runCatching { firstFocus.requestFocus() }
+                // O primeiro card só existe depois que a grade mede a lista: tenta por alguns quadros.
+                // Sem isso, a página abria sem foco, e a primeira tecla o punha no que estivesse mais
+                // em cima (nos relacionados, os botões dos filtros).
+                for (attempt in 0..FOCUS_TRIES) {
+                    if (attempt > 0) withFrameNanos { }
+                    if (runCatching { firstFocus.requestFocus() }.getOrElse { false } != false) break
+                }
                 onFocusTaken()
             }
         }

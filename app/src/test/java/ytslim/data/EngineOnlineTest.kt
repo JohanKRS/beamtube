@@ -243,6 +243,47 @@ class EngineOnlineTest {
     }
 
     /**
+     * Os relacionados com filtros (1.0.17, pedido do Johan): mais de 20 minutos e deste ano. A busca
+     * pelo título vem filtrada pelo YouTube, a lista ao lado é filtrada pelo app, e a página
+     * seguinte segue os mesmos filtros. "Newest" põe a primeira página em ordem de data.
+     */
+    @Test
+    fun relatedVideosWithFilters() = withMainLooper {
+        val title = WatchPages.get(RELATED_VIDEO).title.orEmpty()
+        val filters = SearchFilters(duration = SearchDuration.OVER_20, date = UploadDate.YEAR)
+        val first = RelatedVideos.first(RELATED_VIDEO, title, filters)
+        val kept = RelatedVideos.keep(RELATED_VIDEO, listOf(first.videos), ContentFilters())
+        println("[online] filtrados: ${kept.size} na tela, tem mais: ${first.hasMore}")
+        kept.forEach { println("[online]   ${it.id} | ${it.durationMs / 60_000} min | ${it.info} | ${it.title}") }
+        val keep = FeedFilter.matcher(filters, System.currentTimeMillis())
+        assertTrue("poucos relacionados com os filtros: ${kept.size}", kept.size >= 4)
+        assertTrue("algum fora dos filtros", kept.all(keep))
+        val more = RelatedVideos.more(first, filters)
+        println("[online] segunda página filtrada: ${more.videos.size}")
+        assertTrue("a segunda página saiu dos filtros", more.videos.all(keep))
+
+        val newest = RelatedVideos.first(RELATED_VIDEO, title, SearchFilters(sort = SortBy.DATE)).videos
+        val ages = newest.map { RelativeTime.agoMs(it.info) ?: Long.MAX_VALUE }
+        println("[online] mais novos primeiro: ${newest.take(8).map { it.info?.substringAfterLast("• ") }}")
+        assertTrue("fora da ordem de data", ages.zipWithNext().all { (a, b) -> a <= b })
+    }
+
+    /**
+     * O "Newest" da busca (1.0.17): o YouTube devolve a busca com "Upload date" na ordem da
+     * relevância, e o app ordena cada página pela data ([SearchOrder]).
+     */
+    @Test
+    fun searchNewestFirst() = withMainLooper {
+        val filters = SearchFilters(sort = SortBy.DATE)
+        val page = SearchRepository.search("neural network", filters)
+        val videos = SearchOrder.ordered(page.items, filters.sort).mapNotNull { (it as? SearchItem.VideoItem)?.video }
+        println("[online] busca, mais novos primeiro: ${videos.take(10).map { it.info?.substringAfterLast("• ") }}")
+        val ages = videos.filter { !it.isLive && !it.isUpcoming }.map { RelativeTime.agoMs(it.info) ?: Long.MAX_VALUE }
+        assertTrue("poucos vídeos: ${videos.size}", videos.size >= 5)
+        assertTrue("fora da ordem de data", ages.zipWithNext().all { (a, b) -> a <= b })
+    }
+
+    /**
      * Os Observables do motor entregam o resultado na thread principal. No Robolectric o looper
      * principal só anda quando alguém manda, então o teste roda o bloco em outra thread e vai
      * girando o looper até terminar.

@@ -15,9 +15,11 @@ class RelatedVideosTest {
         live: Boolean = false,
         upcoming: Boolean = false,
         playlistId: String? = null,
+        minutes: Int = 10,
+        info: String? = null,
     ) = Video(
-        id = id, title = title, channelName = channel, channelId = channelId, thumbnailUrl = null, info = null,
-        published = null, durationMs = 600_000, isLive = live, isUpcoming = upcoming, isShorts = shorts,
+        id = id, title = title, channelName = channel, channelId = channelId, thumbnailUrl = null, info = info,
+        published = null, durationMs = minutes * 60_000L, isLive = live, isUpcoming = upcoming, isShorts = shorts,
         percentWatched = watched, playlistId = playlistId, playlistIndex = -1,
     )
 
@@ -109,5 +111,73 @@ class RelatedVideosTest {
     fun aTitleWithoutWordsKeepsTheWholeListBeside() {
         val beside = listOf(video("a", title = "Anything"), video("b", title = "Something else"))
         assertEquals(listOf("a", "b"), RelatedVideos.blend("now", "🔥🔥 2024", beside, emptyList()).map { it.id })
+    }
+
+    // 1.0.17: filtros de data, duração e ordem, como na Explore (pedido do Johan, 2026-11-30). As
+    // linhas são como o YouTube manda, nas duas fontes: "canal • visualizações • quando".
+
+    private val neural = "But what is a neural network? | Deep learning chapter 1"
+    private val now = 1_800_000_000_000L
+
+    @Test
+    fun durationAndDateFilterBothSources() {
+        val beside = listOf(
+            video("gd", title = "Gradient descent, how neural networks learn | Deep Learning Chapter 2", minutes = 20, info = "3Blue1Brown • 9.8M views • 9 years ago"),
+            video("tf", title = "Transformers, the tech behind LLMs | Deep Learning Chapter 5", minutes = 27, info = "3Blue1Brown • 11M views • 2 years ago"),
+        )
+        val found = listOf(
+            video("ibm", title = "Neural Networks Explained in 5 minutes", minutes = 4, info = "IBM Technology • 846K views • 4 years ago"),
+            video("mit", title = "Introduction to Neural Networks and Deep Learning", minutes = 57, info = "MIT OpenCourseWare • 504K views • 10 months ago"),
+            // Sem o "quando", não dá para saber a data: fica de fora quando ela é filtrada.
+            video("nodate", title = "Neural networks, deep learning", minutes = 30, info = "Someone • 12 views"),
+        )
+        val long = SearchFilters(duration = SearchDuration.OVER_20)
+        assertEquals(listOf("tf", "mit", "nodate"), RelatedVideos.firstPage("now", neural, beside, found, long, now).map { it.id })
+        val longThisYear = long.copy(date = UploadDate.YEAR)
+        assertEquals(listOf("mit"), RelatedVideos.firstPage("now", neural, beside, found, longThisYear, now).map { it.id })
+        // "30 minutos ou mais" o YouTube não sabe: o app corta.
+        val hour = SearchFilters(duration = SearchDuration.AT_LEAST_45)
+        assertEquals(listOf("mit"), RelatedVideos.firstPage("now", neural, beside, found, hour, now).map { it.id })
+    }
+
+    @Test
+    fun withoutFiltersNothingChanges() {
+        val beside = listOf(video("gd", title = "Gradient descent, how neural networks learn | Deep Learning Chapter 2"))
+        val found = listOf(video("ibm", title = "Neural Networks Explained in 5 minutes"))
+        assertEquals(
+            RelatedVideos.blend("now", neural, beside, found),
+            RelatedVideos.firstPage("now", neural, beside, found, SearchFilters(), now),
+        )
+    }
+
+    @Test
+    fun newestAndMostViewedOrderTheWholeFirstPage() {
+        val beside = listOf(
+            video("gd", title = "Gradient descent, how neural networks learn | Deep Learning Chapter 2", info = "3Blue1Brown • 9.8M views • 9 years ago"),
+            video("bp", title = "Backpropagation, intuitively | Deep Learning Chapter 3", info = "3Blue1Brown • 6.4M views • 3 days ago"),
+        )
+        val found = listOf(
+            video("ibm", title = "Neural Networks Explained in 5 minutes", info = "IBM Technology • 846K views • 4 years ago"),
+            video("new", title = "What is a neural network?", info = "Manika AI • 35 views • 5 hours ago"),
+        )
+        assertEquals(
+            listOf("new", "bp", "ibm", "gd"),
+            RelatedVideos.firstPage("now", neural, beside, found, SearchFilters(sort = SortBy.DATE), now).map { it.id },
+        )
+        assertEquals(
+            listOf("gd", "bp", "ibm", "new"),
+            RelatedVideos.firstPage("now", neural, beside, found, SearchFilters(sort = SortBy.VIEWS), now).map { it.id },
+        )
+    }
+
+    @Test
+    fun beforeAYearKeepsOnlyWhatIsSurelyOlder() {
+        val year = java.util.Calendar.getInstance().apply { timeInMillis = now }.get(java.util.Calendar.YEAR)
+        val found = listOf(
+            video("old", title = "Neural networks", info = "Someone • 1M views • 9 years ago"),
+            video("recent", title = "Neural networks again", info = "Someone • 1K views • 1 month ago"),
+        )
+        val before = SearchFilters(beforeYear = year - 2)
+        assertEquals(listOf("old"), RelatedVideos.firstPage("now", neural, emptyList(), found, before, now).map { it.id })
     }
 }
