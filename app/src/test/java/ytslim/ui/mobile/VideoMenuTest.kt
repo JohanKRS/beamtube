@@ -25,8 +25,8 @@ import ytslim.ui.VideoListContent
 
 /**
  * O toque longo num vídeo abre o menu (1.0.15, pedido do Johan): salvar no Watch later, ir para o
- * canal e os relacionados. Até a 1.0.14 ele salvava direto, sem menu. Na 1.0.18, o vídeo em cima
- * do menu e Save e Share como botões.
+ * canal e os relacionados. Até a 1.0.14 ele salvava direto, sem menu. Desde a 1.0.18, o Share e o
+ * vídeo em cima do menu.
  */
 @RunWith(RobolectricTestRunner::class)
 // Sem qualificador de tela: com o do celular (xxhdpi) o toque do teste não chega ao card.
@@ -72,8 +72,7 @@ class VideoMenuTest {
     fun holdingOpensTheMenuWithTheFourOptions() {
         show()
         holdOn("Video number 2")
-        // Save e Share como botões em cima (1.0.18); o Save diz o mesmo que o do player.
-        compose.onNodeWithText("Save").assertIsDisplayed()
+        compose.onNodeWithText("Save to Watch later").assertIsDisplayed()
         compose.onNodeWithText("Go to channel").assertIsDisplayed()
         compose.onNodeWithText("Related videos").assertIsDisplayed()
         compose.onNodeWithText("Share").assertIsDisplayed()
