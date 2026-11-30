@@ -208,8 +208,9 @@ Subscribed playlists lists them, and you can unsubscribe from there.
 
 - Double-tap the sides of the video to skip 10 seconds; keep tapping to add more.
 - Swipe sideways to switch tabs, pull down to refresh.
-- Long-press a video for the same menu as on the TV: save it to Watch later, go to the channel, or see
-  related videos. In your own playlists, long-press and drag to reorder.
+- Long-press a video for a menu with the video on top, Save and Share side by side, and below them
+  related videos and the channel. Share sends the video's YouTube link to any app. In your own
+  playlists, long-press and drag to reorder.
 - The icon next to Subscriptions lists all your subscribed channels, A to Z.
 - The player turns by itself to fit the video, and a button switches orientation.
 - On tablets, three columns in portrait and a side rail in landscape.

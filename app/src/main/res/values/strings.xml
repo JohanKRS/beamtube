@@ -31,6 +31,7 @@
     <string name="video_menu_channel">Go to channel</string>
     <string name="video_menu_open">Video options</string>
     <string name="video_menu_related">Related videos</string>
+    <string name="video_menu_share">Share</string>
     <string name="channel_not_found">Couldn\'t find this video\'s channel.</string>
     <string name="related_title">Related videos</string>
     <string name="related_empty">No related videos to show. Topics you see less of and blocked channels don\'t show up here.</string>
