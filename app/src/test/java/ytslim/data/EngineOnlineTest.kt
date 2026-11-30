@@ -269,6 +269,21 @@ class EngineOnlineTest {
     }
 
     /**
+     * O "Newest" da busca (1.0.17): o YouTube devolve a busca com "Upload date" na ordem da
+     * relevância, e o app ordena cada página pela data ([SearchOrder]).
+     */
+    @Test
+    fun searchNewestFirst() = withMainLooper {
+        val filters = SearchFilters(sort = SortBy.DATE)
+        val page = SearchRepository.search("neural network", filters)
+        val videos = SearchOrder.ordered(page.items, filters.sort).mapNotNull { (it as? SearchItem.VideoItem)?.video }
+        println("[online] busca, mais novos primeiro: ${videos.take(10).map { it.info?.substringAfterLast("• ") }}")
+        val ages = videos.filter { !it.isLive && !it.isUpcoming }.map { RelativeTime.agoMs(it.info) ?: Long.MAX_VALUE }
+        assertTrue("poucos vídeos: ${videos.size}", videos.size >= 5)
+        assertTrue("fora da ordem de data", ages.zipWithNext().all { (a, b) -> a <= b })
+    }
+
+    /**
      * Os Observables do motor entregam o resultado na thread principal. No Robolectric o looper
      * principal só anda quando alguém manda, então o teste roda o bloco em outra thread e vai
      * girando o looper até terminar.

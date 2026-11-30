@@ -110,6 +110,30 @@ object SearchParams {
     }
 }
 
+/**
+ * A ordem "Newest" da busca, feita no app (1.0.17, pedido do Johan): o YouTube não ordena mais a
+ * busca por data (conferido em 2026-11-30: com "Upload date", os resultados voltam na ordem da
+ * relevância; "View count" ainda vale). Cada página que chega é ordenada sozinha, e as seguintes
+ * entram abaixo, sem mexer no que já está na tela. Os canais e as playlists ficam onde o YouTube
+ * os pôs; os vídeos, nos lugares de vídeo, vão do mais novo ao mais antigo, pelo "3 days ago" de
+ * cada um. Uma live no ar é a mais nova; uma estreia marcada e um vídeo sem data vão para o fim.
+ */
+object SearchOrder {
+    fun ordered(items: List<SearchItem>, sort: SortBy): List<SearchItem> {
+        if (sort != SortBy.DATE) return items
+        val videos = items.filterIsInstance<SearchItem.VideoItem>()
+        if (videos.size < 2) return items
+        val newestFirst = videos.sortedBy { age(it.video) }.iterator()
+        return items.map { if (it is SearchItem.VideoItem) newestFirst.next() else it }
+    }
+
+    private fun age(video: Video): Long = when {
+        video.isUpcoming -> Long.MAX_VALUE
+        video.isLive -> 0
+        else -> RelativeTime.agoMs(video.published) ?: RelativeTime.agoMs(video.info) ?: Long.MAX_VALUE
+    }
+}
+
 /** Uma página de resultados. [next] é a continuação opaca do motor. */
 class SearchPage(val items: List<SearchItem>, internal val next: MediaGroup?) {
     val hasMore: Boolean get() = next != null

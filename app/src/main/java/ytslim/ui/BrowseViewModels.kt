@@ -38,6 +38,7 @@ import ytslim.data.SearchDuration
 import ytslim.data.SearchFilters
 import ytslim.data.SearchItem
 import ytslim.data.SearchPage
+import ytslim.data.SearchOrder
 import ytslim.data.SearchRepository
 import ytslim.data.SettingsRepository
 import ytslim.data.TopicRules
@@ -307,11 +308,12 @@ class SearchViewModel : ViewModel() {
         job?.cancel()
         autoPages = 0
         raw.value = UiState.Loading
+        val filters = _filters.value
         job = viewModelScope.launch {
-            raw.value = runCatching { SearchRepository.search(query, _filters.value) }.fold(
+            raw.value = runCatching { SearchRepository.search(query, filters) }.fold(
                 { page ->
                     lastPage = page
-                    UiState.Ready(Results(query, page.items.distinctBy { it.key }, page.hasMore, loadingMore = false))
+                    UiState.Ready(Results(query, SearchOrder.ordered(page.items.distinctBy { it.key }, filters.sort), page.hasMore, loadingMore = false))
                 },
                 { UiState.Error(it.toMessage()) },
             )
@@ -335,11 +337,13 @@ class SearchViewModel : ViewModel() {
         val page = lastPage ?: return
         if (!page.hasMore || current.loadingMore) return
         raw.value = UiState.Ready(current.copy(loadingMore = true))
+        val sort = _filters.value.sort
         job = viewModelScope.launch {
             val next = runCatching { SearchRepository.more(page) }.getOrNull()
             lastPage = next ?: SearchPage(emptyList(), null)
             val known = current.items.mapTo(HashSet()) { it.key }
-            val added = next?.items.orEmpty().filter { known.add(it.key) }
+            // Cada página na ordem pedida, abaixo das que já estão na tela ([SearchOrder]).
+            val added = SearchOrder.ordered(next?.items.orEmpty().filter { known.add(it.key) }, sort)
             raw.value = UiState.Ready(current.copy(items = current.items + added, hasMore = next?.hasMore == true, loadingMore = false))
             fillScreen()
         }
