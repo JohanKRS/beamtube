@@ -105,7 +105,7 @@ Most of what BeamTube adds is about the moment after you press play.
 BeamTube grew out of falling asleep to playlists on the TV, so the player has a sleep mode. Tap
 the moon:
 
-- **Brightness:** 100, 50, 25, 10 or 0%. The picture and captions dim without touching the TV's own
+- **Brightness:** from 100% down to 0% (in steps of 10 on the TV). The picture and captions dim without touching the TV's own
   brightness, so the room stays dark while the sound keeps going. The player controls and the rest
   of the app dim to the same level (never below 10%, so you can still find your way), and it all
   stays that way until you close the app.

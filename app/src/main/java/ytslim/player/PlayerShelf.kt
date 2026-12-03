@@ -120,8 +120,13 @@ internal class PlayerShelf(private val context: Context) {
 
     val current: Video? get() = cards.getOrNull(index)?.video
 
-    /** Põe a fileira no fim da ilha, de borda a borda (a ilha tem margens dos lados). */
+    /**
+     * Põe a fileira no fim da ilha, de borda a borda da tela: a ilha tem margens dos lados, e sem
+     * o clipToPadding desligado ela cortava os cards nessas margens (achado do Johan na primeira
+     * foto, 2026-12-02). Assim os cards saem pela borda direita e, andando, pela esquerda.
+     */
     fun attach(island: LinearLayout) {
+        island.clipToPadding = false
         island.addView(
             view,
             LinearLayout.LayoutParams(MATCH_PARENT, peek).apply {
@@ -266,13 +271,14 @@ internal class PlayerShelf(private val context: Context) {
                 )
             }
         }
-        // Dois de título e um de canal em todo card, para a fileira ter sempre a mesma altura.
+        // O canal vem logo embaixo do título, de uma linha ou de duas, como nos cards das listas
+        // (pedido do Johan, 2026-12-02: a segunda linha vazia deixava um buraco antes do canal).
         val title = TextView(context).apply {
             text = video.title
             setTextColor(ContextCompat.getColor(context, R.color.player_icon))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = semibold
-            setLines(2)
+            maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         }
         val channel = TextView(context).apply {
@@ -280,7 +286,7 @@ internal class PlayerShelf(private val context: Context) {
             setTextColor(ContextCompat.getColor(context, R.color.player_text_secondary))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = medium
-            setLines(1)
+            maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
         val root = LinearLayout(context).apply {

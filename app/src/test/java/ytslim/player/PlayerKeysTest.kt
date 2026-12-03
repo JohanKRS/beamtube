@@ -182,7 +182,7 @@ class PlayerKeysTest {
 
     /**
      * 1.0.21: na TV o painel de dormir são linhas. Esquerda e direita mudam o valor na hora, sem OK:
-     * o brilho desce de 100% para 50% e 25%, e volta.
+     * o brilho desce de 10 em 10, de 100% para 90% e 80%, e volta.
      */
     @Test
     fun sidewaysOnABrightnessRowChangesItAtOnce() {
@@ -194,11 +194,11 @@ class PlayerKeysTest {
         press(KeyEvent.KEYCODE_DPAD_UP)
         try {
             press(KeyEvent.KEYCODE_DPAD_LEFT)
-            assertEquals(50, SleepBrightness.level.value)
+            assertEquals(90, SleepBrightness.level.value)
             press(KeyEvent.KEYCODE_DPAD_LEFT)
-            assertEquals(25, SleepBrightness.level.value)
+            assertEquals(80, SleepBrightness.level.value)
             press(KeyEvent.KEYCODE_DPAD_RIGHT)
-            assertEquals(50, SleepBrightness.level.value)
+            assertEquals(90, SleepBrightness.level.value)
             // O foco continua na linha, e o painel aberto.
             assertEquals(playerView.findViewById<View>(R.id.player_sleep_panel), playerView.findFocus().parent)
         } finally {

@@ -692,7 +692,7 @@ class PlayerActivity : ComponentActivity() {
         ) { PlayQueue.setLeft(it as Int) }
         brightnessLine = rows.add(
             getString(R.string.player_brightness),
-            SleepBrightness.LEVELS.sorted().map { SleepRows.Option(it, getString(R.string.player_brightness_level, it)) },
+            SleepBrightness.TV_LEVELS.map { SleepRows.Option(it, getString(R.string.player_brightness_level, it)) },
         ) { setBrightness(it as Int) }
         sleepRows = rows
         renderSleep()

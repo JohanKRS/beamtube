@@ -1762,7 +1762,7 @@ class ScreenShots {
         brightness: Int = 100,
         /** O dedo arrastando para fechar, esta fração do caminho até onde soltar fecha ([ytslim.player.SwipeToClose]). */
         swipe: Float = 0f,
-        /** TV, a fileira "Up next" (1.0.21): "peek" com os controles abertos, "open" depois de descer dos botões. */
+        /** TV, a fileira "Up next" (1.0.21): "peek" com os controles abertos, "open" depois de descer dos botões, "moved" dois cards à direita. */
         shelf: String? = null,
         /** TV, só a barra de tempo com a miniatura do ponto (1.0.21): as setas com os controles escondidos. */
         slim: Boolean = false,
@@ -1845,13 +1845,15 @@ class ScreenShots {
             row.focusInTouchMode = true
             row.show(list)
             list.forEachIndexed { i, video ->
-                BitmapFactory.decodeFile(File(dir, "thumbs/${video.id}.jpg").path)?.let { row.setThumbnail(i, it) }
+                BitmapFactory.decodeFile(File(dir, "thumbs/${video.id}.jpg").path)?.let { row.setThumbnail(i, shelfThumb(activity, it)) }
             }
             relayout(activity)
-            if (shelf == "open") {
+            if (shelf != "peek") {
                 ytslim.player.PlayerActivity::class.java.getDeclaredMethod("openShelf").apply { isAccessible = true }.invoke(activity)
                 relayout(activity)
             }
+            // Dois cards para a direita: os primeiros saem pela borda esquerda da tela.
+            if (shelf == "moved") repeat(2) { row.move(1) }
             // A fileira aparecendo, e subindo.
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
         }
@@ -1862,16 +1864,16 @@ class ScreenShots {
         }
         if (scrub) {
             val preview = playerView.findViewById<android.view.View>(ytslim.R.id.player_preview)
-            playerView.findViewById<android.widget.ImageView>(ytslim.R.id.player_preview_image).apply {
-                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-                clipToOutline = true
-                setImageBitmap(BitmapFactory.decodeFile(File(dir, "thumbs/${videos[4].id}.jpg").path))
-            }
             playerView.findViewById<android.widget.TextView>(ytslim.R.id.player_preview_chapter).text = "Tug Of War"
             playerView.findViewById<android.widget.TextView>(ytslim.R.id.player_preview_time).text = "8:12"
             preview.visibility = android.view.View.VISIBLE
             bar.setPosition(492_000)
             relayout(activity)
+            // A miniatura do ponto, com os cantos de 10 dp que na TV e no celular a GPU corta ([roundedThumb]).
+            playerView.findViewById<android.widget.ImageView>(ytslim.R.id.player_preview_image).apply {
+                scaleType = android.widget.ImageView.ScaleType.FIT_XY
+                setImageBitmap(roundedThumb(BitmapFactory.decodeFile(File(dir, "thumbs/${videos[4].id}.jpg").path), width, height, 10 * resources.displayMetrics.density))
+            }
             ytslim.player.PlayerActivity::class.java.getDeclaredMethod("placePreview", Long::class.javaPrimitiveType)
                 .apply { isAccessible = true }
                 .invoke(activity, 492_000L)
@@ -1956,6 +1958,38 @@ class ScreenShots {
         view.draw(android.graphics.Canvas(bitmap))
         val out = File(dir, "out").apply { mkdirs() }
         File(out, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** A miniatura de um card da fileira "Up next", do tamanho do card e com os cantos de 8 dp ([roundedThumb]). */
+    private fun shelfThumb(activity: android.app.Activity, source: Bitmap): Bitmap {
+        val res = activity.resources
+        return roundedThumb(
+            source,
+            res.getDimensionPixelSize(ytslim.R.dimen.player_shelf_card_width),
+            res.getDimensionPixelSize(ytslim.R.dimen.player_shelf_card_height),
+            8 * res.displayMetrics.density,
+        )
+    }
+
+    /**
+     * [source] cortada para [width] x [height], com os cantos arredondados. No aparelho quem corta os
+     * cantos das miniaturas do player é a GPU (clipToOutline, pelo fundo da vista); a foto é desenhada
+     * sem ela, e as miniaturas sairiam de cantos retos, para fora da curva (achado do Johan, 2026-12-02).
+     */
+    private fun roundedThumb(source: Bitmap, width: Int, height: Int, radius: Float): Bitmap {
+        val scale = maxOf(width / source.width.toFloat(), height / source.height.toFloat())
+        val shader = android.graphics.BitmapShader(source, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP).apply {
+            setLocalMatrix(android.graphics.Matrix().apply {
+                setScale(scale, scale)
+                postTranslate((width - source.width * scale) / 2f, (height - source.height * scale) / 2f)
+            })
+        }
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+            android.graphics.Canvas(it).drawRoundRect(
+                0f, 0f, width.toFloat(), height.toFloat(), radius, radius,
+                android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG).apply { this.shader = shader },
+            )
+        }
     }
 
     /** Mede e arruma a tela de novo (o Robolectric não roda o quadro seguinte sozinho). */
@@ -2078,6 +2112,10 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun playerTvShelfOpen() = playerShot("player-tv-shelf-open", tv = true, shelf = "open")
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun playerTvShelfMoved() = playerShot("player-tv-shelf-moved", tv = true, shelf = "moved")
 
     /** As setas com os controles escondidos (1.0.21): só a barra, a miniatura do ponto e o que OK e Voltar fazem. */
     @Test
