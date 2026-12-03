@@ -29,6 +29,9 @@ class PlayerIsland(root: View, private val tv: Boolean) {
         .map { root.findViewById<View>(it) }
     private val live: View = root.findViewById(R.id.player_live)
 
+    /** O botão de pular (celular, numa sequência), logo depois do tocar/pausar. */
+    private val next: View = root.findViewById(R.id.player_next)
+
     /** TV: o último botão da linha de baixo que teve o foco ([returnFocus]). */
     private var lastButton: View? = null
 
@@ -62,12 +65,13 @@ class PlayerIsland(root: View, private val tv: Boolean) {
         if (two == twoRows) return
         twoRows = two
         time.forEach { (it.parent as? ViewGroup)?.removeView(it) }
-        // Numa linha só, o tempo vem logo depois do tocar/pausar.
-        if (two) time.forEach { barRow.addView(it) } else time.forEachIndexed { i, view -> buttonRow.addView(view, 1 + i) }
+        (live.parent as? ViewGroup)?.removeView(live)
+        // Numa linha só, o tempo vem logo depois do tocar/pausar (e do pular, numa sequência).
+        val first = buttonRow.indexOfChild(next) + 1
+        if (two) time.forEach { barRow.addView(it) } else time.forEachIndexed { i, view -> buttonRow.addView(view, first + i) }
         // O botão LIVE: logo depois do tempo numa linha só; com duas, na linha dos botões depois do
         // tocar, onde o foco da TV chega (na linha da barra, direita avança o vídeo).
-        (live.parent as? ViewGroup)?.removeView(live)
-        buttonRow.addView(live, if (two) 1 else 1 + time.size)
+        buttonRow.addView(live, if (two) 1 else first + time.size)
         barRow.visibility = if (two) View.VISIBLE else View.GONE
         divider.visibility = if (two) View.GONE else View.VISIBLE
         spacer.visibility = if (two) View.VISIBLE else View.GONE

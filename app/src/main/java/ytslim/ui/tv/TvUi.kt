@@ -41,8 +41,10 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -64,6 +66,7 @@ import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Subscriptions
@@ -195,6 +198,7 @@ import ytslim.ui.BackgroundSwatch
 import ytslim.ui.Backgrounds
 import ytslim.ui.FeedViewModel
 import ytslim.ui.HistoryViewModel
+import ytslim.ui.MusicViewModel
 import ytslim.ui.HomeTab
 import ytslim.ui.LightSlit
 import ytslim.ui.LocalAddAccount
@@ -503,6 +507,8 @@ object TvUi : Screens {
         HomeTab.SUBSCRIPTIONS to R.string.tab_subscriptions,
         HomeTab.RECOMMENDED to R.string.tab_recommended,
         HomeTab.EXPLORE to R.string.tab_explore,
+        // Logo depois da Explore (pedido do Johan, 2026-12-03).
+        HomeTab.MUSIC to R.string.tab_music,
         HomeTab.PLAYLISTS to R.string.tab_playlists,
         HomeTab.HISTORY to R.string.tab_history,
         HomeTab.SETTINGS to R.string.tab_settings,
@@ -518,6 +524,7 @@ object TvUi : Screens {
         HomeTab.SUBSCRIPTIONS to Icons.Outlined.Subscriptions,
         HomeTab.RECOMMENDED to Icons.Outlined.Explore,
         HomeTab.EXPLORE to Icons.Outlined.GridView,
+        HomeTab.MUSIC to Icons.Outlined.MusicNote,
         HomeTab.PLAYLISTS to Icons.AutoMirrored.Outlined.PlaylistPlay,
         HomeTab.HISTORY to Icons.Outlined.History,
     )
@@ -1283,6 +1290,88 @@ object TvUi : Screens {
                         modifier = Modifier.height(44.dp),
                     ) { onClear() }
                 }
+            }
+        }
+    }
+
+    /**
+     * A aba Music (pedido do Johan, 2026-12-03): a busca só de vídeos e, antes de buscar, os clipes do
+     * Histórico. OK num clipe começa a rádio de clipes parecidos.
+     */
+    @Composable
+    override fun Music(vm: MusicViewModel, onPlay: (Video) -> Unit, onOpenChannel: (Channel) -> Unit) {
+        val shelf by vm.shelf.collectAsStateWithLifecycle()
+        val results by vm.results.collectAsStateWithLifecycle()
+        val suggestions by vm.suggestions.collectAsStateWithLifecycle()
+        var text by rememberSaveable { mutableStateOf(vm.query.value) }
+        val searched = (results as? UiState.Ready)?.data?.query
+        val submit = { query: String ->
+            text = query
+            vm.search(query)
+        }
+        Column(Modifier.fillMaxSize()) {
+            TvTextField(
+                value = text,
+                onValueChange = {
+                    text = it
+                    vm.onQueryChange(it)
+                },
+                placeholder = stringResource(R.string.music_search_hint),
+                imeAction = ImeAction.Search,
+                onAction = { submit(text) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (suggestions.isNotEmpty() && text.trim() != searched) {
+                Spacer(Modifier.height(12.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(suggestions) { suggestion ->
+                        OutlinedButton(onClick = { submit(suggestion) }) { Text(suggestion, maxLines = 1) }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            val found = results
+            if (found != null) {
+                Loadable(found, onRetry = { vm.search() }) { data ->
+                    MusicGrid(data.videos, vm::loadMore, onPlay, onOpenChannel) {
+                        if (data.videos.isEmpty() && !data.hasMore) {
+                            item(span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
+                                Text(stringResource(R.string.search_empty), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(24.dp))
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Antes de buscar, os clipes do Histórico, sem título nem texto (pedido do Johan, 2026-12-03).
+                MusicGrid(shelf.fromHistory.orEmpty(), onNearEnd = {}, onPlay, onOpenChannel)
+            }
+        }
+    }
+
+    /** Os clipes da Music em quatro colunas, com o [header] em cima. */
+    @Composable
+    private fun MusicGrid(
+        videos: List<Video>,
+        onNearEnd: () -> Unit,
+        onPlay: (Video) -> Unit,
+        onOpenChannel: (Channel) -> Unit,
+        header: LazyGridScope.() -> Unit = {},
+    ) {
+        val grid = rememberLazyGridState()
+        NearEnd(grid, videos.size, onNearEnd)
+        val savedIds = SavedVideos.ids.collectAsStateWithLifecycle()
+        val scope = rememberCoroutineScope()
+        LazyVerticalGrid(
+            state = grid,
+            columns = GridCells.Fixed(4),
+            horizontalArrangement = Arrangement.spacedBy(GridGapX),
+            verticalArrangement = Arrangement.spacedBy(GridGapY),
+            contentPadding = PaddingValues(bottom = 48.dp, top = 8.dp),
+            modifier = Modifier.focusRestorer(),
+        ) {
+            header()
+            items(videos, key = { it.id }, contentType = { "video" }) { video ->
+                VideoCard(video, savedIds = savedIds, scope = scope, onOpenChannel = onOpenChannel) { onPlay(video) }
             }
         }
     }

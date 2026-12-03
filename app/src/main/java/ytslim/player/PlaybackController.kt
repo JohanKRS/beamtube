@@ -65,6 +65,7 @@ import ytslim.data.SubtitleRules
 import ytslim.data.VideoActions
 import ytslim.data.WatchPositions
 import ytslim.data.VideoState
+import ytslim.data.Video
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
@@ -326,6 +327,17 @@ class PlaybackController(
         }
     }
 
+    /** O botão de pular (celular): o próximo da sequência começa agora. */
+    fun skipToNext() {
+        if (PlayQueue.active.value) playNext(counts = true)
+    }
+
+    /** Um dos próximos da rádio, escolhido na fileira "Up next" ([PlayQueue.jumpTo]): toca como parte dela. */
+    fun playQueued(video: Video) {
+        nextJob?.cancel()
+        start(video.id, 0, saveHistory, video.title, Published.of(video), fromQueue = true, resumeHintMs = video.resumeMs, thumbnail = video.thumbnailUrl)
+    }
+
     /** Mostra o erro. Um vídeo da sequência que não toca (apagado, privado) é pulado. */
     private fun fail(message: String) {
         started.value = true
@@ -457,6 +469,9 @@ class PlaybackController(
         aheadJob?.cancel()
         if (!PlayQueue.active.value) return
         aheadJob = scope.launch {
+            // Na rádio, os próximos clipes são escolhidos e conferidos já no começo deste: quando
+            // ele chega perto do fim, o próximo já está na fila para ser resolvido.
+            if (PlayQueue.isRadio) launch { PlayQueue.radioUpcoming(RADIO_AHEAD) }
             while (isActive) {
                 delay(AHEAD_CHECK_MS)
                 val duration = player.duration
@@ -940,6 +955,9 @@ class PlaybackController(
         /** Na sequência, o próximo vídeo é resolvido quando faltam [AHEAD_MS] (conferido a cada [AHEAD_CHECK_MS]). */
         const val AHEAD_MS = 40_000L
         const val AHEAD_CHECK_MS = 5_000L
+
+        /** Na rádio, quantos próximos clipes ficam escolhidos e conferidos enquanto o atual toca. */
+        const val RADIO_AHEAD = 2
 
         /** Quanto o erro de um vídeo da sequência fica na tela antes de ir para o próximo. */
         const val FAILED_PAUSE_MS = 3_000L

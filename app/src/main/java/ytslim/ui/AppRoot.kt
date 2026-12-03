@@ -128,6 +128,11 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
         PlayQueue.clear()
         openPlayer(video)
     }
+    // Um clipe da aba Music começa a rádio de clipes parecidos ([PlayQueue.startRadio]).
+    val playRadio: (Video) -> Unit = { video ->
+        PlayQueue.startRadio(video)
+        openPlayer(video)
+    }
     val openPlaylist: (Playlist) -> Unit = { nav.navigate(PlaylistRoute.from(it)) }
     val openChannel: (Channel) -> Unit = { nav.navigate(ChannelRoute(it.id, it.title)) }
     val addAccount: () -> Unit = { nav.navigate(SignInRoute(adding = true)) { launchSingleTop = true } }
@@ -230,7 +235,7 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
                         HomeTab.PLAYLISTS -> vms[PlaylistsViewModel::class].reload()
                         HomeTab.HISTORY -> vms[HistoryViewModel::class].reload()
                         HomeTab.EXPLORE -> vms[ExploreViewModel::class].reload()
-                        HomeTab.SEARCH, HomeTab.SETTINGS -> Unit
+                        HomeTab.MUSIC, HomeTab.SEARCH, HomeTab.SETTINGS -> Unit
                     }
                 }
                 // O botão dos filtros da Explore, na moldura, e a fileira deles, na Explore (1.0.8).
@@ -247,6 +252,7 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
                                 HomeTab.SUBSCRIPTIONS -> ui.Feed(viewModel<FeedViewModel>(), onPlay = play, onOpenChannel = openChannel)
                                 HomeTab.RECOMMENDED -> ui.Recommended(viewModel<RecommendedViewModel>(), onPlay = play, onOpenChannel = openChannel)
                                 HomeTab.EXPLORE -> ui.Explore(viewModel<ExploreViewModel>(), onPlay = play, onOpenChannel = openChannel)
+                                HomeTab.MUSIC -> ui.Music(viewModel<MusicViewModel>(), onPlay = playRadio, onOpenChannel = openChannel)
                                 HomeTab.SEARCH -> ui.Search(
                                     vm = viewModel<SearchViewModel>(),
                                     onPlay = play,
@@ -349,6 +355,13 @@ interface Screens {
     /** Vídeos dos canais que os canais inscritos destacam; atualizar sorteia outros canais. */
     @Composable
     fun Explore(vm: ExploreViewModel, onPlay: (Video) -> Unit, onOpenChannel: (Channel) -> Unit)
+
+    /**
+     * Os videoclipes (pedido do Johan, 2026-12-03): uma busca só de vídeos e os clipes tocados aqui e
+     * os do Histórico. Escolher um começa a rádio de clipes parecidos.
+     */
+    @Composable
+    fun Music(vm: MusicViewModel, onPlay: (Video) -> Unit, onOpenChannel: (Channel) -> Unit)
 
     @Composable
     fun Playlists(vm: PlaylistsViewModel, onOpen: (Playlist) -> Unit)

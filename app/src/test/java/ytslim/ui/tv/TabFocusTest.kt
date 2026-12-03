@@ -199,7 +199,7 @@ class TabFocusTest {
         assertEquals(HomeTab.SUBSCRIPTIONS, tab)
         compose.onNodeWithText("Subscriptions").assertIsFocused()
         // Pela direita, até Settings e depois a foto (a Busca é a lupa à esquerda das Inscrições).
-        press(KeyEvent.KEYCODE_DPAD_RIGHT, times = 5)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, times = 6)
         assertEquals(HomeTab.SETTINGS, tab)
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(HomeTab.SETTINGS, tab)

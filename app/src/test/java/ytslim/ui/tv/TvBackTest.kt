@@ -156,7 +156,7 @@ class TvBackTest {
         val tab = home(HomeTab.SUBSCRIPTIONS)
         focusFirstCard()
         press(KeyEvent.KEYCODE_DPAD_UP)
-        val others = listOf(HomeTab.RECOMMENDED, HomeTab.EXPLORE, HomeTab.PLAYLISTS, HomeTab.HISTORY, HomeTab.SETTINGS)
+        val others = listOf(HomeTab.RECOMMENDED, HomeTab.EXPLORE, HomeTab.MUSIC, HomeTab.PLAYLISTS, HomeTab.HISTORY, HomeTab.SETTINGS)
         others.forEachIndexed { index, other ->
             press(KeyEvent.KEYCODE_DPAD_RIGHT, times = index + 1)
             assertEquals(other, tab.value)
