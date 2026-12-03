@@ -128,6 +128,11 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
         PlayQueue.clear()
         openPlayer(video)
     }
+    // Um clipe da aba Music começa a rádio de clipes parecidos ([PlayQueue.startRadio]).
+    val playRadio: (Video) -> Unit = { video ->
+        PlayQueue.startRadio(video)
+        openPlayer(video)
+    }
     val openPlaylist: (Playlist) -> Unit = { nav.navigate(PlaylistRoute.from(it)) }
     val openChannel: (Channel) -> Unit = { nav.navigate(ChannelRoute(it.id, it.title)) }
     val addAccount: () -> Unit = { nav.navigate(SignInRoute(adding = true)) { launchSingleTop = true } }
@@ -247,7 +252,7 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
                                 HomeTab.SUBSCRIPTIONS -> ui.Feed(viewModel<FeedViewModel>(), onPlay = play, onOpenChannel = openChannel)
                                 HomeTab.RECOMMENDED -> ui.Recommended(viewModel<RecommendedViewModel>(), onPlay = play, onOpenChannel = openChannel)
                                 HomeTab.EXPLORE -> ui.Explore(viewModel<ExploreViewModel>(), onPlay = play, onOpenChannel = openChannel)
-                                HomeTab.MUSIC -> ui.Music(viewModel<MusicViewModel>(), onPlay = play, onOpenChannel = openChannel)
+                                HomeTab.MUSIC -> ui.Music(viewModel<MusicViewModel>(), onPlay = playRadio, onOpenChannel = openChannel)
                                 HomeTab.SEARCH -> ui.Search(
                                     vm = viewModel<SearchViewModel>(),
                                     onPlay = play,

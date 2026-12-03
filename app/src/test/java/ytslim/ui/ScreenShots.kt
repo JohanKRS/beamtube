@@ -1836,10 +1836,13 @@ class ScreenShots {
         music: Boolean = false,
     ) {
         ytslim.player.SleepBrightness.set(brightness)
+        // A rádio da Music: o botão de pular aparece no celular (nada vai à rede nas fotos).
+        if (music) ytslim.data.PlayQueue.startRadio(clips[1])
         try {
             playerShotAt(name, tv, jumped, scrub, captions, hidden, live, channelFocused, captionsAtMs, rolling, loading, sleep, swipe, shelf, slim, music)
         } finally {
             ytslim.player.SleepBrightness.set(100)
+            ytslim.data.PlayQueue.clear()
         }
     }
 
@@ -2193,6 +2196,11 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun playerTvShelfMoved() = playerShot("player-tv-shelf-moved", tv = true, shelf = "moved")
+
+    /** Um clipe da rádio da Music no celular: o botão de pular depois do tocar/pausar. */
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun playerPhoneMusic() = playerShot("player-phone-music", music = true)
 
     /** Um clipe tocando pela rádio da Music: a fileira "Up next" mostra os próximos da rádio. */
     @Test
