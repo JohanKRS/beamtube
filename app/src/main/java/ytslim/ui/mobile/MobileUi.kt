@@ -1731,20 +1731,25 @@ object MobileUi : Screens {
             }
 
             item(key = "icon") {
-                // As sete cores lado a lado; a escolhida ganha um anel âmbar e o nome embaixo.
+                // As cores em fileiras de sete, nas mesmas colunas das cores de destaque: em cima as
+                // sete delas, embaixo as antigas (1.0.22). A escolhida ganha um anel e o nome embaixo.
                 SettingsGroup(stringResource(R.string.settings_app_icon), hint = stringResource(R.string.settings_app_icon_hint)) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        AppIcon.entries.forEach { icon ->
-                            val selected = appIcon == icon
-                            Box(
-                                Modifier.size(44.dp).clip(CircleShape)
-                                    .border(2.dp, if (selected) Look.Glow else Color.Transparent, CircleShape)
-                                    .selectable(selected = selected, role = Role.RadioButton) { vm.setAppIcon(icon) },
-                                contentAlignment = Alignment.Center,
-                            ) { AppIconPreview(icon, 36.dp) }
+                    AppIcon.entries.chunked(ICON_ROW).forEachIndexed { row, icons ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = if (row == 0) 16.dp else 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            icons.forEach { icon ->
+                                val selected = appIcon == icon
+                                Box(
+                                    Modifier.size(44.dp).clip(CircleShape)
+                                        .border(2.dp, if (selected) Look.Glow else Color.Transparent, CircleShape)
+                                        .selectable(selected = selected, role = Role.RadioButton) { vm.setAppIcon(icon) },
+                                    contentAlignment = Alignment.Center,
+                                ) { AppIconPreview(icon, 36.dp) }
+                            }
+                            // A fileira incompleta guarda o lugar das que faltam, para as colunas baterem.
+                            repeat(ICON_ROW - icons.size) { Spacer(Modifier.size(44.dp)) }
                         }
                     }
                     Text(
@@ -3248,6 +3253,9 @@ private const val ROWS_AHEAD = 50
 
 /** O vídeo pego para mudar a ordem cresce um pouco, para ficar claro que saiu do lugar. */
 private const val LIFT_SCALE = 1.03f
+
+/** Bolinhas por fileira no ícone do app: as sete cores de destaque (Settings). */
+private const val ICON_ROW = 7
 
 /** O vídeo levado ao topo: acende, fica um instante e apaga. Numa lista longa, pula até perto do topo antes de animar. */
 private const val RAISED_ALPHA = 0.22f

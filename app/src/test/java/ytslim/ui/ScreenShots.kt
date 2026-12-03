@@ -23,6 +23,7 @@ import ytslim.data.SettingsRepository
 import ytslim.data.User
 import androidx.compose.ui.semantics.getOrNull
 import ytslim.data.Users
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.performClick
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -309,11 +310,12 @@ class ScreenShots {
     fun brand() = shot("brand") {
         val banners = listOf(
             R.drawable.tv_banner_night, R.drawable.tv_banner_green, R.drawable.tv_banner_teal, R.drawable.tv_banner_blue,
-            R.drawable.tv_banner_violet, R.drawable.tv_banner_red, R.drawable.tv_banner_black,
+            R.drawable.tv_banner_violet, R.drawable.tv_banner_red, R.drawable.tv_banner_black, R.drawable.tv_banner_plum,
+            R.drawable.tv_banner_mustard, R.drawable.tv_banner_vivid,
         )
         Column(Modifier.fillMaxSize().background(Color(0xFF202124)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                AppIcon.entries.forEach { AppIconPreview(it, 120.dp) }
+                AppIcon.entries.forEach { AppIconPreview(it, 84.dp) }
             }
             banners.chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -688,6 +690,17 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "w411dp-h2200dp-xxhdpi")
     fun phoneSettingsLong() = shot("phone-settings-long") {
+        MobileUi.Theme {
+            MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(SettingsViewModel(), {}, {}, {}, {}) }
+        }
+    }
+
+    /** O ícone do app e as cores de destaque (1.0.22): dez ícones em duas fileiras, nas colunas das cores. */
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneSettingsColors() = shot("phone-settings-colors", action = {
+        compose.onNode(hasScrollAction()).performScrollToKey("icon")
+    }) {
         MobileUi.Theme {
             MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(SettingsViewModel(), {}, {}, {}, {}) }
         }

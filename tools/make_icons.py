@@ -42,13 +42,18 @@ NAME = (("beam", RES / "font/outfit_bold.ttf"), ("tube", RES / "font/outfit_ligh
 # cor: (fundo em cima, fundo embaixo, degradê na diagonal, luz, brilho, letras)
 # letras: o degradê do nome no banner, do lado da luz ao fim da palavra (começo, meio, fim).
 PALETTE = {
+    # As sete das cores de destaque, na mesma ordem (1.0.22, pedido do Johan)...
     "night": ("#1B1F3B", "#2A3060", False, "#FFE3A3", "#FFC861", ("#FFEFC2", "#FBF2DC", "#BFC3E4")),  # âmbar no azul-noite, o padrão
-    "green": ("#0E3B29", "#15603F", False, "#DCFBE8", "#5FD38D", ("#E8FFF1", "#F2FFF7", "#A6D6BA")),  # verde
-    "teal": ("#0B3D44", "#11606A", False, "#D2F6FA", "#5CCFDD", ("#E6FCFF", "#F1FEFF", "#A6D2D8")),  # azul-petróleo
-    "blue": ("#10285A", "#1B4594", False, "#E2EBFF", "#7EA8FF", ("#EDF3FF", "#F5F8FF", "#B2C3E8")),  # azul
-    "violet": ("#231647", "#3D2878", False, "#ECE5FF", "#B69CFF", ("#F2EDFF", "#F8F5FF", "#C8BCE6")),  # violeta
+    "green": ("#0E3B29", "#15603F", False, "#DCFBE8", "#5FD38D", ("#E8FFF1", "#F2FFF7", "#A6D6BA")),  # verde (1.0.22)
+    "teal": ("#0B3D44", "#11606A", False, "#CFFFF0", "#7FF0CF", ("#E9FFF9", "#F2FFFB", "#A9D6D2")),  # verde-azulado
+    "blue": ("#10285A", "#1B4594", False, "#E2EBFF", "#7EA8FF", ("#EDF3FF", "#F5F8FF", "#B2C3E8")),  # azul (1.0.22)
+    "violet": ("#231647", "#3D2878", False, "#ECE5FF", "#B69CFF", ("#F2EDFF", "#F8F5FF", "#C8BCE6")),  # violeta (1.0.22)
     "red": ("#E53935", "#E53935", False, "#FFFFFF", "#FFFFFF", ("#FFFFFF", "#FFFFFF", "#FFDEDB")),  # vermelho (pedido em 2026-11-02)
     "black": ("#050506", "#050506", False, "#F5F7FA", "#A9C1FF", ("#FFFFFF", "#F5F7FA", "#AEB4C6")),  # prata no preto, para telas OLED
+    # ...e as antigas, que continuam à escolha (pedido do Johan, 2026-12-02: "as antigas e as novas").
+    "plum": ("#2B1638", "#4A2350", False, "#FFE0CC", "#FF9E7A", ("#FFE6D6", "#FFF1E8", "#CDB6D6")),  # ameixa
+    "mustard": ("#B7791F", "#8A5A12", False, "#FFF6DF", "#FFF6DF", ("#FFFFFF", "#FFF9E8", "#FFE9B8")),  # mostarda
+    "vivid": ("#FF6A5C", "#7B3FE4", True, "#FFFFFF", "#FFE6F0", ("#FFFFFF", "#FFFFFF", "#F3DDFF")),  # vivo
 }
 
 # A marca, na grade de 108 do ícone adaptativo. O launcher mostra os 72 do meio e corta com a

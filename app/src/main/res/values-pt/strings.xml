@@ -169,11 +169,14 @@
     <string name="accent_silver">Prata</string>
     <string name="icon_night">Azul-noite</string>
     <string name="icon_green">Verde</string>
-    <string name="icon_teal">Azul-petróleo</string>
+    <string name="icon_teal">Verde-azulado</string>
     <string name="icon_blue">Azul</string>
     <string name="icon_violet">Violeta</string>
     <string name="icon_red">Vermelho</string>
     <string name="icon_black">Preto</string>
+    <string name="icon_plum">Ameixa</string>
+    <string name="icon_mustard">Mostarda</string>
+    <string name="icon_vivid">Vivo</string>
     <string name="settings_account">Conta</string>
     <string name="settings_signed_in_as">Conectado como %1$s</string>
     <string name="users_title">Usuários</string>

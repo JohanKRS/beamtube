@@ -180,6 +180,9 @@
     <string name="icon_violet">Violet</string>
     <string name="icon_red">Red</string>
     <string name="icon_black">Black</string>
+    <string name="icon_plum">Plum</string>
+    <string name="icon_mustard">Mustard</string>
+    <string name="icon_vivid">Vivid</string>
     <string name="settings_account">Account</string>
     <string name="settings_signed_in_as">Signed in as %1$s</string>
     <string name="users_title">Users</string>

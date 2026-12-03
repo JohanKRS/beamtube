@@ -14,8 +14,9 @@ import ytslim.R
  * parecida", o rosa, a ameixa e o vermelho, e dois amarelos) viraram sete cores bem separadas na
  * roda, todas claras o bastante para o texto escuro em cima: âmbar (a luz da fresta, o padrão),
  * verde, azul-petróleo, azul, violeta, o vermelho do YouTube e prata. Saíram a mostarda, a ameixa e o
- * rosa ("vivo"); quem estava nelas passa para a mais perto ([Accents]). O ícone do app ganhou as
- * mesmas cores ([ytslim.data.AppIcon]), e o logotipo fica sempre prateado ([Look.BrandGlow]).
+ * rosa ("vivo"); quem estava nelas passa para a mais perto ([Accents]). O ícone do app ganhou o
+ * verde, o azul e o violeta, e guarda as antigas ([ytslim.data.AppIcon]); o logotipo fica sempre
+ * prateado ([Look.BrandGlow]).
  *
  * [glow] é a cor cheia, das marcas finas: a fresta da aba, o progresso, os vistos, os interruptores
  * e os links. [soft] é a versão clara, do foco (as linhas da TV, o contorno dos cards). [fill] é o
