@@ -150,13 +150,13 @@ class TvBackTest {
         assertEquals(1, exits)
     }
 
-    /** Todas as abas, até os Ajustes, voltam para as Inscrições. */
+    /** Todas as abas, até o Histórico, voltam para as Inscrições. */
     @Test
     fun everyTabGoesBackToSubscriptions() {
         val tab = home(HomeTab.SUBSCRIPTIONS)
         focusFirstCard()
         press(KeyEvent.KEYCODE_DPAD_UP)
-        val others = listOf(HomeTab.RECOMMENDED, HomeTab.EXPLORE, HomeTab.MUSIC, HomeTab.PLAYLISTS, HomeTab.HISTORY, HomeTab.SETTINGS)
+        val others = listOf(HomeTab.RECOMMENDED, HomeTab.EXPLORE, HomeTab.MUSIC, HomeTab.PLAYLISTS, HomeTab.HISTORY)
         others.forEachIndexed { index, other ->
             press(KeyEvent.KEYCODE_DPAD_RIGHT, times = index + 1)
             assertEquals(other, tab.value)

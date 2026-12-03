@@ -1148,7 +1148,7 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "w960dp-h2000dp-television-xhdpi")
     fun tvSettingsBlocked() = withBlocked("tv-settings-blocked") {
-        TvUi.Theme { TvUi.Home(HomeTab.SETTINGS, {}, {}) { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) } }
+        TvUi.Theme { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) }
     }
 
     /**
@@ -1179,7 +1179,7 @@ class ScreenShots {
                     compose.onNode(hasText(focus) and hasClickAction(), useUnmergedTree = false).requestFocus()
                 }
             }) {
-                TvUi.Theme { TvUi.Home(HomeTab.SETTINGS, {}, {}) { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) } }
+                TvUi.Theme { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) }
             }
         } finally {
             manager.setEnabledAccessibilityServiceList(emptyList())
@@ -1208,7 +1208,7 @@ class ScreenShots {
         compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         compose.onNode(hasText(row) and hasClickAction(), useUnmergedTree = false).requestFocus()
     }) {
-        TvUi.Theme { TvUi.Home(HomeTab.SETTINGS, {}, {}) { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) } }
+        TvUi.Theme { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) }
     }
 
     @Test
@@ -1266,7 +1266,6 @@ class ScreenShots {
             TvUi.Theme {
                 TvUi.Home(current.value, onTab = { current.value = it }, onReload = {}) { shown ->
                     when (shown) {
-                        HomeTab.SETTINGS -> TvUi.Settings(SettingsViewModel(), {}, {}, {}, {})
                         HomeTab.SEARCH -> TvUi.Search(SearchViewModel(), {}, {}, {})
                         else -> TvUi.VideoGrid(feed(), "", {}, {}, {}, takeFocus = takeFocus, onFocusTaken = {})
                     }
@@ -1317,32 +1316,24 @@ class ScreenShots {
     @Config(qualifiers = "pt-w960dp-h540dp-land-television-xhdpi")
     fun tvSideMenuPortuguese() = tvSideMenuShot("tv-side-menu-pt")
 
-    @Test
-    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
-    fun tvSideMenuSettings() = tvSideMenuShot("tv-side-menu-settings", tab = HomeTab.SETTINGS, action = { focusLayoutRow("Side menu") })
-
     /** A escolha nos Ajustes com as abas em cima (o padrão). */
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun tvSettingsLayout() = shot("tv-settings-layout", action = { focusLayoutRow("Tabs on top") }) {
-        TvUi.Theme { TvUi.Home(HomeTab.SETTINGS, {}, {}) { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) } }
+        TvUi.Theme { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) }
     }
-
-    @Test
-    @Config(qualifiers = "es-w960dp-h540dp-land-television-xhdpi")
-    fun tvSideMenuSettingsSpanish() = tvSideMenuShot("tv-side-menu-settings-es", tab = HomeTab.SETTINGS, action = { focusLayoutRow("Menú lateral", title = "Diseño") })
 
     /** Settings > Captions: o idioma da legenda, que saiu do player (pedido do Johan depois da 1.0.9). */
     @Test
     @Config(qualifiers = "pt-w960dp-h540dp-land-television-xhdpi")
     fun tvSettingsCaptionsPortuguese() = shot("tv-settings-captions-pt", action = { focusLayoutRow("Original", title = "Legendas") }) {
-        TvUi.Theme { TvUi.Home(HomeTab.SETTINGS, {}, {}) { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) } }
+        TvUi.Theme { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) }
     }
 
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun tvSettingsCaptions() = shot("tv-settings-captions", action = { focusLayoutRow("Original", title = "Captions") }) {
-        TvUi.Theme { TvUi.Home(HomeTab.SETTINGS, {}, {}) { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) } }
+        TvUi.Theme { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) }
     }
 
     @Test
@@ -1407,7 +1398,7 @@ class ScreenShots {
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun tvSettings() = shot("tv-settings") {
         TvUi.Theme {
-            TvUi.Home(HomeTab.SETTINGS, {}, {}) { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) }
+            TvUi.Settings(SettingsViewModel(), {}, {}, {}, {})
         }
     }
 
@@ -1426,6 +1417,29 @@ class ScreenShots {
         kotlinx.coroutines.runBlocking { ytslim.data.RecentSearches.save(Users.slot, searches) }
         val vm = SearchViewModel()
         shot("tv-search-recent", action = { compose.waitUntil(5_000) { vm.recent.value.isNotEmpty() } }) {
+            TvUi.Theme { TvUi.Home(HomeTab.SEARCH, {}, {}) { TvUi.Search(vm, {}, {}, {}) } }
+        }
+    }
+
+    /**
+     * A Busca da TV com o foco no campo (1.0.23): os filtros na mesma linha, à direita, e o campo só
+     * uma caixa enquanto o foco passa (OK abre o teclado).
+     */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvSearchFieldFocused() {
+        val searches = listOf("sourdough starter", "linear algebra", "lofi beats", "bike chain repair", "tidal locking")
+        kotlinx.coroutines.runBlocking { ytslim.data.RecentSearches.save(Users.slot, searches) }
+        val vm = SearchViewModel()
+        shot("tv-search-field-focused", action = {
+            compose.waitUntil(5_000) { vm.recent.value.isNotEmpty() }
+            compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+            val focusable = androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Focused)
+            // O campo: o primeiro que aceita foco abaixo das abas (a lista das buscas vem depois).
+            val tabsBottom = compose.onNode(hasText("Subscriptions")).fetchSemanticsNode().boundsInRoot.bottom
+            val field = compose.onAllNodes(focusable).fetchSemanticsNodes().filter { it.boundsInRoot.top > tabsBottom }.minBy { it.boundsInRoot.top }
+            compose.onNode(androidx.compose.ui.test.SemanticsMatcher("field") { it.id == field.id }).requestFocus()
+        }) {
             TvUi.Theme { TvUi.Home(HomeTab.SEARCH, {}, {}) { TvUi.Search(vm, {}, {}, {}) } }
         }
     }
@@ -1561,7 +1575,7 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun tvSettingsTopics() = withTopics("tv-settings-topics", action = { focusLayoutRow("Your topics", title = "Topics") }) {
-        TvUi.Theme { TvUi.Home(HomeTab.SETTINGS, {}, {}) { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) } }
+        TvUi.Theme { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) }
     }
 
     /** A cor do fundo nos Ajustes (1.0.8): o preto puro escolhido no celular. */
@@ -1599,7 +1613,7 @@ class ScreenShots {
     fun tvSettingsBackground() {
         Backgrounds.select(Background.GRAPHITE)
         shot("tv-settings-background", action = { focusLayoutRow("Graphite", title = "Background") }) {
-            TvUi.Theme { TvUi.Home(HomeTab.SETTINGS, {}, {}) { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) } }
+            TvUi.Theme { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) }
         }
     }
 
@@ -1822,7 +1836,6 @@ class ScreenShots {
             TvUi.Theme {
                 TvUi.Home(tab, {}, {}) { shown ->
                     when {
-                        shown == HomeTab.SETTINGS -> TvUi.Settings(SettingsViewModel(), {}, {}, {}, {})
                         shown == HomeTab.SEARCH -> TvUi.Search(SearchViewModel(), {}, {}, {})
                         else -> TvUi.VideoGrid(feed(videos), "", {}, {}, {}, takeFocus = false, onFocusTaken = {})
                     }
@@ -1853,7 +1866,10 @@ class ScreenShots {
 
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
-    fun tvUsersSettings() = tvUsersShot("tv-users-settings", 0, HomeTab.SETTINGS)
+    fun tvUsersSettings() {
+        openUser(0)
+        shot("tv-users-settings") { TvUi.Theme { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) } }
+    }
 
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")

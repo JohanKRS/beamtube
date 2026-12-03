@@ -77,7 +77,7 @@ class TabFocusTest {
         }
         compose.waitForIdle()
         focusFirstCard()
-        // O último card da primeira fileira, embaixo das abas da direita (History, Settings).
+        // O último card da primeira fileira, embaixo das abas da direita (Playlists, History).
         press(KeyEvent.KEYCODE_DPAD_RIGHT, times = 3)
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         press(KeyEvent.KEYCODE_DPAD_UP, times = 4)
@@ -179,7 +179,7 @@ class TabFocusTest {
 
     /**
      * A foto do usuário no fim da linha das abas (os vários usuários, 2026-11-14): subir do card de
-     * baixo dela ainda para na aba aberta; ela fica logo depois de Settings, o foco nela não troca a
+     * baixo dela ainda para na aba aberta; ela fica logo depois de History, o foco nela não troca a
      * página, e a seta para a esquerda volta para a aba aberta.
      */
     @Test
@@ -198,15 +198,17 @@ class TabFocusTest {
         press(KeyEvent.KEYCODE_DPAD_UP)
         assertEquals(HomeTab.SUBSCRIPTIONS, tab)
         compose.onNodeWithText("Subscriptions").assertIsFocused()
-        // Pela direita, até Settings e depois a foto (a Busca é a lupa à esquerda das Inscrições).
-        press(KeyEvent.KEYCODE_DPAD_RIGHT, times = 6)
-        assertEquals(HomeTab.SETTINGS, tab)
+        // Pela direita, até History e depois a foto (a Busca é a lupa à esquerda das Inscrições, e
+        // os Ajustes estão no menu da foto desde a 1.0.23).
+        compose.onNodeWithText("Settings").assertDoesNotExist()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, times = 5)
+        assertEquals(HomeTab.HISTORY, tab)
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        assertEquals(HomeTab.SETTINGS, tab)
+        assertEquals(HomeTab.HISTORY, tab)
         compose.onNodeWithContentDescription("Switch user").assertIsFocused()
         press(KeyEvent.KEYCODE_DPAD_LEFT)
-        assertEquals(HomeTab.SETTINGS, tab)
-        compose.onNodeWithText("Settings").assertIsFocused()
+        assertEquals(HomeTab.HISTORY, tab)
+        compose.onNodeWithText("History").assertIsFocused()
     }
 
     /** OK na aba aberta recarrega a lista dela, sem precisar segurar (1.0.6, pedido do Johan). */

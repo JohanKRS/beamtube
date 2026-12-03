@@ -138,6 +138,16 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
     val addAccount: () -> Unit = { nav.navigate(SignInRoute(adding = true)) { launchSingleTop = true } }
     val openRelated: (Video) -> Unit = { nav.navigate(RelatedRoute(it.id, it.title)) }
     val openSubscribedChannels: () -> Unit = { nav.navigate(SubscribedChannelsRoute) { launchSingleTop = true } }
+    val openSettings: () -> Unit = { nav.navigate(SettingsRoute) { launchSingleTop = true } }
+    val settings: @Composable () -> Unit = {
+        ui.Settings(
+            vm = viewModel<SettingsViewModel>(),
+            onOpenPlaylists = { nav.navigate(SubscribedPlaylistsRoute) { launchSingleTop = true } },
+            onOpenTopics = { nav.navigate(TopicsRoute(firstRun = false)) },
+            onOpenTopicLists = { nav.navigate(TopicListsRoute) { launchSingleTop = true } },
+            onAddAccount = addAccount,
+        )
+    }
 
     // O marcador do Watch later nos cards: a playlist do botão Save é lida ao entrar.
     LaunchedEffect(Unit) { if (user != null && !guest) SavedVideos.refresh() }
@@ -146,6 +156,7 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
         LocalAddAccount provides addAccount,
         LocalOpenRelated provides openRelated,
         LocalOpenSubscribedChannels provides openSubscribedChannels,
+        LocalOpenSettings provides openSettings,
     ) {
         NavHost(
             navController = nav,
@@ -184,6 +195,8 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
             composable<SubscribedChannelsRoute> {
                 ui.SubscribedChannels(viewModel<SubscribedChannelsViewModel>(), onOpen = openChannel, onBack = { nav.popBackStack() })
             }
+            // Na TV, os Ajustes são uma página aberta pelo menu da foto (1.0.23); no celular, uma aba.
+            composable<SettingsRoute> { settings() }
             composable<SubscribedPlaylistsRoute> {
                 ui.SubscribedPlaylists(viewModel<SubscribedPlaylistsViewModel>(), onOpen = openPlaylist, onBack = { nav.popBackStack() })
             }
@@ -261,13 +274,7 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
                                 )
                                 HomeTab.PLAYLISTS -> ui.Playlists(viewModel<PlaylistsViewModel>(), onOpen = openPlaylist)
                                 HomeTab.HISTORY -> ui.History(viewModel<HistoryViewModel>(), onPlay = play, onOpenChannel = openChannel)
-                                HomeTab.SETTINGS -> ui.Settings(
-                                    vm = viewModel<SettingsViewModel>(),
-                                    onOpenPlaylists = { nav.navigate(SubscribedPlaylistsRoute) { launchSingleTop = true } },
-                                    onOpenTopics = { nav.navigate(TopicsRoute(firstRun = false)) },
-                                    onOpenTopicLists = { nav.navigate(TopicListsRoute) { launchSingleTop = true } },
-                                    onAddAccount = addAccount,
-                                )
+                                HomeTab.SETTINGS -> settings()
                             }
                         }
                     }

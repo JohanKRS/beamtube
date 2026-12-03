@@ -27,6 +27,7 @@ import ytslim.data.Users
 import ytslim.data.Video
 import ytslim.ui.ChannelViewModel
 import ytslim.ui.HomeTab
+import ytslim.ui.LocalOpenSettings
 import ytslim.ui.LocalOpenSubscribedChannels
 import ytslim.ui.Subscription
 import ytslim.ui.UiState
@@ -103,6 +104,35 @@ class SubscribedChannelsFocusTest {
         compose.onNodeWithContentDescription(PHOTO).requestFocus()
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasText("Subscribed channels")).fetchSemanticsNodes().isEmpty())
+        assertTrue(compose.onAllNodes(androidx.compose.ui.test.hasText("Settings")).fetchSemanticsNodes().isEmpty())
+    }
+
+    /** Os Ajustes saíram da fileira de abas para a última linha do menu da foto (1.0.23, pedido do Johan). */
+    @Test
+    fun theSettingsAreTheLastLineOfThePhotoMenu() {
+        val me = User(Users.LEGACY, name = "Johan")
+        Users.show(me, listOf(me, User("1", name = "Maria")))
+        var opened = 0
+        compose.setContent {
+            CompositionLocalProvider(LocalOpenSettings provides { opened++ }) {
+                TvUi.Theme {
+                    TvUi.Home(HomeTab.SUBSCRIPTIONS, onTab = {}, onReload = {}) {
+                        TvUi.VideoGrid(VideoListContent(videos, hasMore = false, loadingMore = false), "", {}, {}, null, takeFocus = true, onFocusTaken = {})
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Settings").assertDoesNotExist()
+        compose.onNodeWithContentDescription(PHOTO).requestFocus()
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        val add = compose.onNodeWithText("+ Add account").fetchSemanticsNode().boundsInRoot
+        val settings = compose.onNodeWithText("Settings").fetchSemanticsNode().boundsInRoot
+        assertTrue(settings.top >= add.bottom)
+        compose.onNodeWithText("Settings").requestFocus()
+        compose.onNodeWithText("Settings").performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.waitForIdle()
+        assertEquals(1, opened)
     }
 
     @Test
