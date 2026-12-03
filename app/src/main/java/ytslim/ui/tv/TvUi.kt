@@ -64,7 +64,7 @@ import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.MusicVideo
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Subscriptions
@@ -519,7 +519,7 @@ object TvUi : Screens {
         HomeTab.SUBSCRIPTIONS to Icons.Outlined.Subscriptions,
         HomeTab.RECOMMENDED to Icons.Outlined.Explore,
         HomeTab.EXPLORE to Icons.Outlined.GridView,
-        HomeTab.MUSIC to Icons.Outlined.MusicVideo,
+        HomeTab.MUSIC to Icons.Outlined.MusicNote,
         HomeTab.PLAYLISTS to Icons.AutoMirrored.Outlined.PlaylistPlay,
         HomeTab.HISTORY to Icons.Outlined.History,
     )
@@ -1291,19 +1291,8 @@ object TvUi : Screens {
                     }
                 }
             } else {
-                MusicGrid(shelf.fromHistory.orEmpty(), onNearEnd = {}, onPlay, onOpenChannel) {
-                    item(span = { GridItemSpan(maxLineSpan) }, contentType = "hint") {
-                        Text(
-                            stringResource(R.string.music_hint),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = Look.Sub,
-                            modifier = Modifier.padding(start = 16.dp, top = 4.dp),
-                        )
-                    }
-                    if (!shelf.fromHistory.isNullOrEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }, contentType = "title") { SectionTitle(stringResource(R.string.music_from_history)) }
-                    }
-                }
+                // Antes de buscar, os clipes do Histórico, sem título nem texto (pedido do Johan, 2026-12-03).
+                MusicGrid(shelf.fromHistory.orEmpty(), onNearEnd = {}, onPlay, onOpenChannel)
             }
         }
     }
@@ -1315,7 +1304,7 @@ object TvUi : Screens {
         onNearEnd: () -> Unit,
         onPlay: (Video) -> Unit,
         onOpenChannel: (Channel) -> Unit,
-        header: LazyGridScope.() -> Unit,
+        header: LazyGridScope.() -> Unit = {},
     ) {
         val grid = rememberLazyGridState()
         NearEnd(grid, videos.size, onNearEnd)

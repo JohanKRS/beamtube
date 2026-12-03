@@ -283,6 +283,18 @@
                     android:scaleType="fitCenter"
                     android:tint="@color/player_on_light" />
 
+                <!--
+                  Celular e tablet, numa sequência (a rádio da Music ou uma playlist): pula para o
+                  próximo agora. Na TV, quem faz isso é a fileira "Up next".
+                -->
+                <ImageButton
+                    android:id="@+id/player_next"
+                    style="@style/PlayerButton"
+                    android:layout_marginStart="2dp"
+                    android:contentDescription="@string/player_next"
+                    android:src="@drawable/ic_skip_next"
+                    android:visibility="gone" />
+
                 <TextView
                     android:id="@id/exo_position"
                     style="@style/PlayerTime"

@@ -174,6 +174,8 @@ class SideMenuFocusTest {
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertEquals(HomeTab.RECOMMENDED, tab)
         press(KeyEvent.KEYCODE_DPAD_DOWN, times = 2)
+        assertEquals(HomeTab.MUSIC, tab)
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertEquals(HomeTab.PLAYLISTS, tab)
         // Os Ajustes ficam no pé do menu, depois do Histórico.
         press(KeyEvent.KEYCODE_DPAD_DOWN, times = 2)

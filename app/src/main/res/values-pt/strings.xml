@@ -16,8 +16,6 @@
     <string name="tab_explore">Explorar</string>
     <string name="tab_music">Música</string>
     <string name="music_search_hint">Busque um clipe ou artista</string>
-    <string name="music_from_history">Do seu histórico</string>
-    <string name="music_hint">Escolha um clipe e o BeamTube segue tocando outros parecidos, só com vídeo.</string>
     <string name="player_next">Próximo clipe</string>
     <string name="tab_search">Buscar</string>
     <string name="tab_playlists">Playlists</string>

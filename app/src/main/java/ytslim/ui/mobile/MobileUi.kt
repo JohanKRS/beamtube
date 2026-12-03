@@ -86,7 +86,7 @@ import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.MusicVideo
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Subscriptions
@@ -590,25 +590,24 @@ object MobileUi : Screens {
     private data class TabInfo(val tab: HomeTab, val label: Int, val icon: ImageVector)
 
     /**
-     * As abas da barra de baixo, na ordem do deslizar de lado: a Music logo depois da Explore e as
-     * Playlists por último (pedido do Johan, 2026-12-03). A Busca abre pela lupa da barra de cima,
-     * o Histórico pelo ícone ao lado do nome "Playlists" e as Configurações pelo menu da foto do
-     * usuário, também em cima. O convidado só tem a busca ([homeTabs]).
+     * As abas da barra de baixo, na ordem do deslizar de lado: a Music logo depois da Explore
+     * (pedido do Johan, 2026-12-03; com ela são seis ícones, uns 68 dp cada no celular). A Busca
+     * abre pela lupa da barra de cima e as Configurações pelo menu da foto do usuário, também em
+     * cima. O convidado só tem a busca ([homeTabs]).
      */
     private val tabs = listOf(
         TabInfo(HomeTab.SUBSCRIPTIONS, R.string.tab_subscriptions, Icons.Outlined.Subscriptions),
         TabInfo(HomeTab.RECOMMENDED, R.string.tab_recommended, Icons.Outlined.Explore),
         TabInfo(HomeTab.EXPLORE, R.string.tab_explore, Icons.Outlined.GridView),
-        TabInfo(HomeTab.MUSIC, R.string.tab_music, Icons.Outlined.MusicVideo),
+        TabInfo(HomeTab.MUSIC, R.string.tab_music, Icons.Outlined.MusicNote),
         TabInfo(HomeTab.PLAYLISTS, R.string.tab_playlists, Icons.AutoMirrored.Outlined.PlaylistPlay),
+        TabInfo(HomeTab.HISTORY, R.string.tab_history, Icons.Outlined.History),
     )
     /** No trilho lateral (tela deitada) cabe a Busca também. */
     private val railTabs = tabs.take(4) + TabInfo(HomeTab.SEARCH, R.string.tab_search, Icons.Outlined.Search) + tabs.drop(4)
 
     /** Os títulos da barra de cima, inclusive das telas que não estão nas barras de abas. */
-    private val titles = railTabs +
-        TabInfo(HomeTab.HISTORY, R.string.tab_history, Icons.Outlined.History) +
-        TabInfo(HomeTab.SETTINGS, R.string.tab_settings, Icons.Outlined.Tune)
+    private val titles = railTabs + TabInfo(HomeTab.SETTINGS, R.string.tab_settings, Icons.Outlined.Tune)
 
     @Composable
     override fun Home(tab: HomeTab, onTab: (HomeTab) -> Unit, onReload: (HomeTab) -> Unit, content: @Composable (HomeTab) -> Unit) {
@@ -675,7 +674,7 @@ object MobileUi : Screens {
                     }
                 },
             ) {
-                val back = !searchOnly && (tab == HomeTab.SETTINGS || tab == HomeTab.HISTORY || (tab == HomeTab.SEARCH && !rail))
+                val back = !searchOnly && (tab == HomeTab.SETTINGS || (tab == HomeTab.SEARCH && !rail))
                 if (back) BackButton { onTab(lastTab) } else Spacer(Modifier.width(8.dp))
                 Row(Modifier.weight(1f).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -687,7 +686,6 @@ object MobileUi : Screens {
                     )
                     if (tab == HomeTab.EXPLORE) FilterToggle(exploreFilters)
                     if (tab == HomeTab.SUBSCRIPTIONS) ChannelsButton()
-                    if (tab == HomeTab.PLAYLISTS && HomeTab.HISTORY in allowed) HistoryButton { onTab(HomeTab.HISTORY) }
                 }
                 if (!aside && !rail && tab != HomeTab.SEARCH) {
                     IconButton(onClick = { onTab(HomeTab.SEARCH) }) {
@@ -743,23 +741,6 @@ object MobileUi : Screens {
             Icon(
                 Icons.Outlined.Groups,
                 contentDescription = stringResource(R.string.subscribed_channels),
-                tint = Look.Sub,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-    }
-
-    /**
-     * O Histórico, logo depois do nome "Playlists" na barra de cima (pedido do Johan, 2026-12-03:
-     * a Music entrou na barra de baixo e o Histórico saiu dela, no mesmo jeito dos canais inscritos
-     * ao lado de "Subscriptions").
-     */
-    @Composable
-    private fun HistoryButton(onClick: () -> Unit) {
-        IconButton(onClick = onClick, modifier = Modifier.padding(start = 2.dp)) {
-            Icon(
-                Icons.Outlined.History,
-                contentDescription = stringResource(R.string.tab_history),
                 tint = Look.Sub,
                 modifier = Modifier.size(22.dp),
             )
@@ -1298,22 +1279,14 @@ object MobileUi : Screens {
                             }
                         }
                     }
-                    else -> MusicGrid(shelf.fromHistory.orEmpty(), loadingMore = false, onNearEnd = {}, onPlay, onOpenChannel) {
-                        item(span = { GridItemSpan(maxLineSpan) }, contentType = "hint") {
-                            Text(stringResource(R.string.music_hint), style = TypeScale.bodyMedium, color = Look.Sub, modifier = Modifier.padding(top = 4.dp))
-                        }
-                        if (!shelf.fromHistory.isNullOrEmpty()) {
-                            item(span = { GridItemSpan(maxLineSpan) }, contentType = "title") {
-                                Text(stringResource(R.string.music_from_history), style = SettingsTitleStyle, color = Look.Sub, modifier = Modifier.padding(top = 8.dp))
-                            }
-                        }
-                    }
+                    // Antes de buscar, os clipes do Histórico, sem título nem texto (pedido do Johan, 2026-12-03).
+                    else -> MusicGrid(shelf.fromHistory.orEmpty(), loadingMore = false, onNearEnd = {}, onPlay, onOpenChannel)
                 }
             }
         }
     }
 
-    /** Os clipes da Music, com o [header] em cima (a dica e o título do Histórico, ou o "nada achado"). */
+    /** Os clipes da Music, com o [header] em cima (o "nada achado" de uma busca). */
     @Composable
     private fun MusicGrid(
         videos: List<Video>,
@@ -1321,7 +1294,7 @@ object MobileUi : Screens {
         onNearEnd: () -> Unit,
         onPlay: (Video) -> Unit,
         onOpenChannel: (Channel) -> Unit,
-        header: LazyGridScope.() -> Unit,
+        header: LazyGridScope.() -> Unit = {},
     ) {
         val grid = rememberLazyGridState()
         NearEnd(grid, videos.size, onNearEnd)

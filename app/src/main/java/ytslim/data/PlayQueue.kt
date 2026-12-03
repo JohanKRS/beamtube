@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.asStateFlow
  * lista quando acaba. Quantos ainda tocam ([left]) se escolhe só no player, no painel do modo
  * dormir; cada sequência começa com todos. Abrir um vídeo de qualquer outro lugar limpa a sequência.
  *
+ * Um clipe aberto pela aba Music começa uma rádio ([startRadio], [MusicRadio]): a mesma sequência,
+ * com o mesmo limite, mas sem fim.
+ *
  * Usado só na thread da tela.
  */
 object PlayQueue {
@@ -23,6 +26,12 @@ object PlayQueue {
 
     /** A última página lida da playlist, para buscar mais vídeos quando os da fila acabarem. */
     private var page: VideoPage? = null
+
+    /** A rádio de clipes, quando a sequência veio da aba Music. */
+    private var radio: MusicRadio? = null
+
+    /** A sequência é a rádio da aba Music. */
+    val isRadio: Boolean get() = radio != null
 
     private val _active = MutableStateFlow(false)
     /** O vídeo atual faz parte de uma sequência (veio da página de uma playlist)? */
@@ -48,10 +57,18 @@ object PlayQueue {
         _active.value = true
     }
 
+    /** Começa a rádio de clipes a partir de [seed] (a aba Music). */
+    fun startRadio(seed: Video) {
+        clear()
+        radio = MusicRadio(seed, YouTubeMusicRadio) { SettingsRepository.current().filters }
+        _active.value = true
+    }
+
     fun clear() {
         upcoming.clear()
         seen.clear()
         page = null
+        radio = null
         _active.value = false
         _left.value = ALL
     }
@@ -74,6 +91,11 @@ object PlayQueue {
             if (left == 0) return null
             if (left != ALL) _left.value = left - 1
         }
+        radio?.let { current ->
+            val video = current.next()
+            // Outra sequência começou (ou esta foi limpa) enquanto a rádio respondia.
+            return if (radio === current) video else null
+        }
         while (upcoming.isEmpty()) {
             val current = page ?: break
             val more = runCatching { LibraryRepository.more(current) }.getOrNull() ?: break
@@ -91,7 +113,31 @@ object PlayQueue {
      */
     fun peek(): Video? {
         if (!_active.value || _left.value == 0) return null
+        radio?.let { return it.upcoming.firstOrNull() }
         return upcoming.firstOrNull()
+    }
+
+    /**
+     * Na rádio, deixa [count] clipes escolhidos e conferidos (imagem parada fora) e devolve os
+     * próximos, na ordem: a fileira "Up next" da TV e o próximo resolvido antes do fim. Fora da
+     * rádio, null.
+     */
+    suspend fun radioUpcoming(count: Int): List<Video>? {
+        val current = radio ?: return null
+        current.prepare(count)
+        return if (radio === current) current.upcoming else null
+    }
+
+    /**
+     * Na rádio, pula para [video], um dos próximos (escolhido na fileira "Up next"): a rádio segue
+     * a partir dele. false se ele não é da fila (aí ele toca sozinho, como antes).
+     */
+    fun jumpTo(video: Video): Boolean {
+        val current = radio ?: return false
+        if (!current.jumpTo(video)) return false
+        val left = _left.value
+        if (left != ALL && left > 0) _left.value = left - 1
+        return true
     }
 
     /** Agendados ainda não têm o que tocar. */

@@ -17,8 +17,6 @@
     <string name="tab_explore">Explore</string>
     <string name="tab_music">Music</string>
     <string name="music_search_hint">Search a music video or artist</string>
-    <string name="music_from_history">From your history</string>
-    <string name="music_hint">Pick a music video and BeamTube keeps playing similar ones, only with video.</string>
     <string name="player_next">Next music video</string>
     <string name="tab_search">Search</string>
     <string name="tab_playlists">Playlists</string>
