@@ -18,8 +18,11 @@ object PlayQueue {
     /** [left] sem limite: toca até a playlist acabar. */
     const val ALL = -1
 
-    /** As opções do painel, em ordem. */
-    val CHOICES = listOf(0, 1, 2, 3, 4, 5, ALL)
+    /**
+     * As opções do painel, da esquerda para a direita: da mais longa à mais curta, como o brilho, que
+     * escurece para a direita (1.0.24, pedido do Johan; até a 1.0.23 iam de None a All).
+     */
+    val CHOICES = listOf(ALL, 5, 4, 3, 2, 1, 0)
 
     private val upcoming = ArrayDeque<Video>()
     private val seen = HashSet<String>()

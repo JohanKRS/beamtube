@@ -3,8 +3,9 @@
 
 O desenho é a marca aprovada pelo Johan em 2026-11-13: a fresta de luz e o facho que sai dela para
 a direita, com a poeira passando na frente da luz ("como a poeirinha na frente do brilho da TV de
-noite"). No ícone, o facho vai até a borda (a opção C dos estudos), e desde 2026-11-29 a fresta
-fica um pouco à esquerda do centro, com a marca maior (ver ICON_ZOOM). No banner da TV, o facho
+noite"). No ícone, o facho vai até a borda (a opção C dos estudos). Desde a 1.0.24 o ícone do celular
+e do tablet tem o nome, "beam" em cima de "tube", no facho ao lado da fresta (Mark, a opção B3); o
+monocromático e o da notificação continuam só com a marca, na posição de ICON_ZOOM. No banner da TV, o facho
 atravessa o nome, "beamtube" em dois pesos da Outfit, com as letras acesas do lado da luz. Só as cores mudam de um ícone para o outro. A poeira sai de uma semente fixa: o
 desenho é sempre o mesmo.
 
@@ -265,32 +266,153 @@ def icon_specks():
     return out
 
 
-class Mark:
-    """A marca do ícone, nas medidas da grade de 108 com a fresta no centro: o brilho, o facho, e por
-    cima a poeira, a fresta e o miolo dela (top). O ícone aplica a posição (placement) por fora."""
+# O ícone com o nome (1.0.24, a opção B3 escolhida pelo Johan em 2026-12-03: "uma palavra em cima da
+# outra, na parte da faixa de luz"): "beam" em cima de "tube" ao lado da fresta, que fica da altura
+# das duas linhas, como o banner da TV dobrado em dois. Tudo centrado no ícone, com a mesma margem da
+# borda à fresta e do fim do nome à borda. Medidas na grade de 108 do ícone adaptativo, já na posição
+# final (sem ICON_ZOOM). "tube" vai na Medium, e não na Light do banner: no tamanho real a letra fina
+# sumia no facho. O facho fica mais fraco que o da marca sozinha, e a poeira mais apagada, para o
+# nome ler bem pequeno.
+ICON_NAME_SIZE = 17.0  # a altura da letra do nome
+ICON_NAME_LEADING = 0.88  # da linha de base de "beam" à de "tube", na altura da letra
+ICON_NAME_GAP = 0.5  # da fresta ao nome, na altura da letra
+ICON_SLIT_PAD = 0.16  # quanto a fresta passa do nome em cima e embaixo, na altura da letra
+ICON_TUBE_FONT = RES / "font/outfit_medium.ttf"
+ICON_LIGHT = 0.75  # a força do facho, perto da marca sozinha (BEAM_NEAR, BEAM_FAR)
+ICON_DUST = (24, 0.8, 0.65)  # quantos grãos, o tamanho e a força deles
+# O miolo da fresta vermelha (prata com vermelho, quase branco): mais perto do vermelho e mais fraco
+# que o das frestas claras, que ficava claro demais ("muito claro ali", 2026-12-03). Mistura com o
+# branco e opacidade; vale também para o banner da TV.
+RED_CORE = (0.3, 0.55)
+LIGHT_CORE = (0.6, 0.8)
 
-    def __init__(self, light, glow, slit=None):
-        core = mix(slit or light, "#FFFFFF", 0.6)
+
+def core_of(slit, light):
+    """O miolo da fresta: (cor, opacidade)."""
+    mix_white, alpha = RED_CORE if slit != light else LIGHT_CORE
+    return mix(slit, "#FFFFFF", mix_white), alpha
+
+
+def text_bounds(text, font_path, size, spacing):
+    """A tinta de um trecho do nome com a linha de base em 0: (x0, topo, x1, base), com o y para baixo."""
+    from fontTools.pens.boundsPen import BoundsPen
+    font = TTFont(font_path)
+    face = hb.Face(Path(font_path).read_bytes())
+    buf = hb.Buffer()
+    buf.add_str(text)
+    buf.guess_segment_properties()
+    hb.shape(hb.Font(face), buf, {"kern": True, "liga": True})
+    glyphs, order, scale = font.getGlyphSet(), font.getGlyphOrder(), size / font["head"].unitsPerEm
+    pen = BoundsPen(glyphs)
+    pen_x = 0.0
+    for info, pos in zip(buf.glyph_infos, buf.glyph_positions):
+        glyphs[order[info.codepoint]].draw(TransformPen(pen, (scale, 0, 0, -scale, pen_x, 0)))
+        pen_x += pos.x_advance * scale + spacing
+    return pen.bounds
+
+
+def beam_specks(x0, x1, top, bottom, count, unit, seed=13):
+    """A poeira dentro de um facho de x0 a x1 (top e bottom: as bordas em cada x), como a de
+    icon_specks: em grupinhos, sem encostar um no outro e mais fraca longe da fresta e nas bordas."""
+    rng = random.Random(seed)
+    out, span = [], x1 - x0
+    centers = [(x0 + span * rng.uniform(0.1, 0.8), rng.uniform(0.25, 0.75)) for _ in range(3)]
+    tries = 0
+    while len(out) < count and tries < count * 60:
+        tries += 1
+        if rng.random() < 0.5:
+            cx, cv = rng.choice(centers)
+            x = rng.gauss(cx, span * 0.07)
+            v = cv + rng.gauss(0, 0.16)
+        else:
+            x = x0 + span * rng.random() ** 1.15
+            v = rng.random()
+        if not (x0 + 2 * unit <= x <= x1) or not (0.06 <= v <= 0.94):
+            continue
+        y = top(x) + (bottom(x) - top(x)) * v
+        if any((x - px) ** 2 + (y - py) ** 2 < (2.2 * unit) ** 2 for _, px, py, _, _ in out):
+            continue
+        t = (x - x0) / span
+        fall = max(0.35, 1 - 0.6 * t) * min(1.0, 0.5 + min(v, 1 - v) * 4)
+        k = rng.random()
+        if k < 0.5:
+            o = rng.choice([0.45, 0.6, 0.8, 1.0]) * rng.uniform(0.85, 1.0)
+            out.append(("dot", x, y, rng.uniform(0.55, 1.25) * unit, min(1, o * fall * 1.1)))
+        elif k < 0.86:
+            out.append(("soft", x, y, rng.uniform(2.0, 3.8) * unit, rng.uniform(0.45, 0.8) * fall))
+        else:
+            out.append(("soft", x, y, rng.uniform(5, 8.5) * unit, rng.uniform(0.18, 0.3) * fall))
+    return out
+
+
+def word_parts(letters):
+    """As cores de "beam" e de "tube" (começo e fim de cada uma) a partir das letras da PALETTE."""
+    if len(letters) == 4:
+        return (letters[0], letters[1]), (letters[2], letters[3])
+    first, middle, last = letters
+    return (first, middle), (middle, last)
+
+
+class Mark:
+    """O desenho do ícone, na grade de 108 e já na posição final: o brilho, o facho, e por cima a
+    poeira, a fresta com o miolo e o nome (top)."""
+
+    def __init__(self, light, glow, letters, slit=None):
+        slit = slit or light
+        size, spacing = ICON_NAME_SIZE, -0.02 * ICON_NAME_SIZE
+        beam_ink = text_bounds("beam", NAME[0][1], size, spacing)
+        tube_ink = text_bounds("tube", ICON_TUBE_FONT, size, spacing)
+        line = ICON_NAME_LEADING * size
+        rise = -beam_ink[1]  # do topo do "b" à linha de base
+        block = rise + line + max(tube_ink[3], 0)
+        text_w = max(beam_ink[2] - beam_ink[0], tube_ink[2] - tube_ink[0])
+        slit_h = block + 2 * ICON_SLIT_PAD * size
+        slit_w = 6.0 * slit_h / 44  # a proporção da fresta da marca
+        gap = ICON_NAME_GAP * size
+        sx0 = 54 - (slit_w + gap + text_w) / 2
+        sx1, sy0, sy1 = sx0 + slit_w, 54 - slit_h / 2, 54 + slit_h / 2
+        tx = sx1 + gap
+        base1 = 54 - block / 2 + rise
+        self.name_box = (tx, base1 - rise, tx + text_w, base1 + line)
+        k = slit_h / 44  # a escala da marca sozinha, com a fresta de 44
+        cy = 54.0
         cone = mix(light, glow, 0.5)
         dust = mix(light, "#FFFFFF", 0.5)
-        cx, cy, rx, ry = BLOOM
-        self.bloom = ellipse(cx, cy, rx, ry, [(0, glow, 0.55), (0.45, glow, 0.18), (1, glow, 0.0)])
-        x0 = SLIT[2]
-        half0 = (SLIT[3] - SLIT[1]) / 2 - 1.0
-        half1 = half0 + (BEAM_END - x0) * BEAM_SPREAD
+        rx, ry = BLOOM[2:]
+        self.bloom = ellipse((sx0 + sx1) / 2, cy, rx * k, ry * k, [(0, glow, 0.55), (0.45, glow, 0.18), (1, glow, 0.0)])
+        half0 = slit_h / 2 - k
+        end, edge = 110.0, 90.0
+        half1 = half0 + (end - sx1) * BEAM_SPREAD
         w0, w1 = ICON_BEAM_SOFT
-        # A luz cai de BEAM_NEAR junto da fresta a BEAM_FAR na borda direita visível do ícone, e o
-        # facho passa dela: chega inteiro à borda, em qualquer recorte.
-        self.beam = Beam(cone, x0 - 0.5, BEAM_END,
-                         (cy - half0 - 1.4, cy - half1 - 2.5), (cy + half0 + 1.4, cy + half1 + 2.5),
+        w0, w1 = w0 * k, w1 * max(k, 0.8)
+        near, far = BEAM_NEAR * ICON_LIGHT, BEAM_FAR * ICON_LIGHT
+        self.beam = Beam(cone, sx1 - 0.5 * k, end,
+                         (cy - half0 - 1.4 * k, cy - half1 - 2.5 * k), (cy + half0 + 1.4 * k, cy + half1 + 2.5 * k),
                          (0.15 * w0, 0.15 * w1), (1.15 * w0, 1.15 * w1),
-                         [(x0, BEAM_NEAR), (x0 + (ICON_EDGE - x0) * 0.45, (BEAM_NEAR + BEAM_FAR) / 2 * 0.92),
-                          (ICON_EDGE, BEAM_FAR), (BEAM_END, BEAM_FAR * 0.45)])
+                         [(sx1, near), (sx1 + (edge - sx1) * 0.45, (near + far) / 2 * 0.92), (edge, far), (end, far * 0.45)])
+        # A poeira: atrás do nome só os grãos pequenos (as letras ficam por cima), os discos grandes
+        # ficam fora dele.
+        count, unit, strength = ICON_DUST
+        top = lambda x: cy - (half0 + (x - sx1) * BEAM_SPREAD) + k
+        bottom = lambda x: cy + (half0 + (x - sx1) * BEAM_SPREAD) - k
+        ax0, ay0, ax1, ay1 = self.name_box
+        specks = [s for s in beam_specks(sx1 + 0.5, edge, top, bottom, count * 6, unit)
+                  if s[3] <= 2.6 or not (ax0 - s[3] - 1 <= s[1] <= ax1 + s[3] + 1 and ay0 - s[3] - 1 <= s[2] <= ay1 + s[3] + 1)]
+        specks = [(kind, x, y, r, o * strength) for kind, x, y, r, o in specks[:count]]
+        core, core_alpha = core_of(slit, light)
+        cw, inset = slit_w * 0.2, slit_h * 3 / 44
+        ccx = (sx0 + sx1) / 2
         self.top = [
-            *speck_shapes(icon_specks(), dust),
-            Shape(rounded(*SLIT), ("solid", slit or light, 1.0)),
-            Shape(rounded(*CORE), ("linear", 54, CORE[1], 54, CORE[3], [(0, core, 0.0), (0.25, core, 0.8), (0.75, core, 0.8), (1, core, 0.0)])),
+            *speck_shapes(specks, dust),
+            Shape(rounded(sx0, sy0, sx1, sy1, slit_w / 6), ("solid", slit, 1.0)),
+            Shape(rounded(ccx - cw / 2, sy0 + inset, ccx + cw / 2, sy1 - inset, 0.6 * k),
+                  ("linear", ccx, sy0 + inset, ccx, sy1 - inset, [(0, core, 0.0), (0.25, core, core_alpha), (0.75, core, core_alpha), (1, core, 0.0)])),
         ]
+        for (text, font, baseline, ink), (start, stop) in zip(
+                (("beam", NAME[0][1], base1, beam_ink), ("tube", ICON_TUBE_FONT, base1 + line, tube_ink)), word_parts(letters)):
+            x = tx - ink[0]
+            d, width = text_run(text, font, size, x, baseline, spacing)
+            self.top.append(Shape(d, ("linear", x, 0, x + width, 0, [(0, start, 1.0), (1, stop, 1.0)])))
 
 
 def text_run(text, font_path, size, x, baseline, spacing):
@@ -585,16 +707,12 @@ class Lockup:
     o nome (word, "beam" e "tube"), e onde o nome termina (text_end)."""
 
     def __init__(self, light, glow, letters, slit=None):
-        core = mix(slit or light, "#FFFFFF", 0.6)
+        core, core_alpha = core_of(slit or light, light)
         cone = mix(light, glow, 0.5)
         dust = mix(light, "#FFFFFF", 0.5)
         # Três cores: um degradê só, do começo de "beam" ao fim de "tube". Quatro: cada parte com o
         # seu (o começo e o fim de "beam", depois os de "tube"), para as duas partes em cores diferentes.
-        if len(letters) == 4:
-            parts = ((letters[0], letters[1]), (letters[2], letters[3]))
-        else:
-            first, middle, last = letters
-            parts = ((first, middle), (middle, last))
+        parts = word_parts(letters)
         spacing = -0.02 * LOCKUP_TEXT_SIZE
         self.word, x = [], LOCKUP_TEXT_X
         for (text, font), (start, end) in zip(NAME, parts):
@@ -613,7 +731,7 @@ class Lockup:
         self.specks = speck_shapes(lockup_specks(), dust)
         self.slit = [
             Shape(rounded(*LOCKUP_SLIT), ("solid", slit or light, 1.0)),
-            Shape(rounded(*LOCKUP_CORE), ("linear", 158, LOCKUP_CORE[1], 158, LOCKUP_CORE[3], [(0, core, 0.0), (0.25, core, 0.8), (0.75, core, 0.8), (1, core, 0.0)])),
+            Shape(rounded(*LOCKUP_CORE), ("linear", 158, LOCKUP_CORE[1], 158, LOCKUP_CORE[3], [(0, core, 0.0), (0.25, core, core_alpha), (0.75, core, core_alpha), (1, core, 0.0)])),
         ]
 
 
@@ -702,14 +820,12 @@ def icon_float(key, size=ICON_PX):
     top, bottom, diagonal, light, glow, letters = PALETTE[key]
     units = (np.arange(size) + 0.5) * 108.0 / size
     X, Y = np.meshgrid(units, units)
-    tx, ty, zoom = placement()
-    MX, MY = (X - tx) / zoom, (Y - ty) / zoom
     img = np.zeros((size, size, 4))
-    mark = Mark(light, glow, SLIT_COLOR.get(key))
-    radial(img, mark.bloom, MX, MY)
-    paint(img, mark.beam.color, mark.beam.alpha(MX, MY))
+    mark = Mark(light, glow, letters, SLIT_COLOR.get(key))
+    radial(img, mark.bloom, X, Y)
+    paint(img, mark.beam.color, mark.beam.alpha(X, Y))
     defs = []
-    cairo_layer(img, f'<g transform="{svg_placed()}">{svg_shapes(mark.top, defs, "t")}</g>', defs, (0, 0, 108, 108))
+    cairo_layer(img, svg_shapes(mark.top, defs, "t"), defs, (0, 0, 108, 108))
     return img
 
 

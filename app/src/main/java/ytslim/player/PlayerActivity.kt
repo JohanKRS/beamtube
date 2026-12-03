@@ -624,7 +624,8 @@ class PlayerActivity : ComponentActivity() {
         qualityButton.visibility = if (quality.heights.isEmpty()) View.GONE else View.VISIBLE
         qualityButton.text = quality.playing?.let { getString(R.string.player_quality_height, it) }
             ?: getString(R.string.player_quality_auto)
-        qualityButton.setTextColor(color(if (quality.manual != null) R.color.player_accent else R.color.player_icon))
+        // Escolhida à mão: na cor de destaque, como a legenda ligada (player_icon_tint).
+        qualityButton.isActivated = quality.manual != null
         if (quality.heights != qualityHeights) {
             qualityHeights = quality.heights
             qualityRow.removeAllViews()
@@ -697,8 +698,9 @@ class PlayerActivity : ComponentActivity() {
 
     /**
      * Na TV, o painel de dormir são linhas "nome ‹ valor ›" ([SleepRows]) no lugar da grade: de cima
-     * para baixo, "When done", "Then play" e o brilho, que fica mais perto da lua. Em cada linha, os
-     * valores crescem para a direita (mais claro, mais vídeos).
+     * para baixo, "When done", "Then play" e o brilho, que fica mais perto da lua. Em cada linha, a
+     * direita diminui: o brilho desde a 1.0.23 e, desde a 1.0.24, também os vídeos da playlist (All,
+     * 5, 4… None; pedido do Johan: "que nem o percentual diminui para a direita").
      */
     private fun buildSleepRows() {
         listOf(brightnessRow, queueRow, endRow).forEach { (it.parent as View).visibility = View.GONE }
@@ -755,7 +757,10 @@ class PlayerActivity : ComponentActivity() {
     private fun renderSleep() {
         if (!::sleepPanel.isInitialized) return
         val limited = PlayQueue.active.value && PlayQueue.left.value != PlayQueue.ALL
-        sleepButton.setActive(brightness < 100 || turnOffWhenDone || limited)
+        // A lua na cor de destaque só com o modo dormir em uso neste vídeo: o brilho baixo ou o limite
+        // da playlist (1.0.24, pedido do Johan: ela ficava sempre acesa). O "When done: Turn off" fica
+        // guardado e vale sempre, então não acende a lua; como a legenda, que só acende ligada.
+        sleepButton.setActive(brightness < 100 || limited)
         if (!touch) {
             // TV: as linhas. "Then play" só numa sequência, e "When done" só com a ação de dormir do sistema.
             brightnessLine?.select(brightness)
@@ -1827,8 +1832,8 @@ class PlayerActivity : ComponentActivity() {
             .withEndAction { seekBadge.visibility = View.GONE }
     }
 
+    /** Ligado: o ícone na cor de destaque, sem fundo (player_icon_tint). */
     private fun ImageButton.setActive(active: Boolean) {
-        setColorFilter(color(if (active) R.color.player_accent else R.color.player_icon))
         isActivated = active
     }
 
@@ -1893,7 +1898,11 @@ class PlayerActivity : ComponentActivity() {
         actions = playerView.findViewById(R.id.player_actions)
         likeButton = playerView.findViewById(R.id.player_like)
         dislikeButton = playerView.findViewById(R.id.player_dislike)
-        channelButton = playerView.findViewById(R.id.player_channel)
+        channelButton = playerView.findViewById<TextView>(R.id.player_channel).apply {
+            // O foco cresce a partir do começo do nome, que fica alinhado com o título (player_focus_grow).
+            pivotX = paddingStart.toFloat()
+            pivotY = dp(13).toFloat()
+        }
         detailDot = playerView.findViewById(R.id.player_detail_dot)
         playPauseButton = playerView.findViewById(androidx.media3.ui.R.id.exo_play_pause)
         captionsButton = playerView.findViewById(R.id.player_captions)

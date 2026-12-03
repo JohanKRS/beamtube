@@ -7,7 +7,6 @@
 <resources>
     <color name="player_icon">#F3EFE4</color>
     <color name="player_text_secondary">#C9C6BD</color>
-    <color name="player_on_light">#18191B</color>
     <!-- O ponto do botão LIVE no ponto ao vivo: o vermelho do YouTube. -->
     <color name="player_live">#FF0000</color>
 
@@ -22,11 +21,9 @@
     <dimen name="player_title_size">15sp</dimen>
     <integer name="player_title_lines">1</integer>
     <dimen name="player_row_height">48dp</dimen>
-    <dimen name="player_play_size">38dp</dimen>
-    <dimen name="player_button_size">36dp</dimen>
+    <!-- Os botões de ícone: o desenho tem o tamanho menos o respiro dos dois lados (20 dp). -->
+    <dimen name="player_button_size">38dp</dimen>
     <dimen name="player_button_padding">9dp</dimen>
-    <dimen name="player_pill_button_size">32dp</dimen>
-    <dimen name="player_pill_button_padding">7dp</dimen>
     <!-- A linha do tempo e da barra, quando ela fica só (celular em pé e TV), e a altura da barra de tempo. -->
     <dimen name="player_bar_row_height">36dp</dimen>
     <dimen name="player_bar_row_top">4dp</dimen>
@@ -62,24 +59,32 @@
     <dimen name="player_preview_width">168dp</dimen>
     <dimen name="player_preview_height">90dp</dimen>
 
-    <!-- Botão de ícone (like, legenda, lua…). -->
+    <!--
+      Botão de ícone (tocar, like, legenda, lua…), todos do mesmo tamanho e sem fundo (1.0.24, pedido
+      do Johan: o tocar era um círculo claro, a legenda acendia um círculo, a resolução tinha um
+      retângulo e o foco punha um anel). O foco, o toque e o ligado só mudam a cor do ícone
+      (player_icon_tint); na TV o foco também cresce um pouco (player_focus_grow).
+    -->
     <style name="PlayerButton">
         <item name="android:layout_width">@dimen/player_button_size</item>
         <item name="android:layout_height">@dimen/player_button_size</item>
         <item name="android:layout_marginStart">2dp</item>
         <item name="android:padding">@dimen/player_button_padding</item>
-        <item name="android:background">@drawable/player_button_bg</item>
+        <item name="android:background">@null</item>
+        <item name="android:tint">@color/player_icon_tint</item>
+        <item name="android:stateListAnimator">@animator/player_focus_grow</item>
         <item name="android:scaleType">fitCenter</item>
         <item name="android:focusable">true</item>
         <item name="android:clickable">true</item>
     </style>
 
-    <!-- Botão de ícone dentro da pílula de cima. -->
-    <style name="PlayerPillButton" parent="PlayerButton">
-        <item name="android:layout_width">@dimen/player_pill_button_size</item>
-        <item name="android:layout_height">@dimen/player_pill_button_size</item>
-        <item name="android:layout_marginStart">0dp</item>
-        <item name="android:padding">@dimen/player_pill_button_padding</item>
+    <!-- As etiquetas que são botões (a resolução, LIVE, o nome do canal): só o texto, como os ícones. -->
+    <style name="PlayerTextButton">
+        <item name="android:background">@null</item>
+        <item name="android:textColor">@color/player_icon_tint</item>
+        <item name="android:stateListAnimator">@animator/player_focus_grow</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
     </style>
 
     <!-- Painel (resolução, dormir): um cartão à direita, logo acima da ilha. -->

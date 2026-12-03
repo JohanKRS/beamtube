@@ -172,6 +172,19 @@ object ExploreRules {
     }
 
     /**
+     * Os canais sorteados que têm vídeo na tela ([videos], o que [screen] escolheu depois dos
+     * filtros), na ordem em que aparecem: a fileira de fotos ao lado dos filtros na TV (1.0.24, ideia
+     * do Johan para o espaço vazio da linha). Um canal sem vídeo que passe nos filtros fica de fora.
+     */
+    fun onScreen(draws: List<ExploreDraw>, videos: List<Video>): List<FeaturedChannel> {
+        if (draws.isEmpty() || videos.isEmpty()) return emptyList()
+        val byId = HashMap<String, FeaturedChannel>()
+        draws.forEach { draw -> draw.channels.forEach { byId.putIfAbsent(it.channel.id, it.channel) } }
+        val seen = HashSet<String>()
+        return videos.mapNotNull { v -> v.channelId?.takeIf { seen.add(it) }?.let(byId::get) }
+    }
+
+    /**
      * Só os vídeos do próprio canal (as prateleiras também mostram participações em outros
      * canais), já com o id e o nome do canal, que a página do canal não manda em cada vídeo.
      * "3Blue1Brown and PolyaMath" é do 3Blue1Brown; "Numberphile and 3Blue1Brown", não.

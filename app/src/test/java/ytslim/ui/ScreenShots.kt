@@ -304,6 +304,55 @@ class ScreenShots {
         playerShot("player-phone-accent-red")
     }
 
+    // ---- As paletas de duas cores (1.0.24, pedido do Johan), ao lado do vermelho de hoje ----
+
+    private fun paletteTv(accent: Accent, tag: String) {
+        Look.accent = accent
+        shot("palette-$tag-tv") {
+            TvUi.Theme { TvUi.Home(HomeTab.SUBSCRIPTIONS, {}, {}) { TvUi.VideoGrid(feed(), "", {}, {}, {}, takeFocus = true, onFocusTaken = {}) } }
+        }
+    }
+
+    private fun paletteTopics(accent: Accent, tag: String) {
+        Look.accent = accent
+        shot("palette-$tag-tv-topics") { TvUi.Theme { TvUi.Topics(topicsVm(lessStep = false), firstRun = true) {} } }
+    }
+
+    private fun palettePhone(accent: Accent, tag: String) {
+        Look.accent = accent
+        phoneExploreShot("palette-$tag-phone", open = true, filters = SearchFilters(duration = ytslim.data.SearchDuration.OVER_20))
+    }
+
+    private fun palettePlayer(accent: Accent, tag: String) {
+        Look.accent = accent
+        playerShot("palette-$tag-player-tv", tv = true, captions = true, quality = true)
+    }
+
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun paletteRedTv() = paletteTv(Accent.RED, "red")
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun paletteSilverRedTv() = paletteTv(Accent.SILVER_RED, "silver-red")
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun paletteWhiteRedTv() = paletteTv(Accent.WHITE_RED, "white-red")
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun paletteRedTopics() = paletteTopics(Accent.RED, "red")
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun paletteSilverRedTopics() = paletteTopics(Accent.SILVER_RED, "silver-red")
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun paletteWhiteRedTopics() = paletteTopics(Accent.WHITE_RED, "white-red")
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun paletteRedPhone() = palettePhone(Accent.RED, "red")
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun paletteSilverRedPhone() = palettePhone(Accent.SILVER_RED, "silver-red")
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun paletteWhiteRedPhone() = palettePhone(Accent.WHITE_RED, "white-red")
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun paletteRedPlayer() = palettePlayer(Accent.RED, "red")
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun paletteSilverRedPlayer() = palettePlayer(Accent.SILVER_RED, "silver-red")
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun paletteWhiteRedPlayer() = palettePlayer(Accent.WHITE_RED, "white-red")
+
+    /** As cores de destaque nos Ajustes do celular: as de duas cores numa fileira embaixo, em duas metades. */
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneSettingsAccent() {
+        Look.accent = Accent.SILVER_RED
+        shot("phone-settings-accent", action = { compose.onNode(hasScrollAction()).performScrollToKey("accent") }) {
+            MobileUi.Theme {
+                MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(SettingsViewModel(), {}, {}, {}, {}) }
+            }
+        }
+    }
+
     /** A marca como o Android a desenha: o ícone de cada cor (no recorte redondo) e o banner da TV. */
     @Test
     @Config(qualifiers = "w1060dp-h1200dp-xhdpi")
@@ -549,14 +598,31 @@ class ScreenShots {
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun tvExplore() = tvExploreShot("tv-explore")
 
-    private fun tvExploreShot(name: String) = shot(name) {
+    /** A foto de um canal da linha de cima com o foco: o nome aparece ao lado (1.0.24). */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvExploreChannelFocused() = tvExploreShot("tv-explore-channel-focused", focus = 2)
+
+    /** Os canais da Explore de mentira: os dos vídeos da grade, na ordem dela, e mais alguns sorteados. */
+    private val exploreChannels: List<ytslim.data.Channel> by lazy {
+        val onScreen = videos.drop(6).mapNotNull { v -> v.channelId?.let { it to v.channelName.orEmpty() } }.distinct()
+        val more = listOf("Steve Mould", "Tom Scott", "Real Engineering", "Stand-up Maths", "Practical Engineering", "Applied Science")
+            .map { name -> "UC" + name.filter { it.isLetterOrDigit() }.take(22) to name }
+        // Os de fora da grade não têm foto nas fotos baixadas: ficam com a inicial, como um canal sem foto.
+        onScreen.map { (id, name) -> ytslim.data.Channel(id, name, null, "avatar:$id") } + more.map { (id, name) -> ytslim.data.Channel(id, name, null, null) }
+    }
+
+    private fun tvExploreShot(name: String, focus: Int? = null) = shot(name, action = {
+        if (focus != null) {
+            compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+            compose.onNode(androidx.compose.ui.test.hasContentDescription(exploreChannels[focus].title) and hasClickAction()).requestFocus()
+        }
+    }) {
         TvUi.Theme {
             TvUi.Home(HomeTab.EXPLORE, {}, {}) {
                 Column {
-                    // Como na Explore (TvUi.Explore): os filtros à direita (1.0.22).
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        TvUi.FilterButtons(exploreFilterChoices(SearchFilters()), onChange = {})
-                    }
+                    // Como na Explore (TvUi.Explore): as fotos dos canais e os filtros à direita.
+                    TvUi.ExploreHeader(exploreChannels, exploreFilterChoices(SearchFilters()), onFilters = {}, onOpenChannel = {})
                     Spacer(Modifier.height(14.dp))
                     TvUi.VideoGrid(feed(videos.drop(6)), "", {}, {}, {}, takeFocus = false, onFocusTaken = {})
                 }
@@ -1927,12 +1993,14 @@ class ScreenShots {
         music: Boolean = false,
         /** O painel da resolução aberto, com 1080p escolhido à mão. */
         quality: Boolean = false,
+        /** O botão da barra de baixo com o foco do controle (TV), pelo id. */
+        focus: Int? = null,
     ) {
         ytslim.player.SleepBrightness.set(brightness)
         // A rádio da Music: o botão de pular aparece no celular (nada vai à rede nas fotos).
         if (music) ytslim.data.PlayQueue.startRadio(clips[1])
         try {
-            playerShotAt(name, tv, jumped, scrub, captions, hidden, live, channelFocused, captionsAtMs, rolling, loading, sleep, swipe, shelf, slim, music, quality)
+            playerShotAt(name, tv, jumped, scrub, captions, hidden, live, channelFocused, captionsAtMs, rolling, loading, sleep, swipe, shelf, slim, music, quality, focus)
         } finally {
             ytslim.player.SleepBrightness.set(100)
             ytslim.data.PlayQueue.clear()
@@ -1957,6 +2025,7 @@ class ScreenShots {
         slim: Boolean,
         music: Boolean,
         quality: Boolean,
+        focus: Int?,
     ) {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
         // O qualificador "television" não chega ao UiModeManager do Robolectric: sem isso o player
@@ -2126,6 +2195,11 @@ class ScreenShots {
         // A linha do canal como fica com a página do vídeo lida (o canal é o botão ao lado).
         playerView.findViewById<android.view.View>(ytslim.R.id.player_detail_dot)?.visibility = android.view.View.VISIBLE
         playerView.findViewById<android.widget.TextView>(ytslim.R.id.player_detail)?.text = v.published
+        if (focus != null) {
+            // Como o channelFocused: o Robolectric fica no modo de toque, onde só o foco "de toque" pega.
+            playerView.findViewById<android.view.View>(focus).apply { isFocusableInTouchMode = true }.requestFocus()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400))
+        }
         // O foco na barra, como fica com as setas (o Robolectric está no modo de toque).
         if (slim) bar.apply { isEnabled = true; isFocusable = true; isFocusableInTouchMode = true }.requestFocus()
         relayout(activity)
@@ -2136,6 +2210,8 @@ class ScreenShots {
             loadingView.drag(swipe)
             relayout(activity)
         }
+        // Sem vídeo carregado, o Media3 deixa o play desligado e apagado: na tela ele fica aceso.
+        playerView.findViewById<android.view.View>(androidx.media3.ui.R.id.exo_play_pause)?.alpha = 1f
         val view = activity.window.decorView
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         view.draw(android.graphics.Canvas(bitmap))
@@ -2269,6 +2345,27 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun playerTvSleep() = playerShot("player-tv-sleep", tv = true, sleep = true)
+
+    /** Os botões da barra de baixo, sem fundo (pedido do Johan, 2026-12-03): o foco só muda a cor do ícone. */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun playerTvFocusPlay() = playerShot("player-tv-focus-play", tv = true, captions = true, focus = androidx.media3.ui.R.id.exo_play_pause)
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun playerTvFocusCaptions() = playerShot("player-tv-focus-captions", tv = true, captions = true, focus = ytslim.R.id.player_captions)
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun playerTvFocusQuality() = playerShot("player-tv-focus-quality", tv = true, captions = true, focus = ytslim.R.id.player_quality_button)
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun playerTvFocusMoon() = playerShot("player-tv-focus-moon", tv = true, captions = true, focus = ytslim.R.id.player_sleep)
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun playerTvFocusLike() = playerShot("player-tv-focus-like", tv = true, focus = ytslim.R.id.player_like)
 
     /**
      * A resolução escolhida no vermelho (1.0.23, achado do Johan): no rosa claro da paleta nova, como

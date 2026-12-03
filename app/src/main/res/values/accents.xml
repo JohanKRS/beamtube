@@ -53,4 +53,17 @@
         <item name="beamAccentSoft">#FFDEE3ED</item>
         <item name="beamAccentFill">#FFBDC7DB</item>
     </style>
+
+    <!-- As de duas cores (1.0.24): as marcas em vermelho, o foco e o marcado em prata ou em branco. -->
+    <style name="PlayerAccent.SilverRed">
+        <item name="beamAccent">#FFFF0000</item>
+        <item name="beamAccentSoft">#FFDEE3ED</item>
+        <item name="beamAccentFill">#FFBDC7DB</item>
+    </style>
+
+    <style name="PlayerAccent.WhiteRed">
+        <item name="beamAccent">#FFFF0000</item>
+        <item name="beamAccentSoft">#FFF5F7FA</item>
+        <item name="beamAccentFill">#FFE4E7EC</item>
+    </style>
 </resources>

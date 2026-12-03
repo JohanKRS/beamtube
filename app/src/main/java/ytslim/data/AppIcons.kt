@@ -2,6 +2,7 @@ package ytslim.data
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
@@ -18,6 +19,9 @@ import ytslim.R
  * antigas que saíram das cores de destaque, mas continuam à escolha no ícone ("as antigas e as novas").
  * Por último, as prateadas com vermelho (1.0.23, pedido do Johan): prata, prata com a fresta vermelha,
  * quase branco e grafite, com o "tube" vermelho no banner da TV.
+ *
+ * O grafite é o padrão desde a 1.0.24 (pedido do Johan: "eu gostei tanto daquele banner grafite com
+ * branco e vermelho que eu quero transformar esse aí no padrão do projeto"); até então era o azul-noite.
  */
 enum class AppIcon(
     val alias: String,
@@ -46,7 +50,7 @@ enum class AppIcon(
 
     companion object {
         /** O que vem ligado no manifest. */
-        val DEFAULT = NIGHT
+        val DEFAULT = GRAPHITE
     }
 }
 
@@ -72,6 +76,27 @@ object AppIcons {
             pm.setComponentEnabledSetting(component(it), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
         }
     }
+
+    /**
+     * Na 1.0.24 o alias ligado no manifest passou do azul-noite ao grafite. Quem escolheu uma cor
+     * antes da 1.0.23, quando o grafite ainda não existia, ficou com ele no estado "o que o manifest
+     * disser", que agora é ligado: o launcher mostraria dois BeamTube. Quando outra cor está escolhida,
+     * o grafite é desligado de vez. Quem nunca escolheu passa ao grafite, o padrão novo. Roda fora da
+     * thread principal (são chamadas ao sistema) e só até dar certo uma vez.
+     */
+    fun settleDefault(prefs: SharedPreferences) {
+        if (prefs.getBoolean(SETTLED, false)) return
+        val pm = context.packageManager
+        val default = component(AppIcon.DEFAULT)
+        if (pm.getComponentEnabledSetting(default) == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT &&
+            AppIcon.entries.any { it != AppIcon.DEFAULT && pm.getComponentEnabledSetting(component(it)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED }
+        ) {
+            pm.setComponentEnabledSetting(default, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+        }
+        prefs.edit().putBoolean(SETTLED, true).apply()
+    }
+
+    private const val SETTLED = "icon_default_graphite"
 
     private fun isEnabled(icon: AppIcon): Boolean = when (context.packageManager.getComponentEnabledSetting(component(icon))) {
         PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true

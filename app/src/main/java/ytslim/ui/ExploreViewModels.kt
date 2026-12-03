@@ -22,6 +22,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import ytslim.data.AppScope
+import ytslim.data.Channel
+import ytslim.data.ChannelPhotos
 import ytslim.data.ContentFilters
 import ytslim.data.ExploreDraw
 import ytslim.data.ExploreRepository
@@ -66,6 +68,17 @@ class ExploreViewModel : ViewModel(), Refreshable {
             is Raw.Loaded -> UiState.Ready(VideoListContent(shown(raw.draws, content, filters), raw.hasMore, raw.loadingMore))
         }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, UiState.Loading)
+
+    /**
+     * Os canais deste sorteio com vídeo na tela, na ordem em que aparecem: na TV, a fileira de fotos
+     * ao lado dos filtros (1.0.24, ideia do Johan). Só é calculada com a tela olhando (o celular não
+     * a usa), fora da thread da tela.
+     */
+    val channels: StateFlow<List<Channel>> = combine(raw, state) { raw, state ->
+        val draws = (raw as? Raw.Loaded)?.draws ?: return@combine emptyList()
+        val videos = (state as? UiState.Ready)?.data?.videos ?: return@combine emptyList()
+        ExploreRules.onScreen(draws, videos).map { Channel(it.id, it.name, null, ChannelPhotos.normalize(it.photo)) }
+    }.distinctUntilChanged().flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _refreshing = MutableStateFlow(false)
     override val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()

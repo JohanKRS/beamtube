@@ -11,11 +11,9 @@
     <dimen name="player_title_size">18sp</dimen>
     <integer name="player_title_lines">2</integer>
     <dimen name="player_row_height">44dp</dimen>
-    <dimen name="player_play_size">38dp</dimen>
-    <dimen name="player_button_size">36dp</dimen>
+    <!-- O desenho dos ícones com 22 dp, todos iguais (1.0.24). -->
+    <dimen name="player_button_size">40dp</dimen>
     <dimen name="player_button_padding">9dp</dimen>
-    <dimen name="player_pill_button_size">36dp</dimen>
-    <dimen name="player_pill_button_padding">8dp</dimen>
     <dimen name="player_bar_row_height">28dp</dimen>
     <dimen name="player_bar_row_top">2dp</dimen>
     <dimen name="player_time_bar_height">24dp</dimen>

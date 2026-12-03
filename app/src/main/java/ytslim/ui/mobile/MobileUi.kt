@@ -91,6 +91,8 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Subscriptions
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Button
@@ -103,7 +105,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -237,6 +238,7 @@ import ytslim.ui.AppIconPreview
 import ytslim.ui.ChannelViewModel
 import ytslim.ui.ExploreViewModel
 import ytslim.ui.Accent
+import ytslim.ui.AccentSwatch
 import ytslim.ui.Accents
 import ytslim.ui.Background
 import ytslim.ui.BackgroundSwatch
@@ -698,7 +700,7 @@ object MobileUi : Screens {
                     if (tab == HomeTab.SUBSCRIPTIONS) ChannelsButton()
                 }
                 if (!aside && !rail && tab != HomeTab.SEARCH) {
-                    IconButton(onClick = { onTab(HomeTab.SEARCH) }) {
+                    BareIconButton(onClick = { onTab(HomeTab.SEARCH) }) {
                         Icon(Icons.Outlined.Search, contentDescription = stringResource(R.string.tab_search))
                     }
                 }
@@ -720,22 +722,16 @@ object MobileUi : Screens {
     @Composable
     private fun FilterToggle(bar: ExploreFilterBar) = FilterToggle(open = bar.open, active = bar.active, onClick = bar::toggle)
 
-    /** O botão dos filtros ([open]: a fileira aberta; [active]: algum filtro mudado), na Explore e nos relacionados. */
+    /**
+     * O botão dos filtros ([open]: a fileira aberta; [active]: algum filtro mudado), na Explore e nos
+     * relacionados. Sem fundo desde a 1.0.24 (antes, aberto, ganhava um círculo): aberto, o ícone fica
+     * claro; com um filtro mudado, na cor de destaque.
+     */
     @Composable
     private fun FilterToggle(open: Boolean, active: Boolean, onClick: () -> Unit) {
         val label = stringResource(if (open) R.string.explore_filters_hide else R.string.explore_filters_show)
-        IconButton(onClick = onClick, modifier = Modifier.padding(start = 2.dp)) {
-            Box(
-                Modifier.size(34.dp).background(if (open) Look.SurfaceHigh else Color.Transparent, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Outlined.FilterList,
-                    contentDescription = label,
-                    tint = if (active) Look.Glow else if (open) Look.Text else Look.Sub,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
+        BareIconButton(onClick = onClick, modifier = Modifier.padding(start = 2.dp), tint = if (active) Look.Glow else if (open) Look.Text else Look.Sub) {
+            Icon(Icons.Outlined.FilterList, contentDescription = label, modifier = Modifier.size(20.dp))
         }
     }
 
@@ -747,13 +743,8 @@ object MobileUi : Screens {
     @Composable
     private fun ChannelsButton() {
         val open = LocalOpenSubscribedChannels.current
-        IconButton(onClick = open, modifier = Modifier.padding(start = 2.dp)) {
-            Icon(
-                Icons.Outlined.Groups,
-                contentDescription = stringResource(R.string.subscribed_channels),
-                tint = Look.Sub,
-                modifier = Modifier.size(22.dp),
-            )
+        BareIconButton(onClick = open, modifier = Modifier.padding(start = 2.dp), tint = Look.Sub) {
+            Icon(Icons.Outlined.Groups, contentDescription = stringResource(R.string.subscribed_channels), modifier = Modifier.size(22.dp))
         }
     }
 
@@ -804,7 +795,7 @@ object MobileUi : Screens {
             accounts.filter { it.slot != user?.slot } + listOfNotNull(Users.guestUser.takeIf { user?.guest != true })
         }
         Box {
-            IconButton(onClick = { open = true }) {
+            BareIconButton(onClick = { open = true }) {
                 UserPhoto(user, 30.dp, contentDescription = stringResource(R.string.user_menu))
             }
             DropdownMenu(
@@ -933,12 +924,15 @@ object MobileUi : Screens {
                 tabs.forEach { info ->
                     val selected = info.tab == tab
                     val label = stringResource(info.label)
+                    // Sem o fundo do toque (1.0.24): o ícone tocado só acende na cor de destaque.
+                    val press = remember { MutableInteractionSource() }
+                    val pressed by press.collectIsPressedAsState()
                     Box(
                         Modifier.weight(1f).fillMaxHeight()
-                            .selectable(selected = selected, role = Role.Tab, onClick = { onTab(info.tab) }),
+                            .selectable(selected = selected, interactionSource = press, indication = null, role = Role.Tab, onClick = { onTab(info.tab) }),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(info.icon, contentDescription = label, tint = if (selected) Look.Text else Look.Sub)
+                        Icon(info.icon, contentDescription = label, tint = if (pressed) Look.Glow else if (selected) Look.Text else Look.Sub)
                         if (selected) LightSlit(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).size(14.dp, 3.dp))
                     }
                 }
@@ -958,12 +952,14 @@ object MobileUi : Screens {
                 Spacer(Modifier.height(RailFirstItemGap))
                 items.forEach { info ->
                     val selected = info.tab == tab
+                    val press = remember { MutableInteractionSource() }
+                    val pressed by press.collectIsPressedAsState()
                     Box(
                         Modifier.fillMaxWidth().height(RailItemHeight)
-                            .selectable(selected = selected, role = Role.Tab, onClick = { onTab(info.tab) }),
+                            .selectable(selected = selected, interactionSource = press, indication = null, role = Role.Tab, onClick = { onTab(info.tab) }),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(info.icon, contentDescription = stringResource(info.label), tint = if (selected) Look.Text else Look.Sub)
+                        Icon(info.icon, contentDescription = stringResource(info.label), tint = if (pressed) Look.Glow else if (selected) Look.Text else Look.Sub)
                         if (selected) LightSlit(Modifier.align(Alignment.CenterStart).size(3.dp, 22.dp))
                     }
                 }
@@ -1207,7 +1203,7 @@ object MobileUi : Screens {
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
             trailingIcon = if (text.isEmpty()) null else {
                 {
-                    IconButton(onClick = {
+                    BareIconButton(onClick = {
                         onChange("")
                         runCatching { focus.requestFocus() }
                     }) { Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.search_clear)) }
@@ -1766,18 +1762,22 @@ object MobileUi : Screens {
                 // escolhida com um anel claro e o nome embaixo (pedido do Johan, 2026-11-03).
                 val accent = Look.accent
                 SettingsGroup(stringResource(R.string.settings_accent), hint = stringResource(R.string.settings_accent_hint)) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Accent.entries.forEach { option ->
-                            val selected = accent == option
-                            Box(
-                                Modifier.size(44.dp).clip(CircleShape)
-                                    .border(2.dp, if (selected) Look.Text else Color.Transparent, CircleShape)
-                                    .selectable(selected = selected, role = Role.RadioButton) { Accents.select(option) },
-                                contentAlignment = Alignment.Center,
-                            ) { Box(Modifier.size(30.dp).background(Color(option.glow), CircleShape)) }
+                    // Em fileiras de sete, como as do ícone: as de duas cores (1.0.24) ficam embaixo.
+                    Accent.entries.chunked(ICON_ROW).forEachIndexed { row, options ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = if (row == 0) 16.dp else 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            options.forEach { option ->
+                                val selected = accent == option
+                                Box(
+                                    Modifier.size(44.dp).clip(CircleShape)
+                                        .border(2.dp, if (selected) Look.Text else Color.Transparent, CircleShape)
+                                        .selectable(selected = selected, role = Role.RadioButton) { Accents.select(option) },
+                                    contentAlignment = Alignment.Center,
+                                ) { AccentSwatch(option, 30.dp) }
+                            }
+                            repeat(ICON_ROW - options.size) { Spacer(Modifier.size(44.dp)) }
                         }
                     }
                     Text(
@@ -2081,8 +2081,8 @@ object MobileUi : Screens {
                     subtitle = topic.keywords.joinToString(", "),
                     modifier = Modifier.clickable { onEdit(index) },
                 ) {
-                    IconButton(onClick = { onRemove(index) }) {
-                        Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.topic_remove), tint = Look.Sub, modifier = Modifier.size(20.dp))
+                    BareIconButton(onClick = { onRemove(index) }, tint = Look.Sub) {
+                        Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.topic_remove), modifier = Modifier.size(20.dp))
                     }
                 }
             }
@@ -2304,11 +2304,10 @@ object MobileUi : Screens {
             navigation = { BackButton(onBack) },
             // Bloquear: só um ícone pequeno na barra de cima (âmbar quando bloqueado); o resultado vem num aviso.
             actions = {
-                IconButton(onClick = onBlock) {
+                BareIconButton(onClick = onBlock, tint = if (blocked) Look.Glow else Look.Sub) {
                     Icon(
                         Icons.Outlined.Block,
                         contentDescription = stringResource(if (blocked) R.string.channel_unblock else R.string.channel_block),
-                        tint = if (blocked) Look.Glow else Look.Sub,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -3077,7 +3076,7 @@ object MobileUi : Screens {
 
     @Composable
     internal fun BackButton(onBack: () -> Unit) {
-        IconButton(onClick = onBack) {
+        BareIconButton(onClick = onBack) {
             Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.back))
         }
     }

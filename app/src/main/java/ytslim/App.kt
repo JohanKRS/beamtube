@@ -38,6 +38,7 @@ class App : Application(), SingletonImageLoader.Factory {
         SettingsRepository.init(this)
         FirstRun.init(this)
         AppIcons.init(this)
+        AppScope.launch(Dispatchers.IO) { AppIcons.settleDefault(getSharedPreferences("look", MODE_PRIVATE)) }
         Accents.init(this)
         TvLayouts.init(this)
         AppScope.launch { SettingsRepository.dropOldExplore() }
