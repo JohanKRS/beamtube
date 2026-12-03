@@ -34,8 +34,32 @@ object Look {
     /** A cor de destaque ([Accent]); trocar aqui redesenha as telas abertas. */
     var accent by mutableStateOf(Accent.DEFAULT)
     val Glow: Color get() = Color(accent.glow)
-    /** A fresta embaixo da aba aberta ([Accent.slit]): a cor de destaque, menos na branca com vermelho. */
-    val Slit: Color get() = Color(accent.slit)
+    /**
+     * A fresta embaixo da aba aberta: a cor de destaque, vermelha também na branca com vermelho
+     * (1.0.25, pedido do Johan: na barra de baixo, "o ícone branco e o indicador vermelho"). Até a
+     * 1.0.24 ela era branca nessa cor, como a fresta do logotipo ([Accent.slit], que continua branca).
+     */
+    val Slit: Color get() = Glow
+
+    /**
+     * Os ícones pequenos ao lado do nome da página parados (os filtros, os canais inscritos): cinza, e
+     * vermelhos nas cores de duas metades (1.0.25, pedido do Johan: "não devia ter ficado os
+     * iconezinhos em vermelho também? Os ícones de filtro e de canais inscritos").
+     */
+    val Tool: Color get() = if (accent.duo) Glow else Sub
+
+    /**
+     * Um ícone marcado (algum filtro mudado): a cor de destaque; nas de duas metades, em que os ícones
+     * parados já são vermelhos, a cor do marcado ([Fill], prata ou branco), como os filtros escolhidos.
+     */
+    val ToolOn: Color get() = if (accent.duo) Fill else Glow
+
+    /**
+     * O ícone tocado: a cor de destaque; nas de duas metades, o branco do texto, e o vermelho fica só
+     * no indicador (1.0.25, pedido do Johan: os botões da barra "dão uma piscada em vermelho quando eu
+     * estou segurando em cima deles").
+     */
+    val Pressed: Color get() = if (accent.duo) Text else Glow
     val GlowSoft: Color get() = Color(accent.soft)
     /**
      * A luz da marca (o logotipo e a fresta do menu lateral e do trilho do tablet): sempre a prata,

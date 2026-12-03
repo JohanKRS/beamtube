@@ -172,24 +172,19 @@ def og_image():
 def icons():
     import numpy as np
 
-    def drawing(key, name=True):
-        top, bottom, diagonal, light, glow, letters = mi.PALETTE[key]
+    for key, (top, bottom, diagonal, light, glow, _) in mi.PALETTE.items():
         defs = []
         bg = mi.svg_shapes([mi.background(top, bottom, diagonal, 108, 108)], defs, "b")
-        # The app icon (make_icons.Mark): the slit, the beam and, since 1.0.24, the name in it.
-        # The beam is blurred by the browser, like the soft edge of the app's icon.
-        mark = mi.Mark(light, glow, letters, mi.SLIT_COLOR.get(key))
-        shapes = mark.top if name else mark.top[:-2]
-        fg = f'{mi.svg_shapes([mark.bloom], defs, "g")}{mark.beam.svg(defs, "beam")}{mi.svg_shapes(shapes, defs, "f")}'
+        # The mark sits where the app icon has it (make_icons.ICON_ZOOM): a little left of center.
+        # Its beam is blurred by the browser, like the soft edge of the app's icon.
+        mark = mi.Mark(light, glow, mi.SLIT_COLOR.get(key))
+        fg = (f'<g transform="{mi.svg_placed()}">{mi.svg_shapes([mark.bloom], defs, "g")}{mark.beam.svg(defs, "beam")}'
+              f'{mi.svg_shapes(mark.top, defs, "f")}</g>')
         defs.append('<clipPath id="m"><rect x="18" y="18" width="72" height="72" rx="20"/></clipPath>')
-        return svg((18, 18, 72, 72), defs, f'<g clip-path="url(#m)">{bg}{fg}</g>')
-
-    for key in mi.PALETTE:
-        (BRAND / f"icon-{key}.svg").write_text(drawing(key))
+        text = svg((18, 18, 72, 72), defs, f'<g clip-path="url(#m)">{bg}{fg}</g>')
+        (BRAND / f"icon-{key}.svg").write_text(text)
         if key == BRAND_KEY:
-            # The tab of a browser shows the favicon at 16 to 32 px, where the name would be a smudge:
-            # only the slit and the beam.
-            (SITE / "favicon.svg").write_text(drawing(key, name=False))
+            (SITE / "favicon.svg").write_text(text)
             # The PNGs come from the app's own drawing (make_icons.icon_float), soft edge included.
             # The home screen icon of iOS and Android masks the corners by itself: a full square.
             for name, px, corner in (("apple-touch-icon.png", 180, 0), ("icon-192.png", 192, 20)):

@@ -21,7 +21,8 @@ import ytslim.ui.Look
 /**
  * Um botão de ícone sem fundo (1.0.24, pedido do Johan: "eu gosto de ícones sem fundo... quando tá
  * no hover, só muda a cor do ícone mesmo, não acrescenta um fundo"). No lugar do IconButton do
- * Material, que acende um círculo ao tocar: aqui o toque só põe o ícone na cor de destaque. A área
+ * Material, que acende um círculo ao tocar: aqui o toque só põe o ícone na cor de destaque (no branco
+ * do texto nas cores de duas metades, [Look.Pressed]). A área
  * de toque continua com 48 dp. [tint] é a cor parada; o conteúdo a recebe por [LocalContentColor]
  * (o Icon do Material já a usa).
  */
@@ -39,6 +40,6 @@ internal fun BareIconButton(
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        CompositionLocalProvider(LocalContentColor provides if (pressed) Look.Glow else tint) { content() }
+        CompositionLocalProvider(LocalContentColor provides if (pressed) Look.Pressed else tint) { content() }
     }
 }

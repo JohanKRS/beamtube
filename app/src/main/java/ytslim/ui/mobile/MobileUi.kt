@@ -146,11 +146,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -725,12 +728,13 @@ object MobileUi : Screens {
     /**
      * O botão dos filtros ([open]: a fileira aberta; [active]: algum filtro mudado), na Explore e nos
      * relacionados. Sem fundo desde a 1.0.24 (antes, aberto, ganhava um círculo): aberto, o ícone fica
-     * claro; com um filtro mudado, na cor de destaque.
+     * claro; com um filtro mudado, na cor de destaque. Nas cores de duas metades ele é vermelho parado
+     * e prata ou branco com um filtro mudado ([Look.Tool], [Look.ToolOn]).
      */
     @Composable
     private fun FilterToggle(open: Boolean, active: Boolean, onClick: () -> Unit) {
         val label = stringResource(if (open) R.string.explore_filters_hide else R.string.explore_filters_show)
-        BareIconButton(onClick = onClick, modifier = Modifier.padding(start = 2.dp), tint = if (active) Look.Glow else if (open) Look.Text else Look.Sub) {
+        BareIconButton(onClick = onClick, modifier = Modifier.padding(start = 2.dp), tint = if (active) Look.ToolOn else if (open) Look.Text else Look.Tool) {
             Icon(Icons.Outlined.FilterList, contentDescription = label, modifier = Modifier.size(20.dp))
         }
     }
@@ -743,7 +747,7 @@ object MobileUi : Screens {
     @Composable
     private fun ChannelsButton() {
         val open = LocalOpenSubscribedChannels.current
-        BareIconButton(onClick = open, modifier = Modifier.padding(start = 2.dp), tint = Look.Sub) {
+        BareIconButton(onClick = open, modifier = Modifier.padding(start = 2.dp), tint = Look.Tool) {
             Icon(Icons.Outlined.Groups, contentDescription = stringResource(R.string.subscribed_channels), modifier = Modifier.size(22.dp))
         }
     }
@@ -924,7 +928,8 @@ object MobileUi : Screens {
                 tabs.forEach { info ->
                     val selected = info.tab == tab
                     val label = stringResource(info.label)
-                    // Sem o fundo do toque (1.0.24): o ícone tocado só acende na cor de destaque.
+                    // Sem o fundo do toque (1.0.24): o ícone tocado só acende na cor de destaque (no
+                    // branco nas cores de duas metades, com o indicador vermelho embaixo).
                     val press = remember { MutableInteractionSource() }
                     val pressed by press.collectIsPressedAsState()
                     Box(
@@ -932,7 +937,7 @@ object MobileUi : Screens {
                             .selectable(selected = selected, interactionSource = press, indication = null, role = Role.Tab, onClick = { onTab(info.tab) }),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(info.icon, contentDescription = label, tint = if (pressed) Look.Glow else if (selected) Look.Text else Look.Sub)
+                        Icon(info.icon, contentDescription = label, tint = if (pressed) Look.Pressed else if (selected) Look.Text else Look.Sub)
                         if (selected) LightSlit(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).size(14.dp, 3.dp))
                     }
                 }
@@ -959,7 +964,7 @@ object MobileUi : Screens {
                             .selectable(selected = selected, interactionSource = press, indication = null, role = Role.Tab, onClick = { onTab(info.tab) }),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(info.icon, contentDescription = stringResource(info.label), tint = if (pressed) Look.Glow else if (selected) Look.Text else Look.Sub)
+                        Icon(info.icon, contentDescription = stringResource(info.label), tint = if (pressed) Look.Pressed else if (selected) Look.Text else Look.Sub)
                         if (selected) LightSlit(Modifier.align(Alignment.CenterStart).size(3.dp, 22.dp))
                     }
                 }
@@ -2321,17 +2326,25 @@ object MobileUi : Screens {
                 val shown = subscription as? Subscription.Shown
                 // Em cima da lista, numa linha só (1.0.8, pedido do Johan): Vídeos e Playlists à esquerda e
                 // a inscrição à direita, do mesmo tamanho. Até a 1.0.7, a inscrição era um botão maior,
-                // sozinho numa linha acima dos dois.
+                // sozinho numa linha acima dos dois. A inscrição é medida primeiro, inteira, e as abas
+                // ficam com o resto e rolam de lado se não couberem (1.0.25: com Vídeos, Playlists e
+                // Canais em português, o "Inscrito" ficava espremido, com uma letra embaixo da outra).
                 val header: (@Composable () -> Unit)? = if (tabs.size == 1 && shown == null) null else {
                     {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (tabs.size > 1) {
-                                    tabs.forEach { i ->
-                                        Segment(stringResource(ChannelTabLabels[i]), selected = tab == i) { tab = i }
+                                val tabsScroll = rememberScrollState()
+                                Row(
+                                    Modifier.weight(1f).fadeEnd(tabsScroll.canScrollForward).horizontalScroll(tabsScroll),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    if (tabs.size > 1) {
+                                        tabs.forEach { i ->
+                                            Segment(stringResource(ChannelTabLabels[i]), selected = tab == i) { tab = i }
+                                        }
                                     }
                                 }
-                                Spacer(Modifier.weight(1f))
                                 shown?.let { SubscribeChip(it, onToggle = onSubscribe) }
                             }
                             shown?.error?.let { Text(stringResource(R.string.action_failed, it), color = MaterialTheme.colorScheme.error) }
@@ -2361,7 +2374,7 @@ object MobileUi : Screens {
         FilterChip(
             selected = selected,
             onClick = onClick,
-            label = { Text(label) },
+            label = { Text(label, maxLines = 1, softWrap = false) },
             shape = MenuShape,
             colors = FilterChipDefaults.filterChipColors(
                 containerColor = Color.Transparent,
@@ -2374,6 +2387,23 @@ object MobileUi : Screens {
     }
 
     /**
+     * Apaga aos poucos a ponta direita de uma fileira que rola de lado, quando [more] (tem mais para a
+     * direita), em vez de cortar o último item seco na borda.
+     */
+    private fun Modifier.fadeEnd(more: Boolean): Modifier = if (!more) this else this
+        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+        .drawWithContent {
+            drawContent()
+            val fade = 28.dp.toPx()
+            drawRect(
+                Brush.horizontalGradient(0f to Color.Black, 1f to Color.Transparent, startX = size.width - fade, endX = size.width),
+                topLeft = Offset(size.width - fade, 0f),
+                size = Size(fade, size.height),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+
+    /**
      * A inscrição na página do canal, do tamanho de Vídeos e Playlists (1.0.8): cheia na cor de
      * destaque ("+ Subscribe") ou contornada nela ("✓ Subscribed"). Tocar de novo cancela.
      */
@@ -2384,7 +2414,7 @@ object MobileUi : Screens {
         FilterChip(
             selected = false,
             onClick = { if (!state.busy) onToggle() },
-            label = { Text(stringResource(if (subscribed) R.string.playlist_subscribed else R.string.playlist_subscribe)) },
+            label = { Text(stringResource(if (subscribed) R.string.playlist_subscribed else R.string.playlist_subscribe), maxLines = 1, softWrap = false) },
             leadingIcon = {
                 if (state.busy) {
                     CircularProgressIndicator(Modifier.size(16.dp), color = content, strokeWidth = 2.dp)
