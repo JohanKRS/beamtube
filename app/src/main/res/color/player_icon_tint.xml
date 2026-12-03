@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  A cor dos ícones e das etiquetas da barra do player (1.0.24, pedido do Johan: "eu prefiro todos
+  eles sem fundo... quando tá no hover, só muda a cor do ícone mesmo"). Sem fundo nenhum: o foco
+  (TV), o toque e o ligado (legenda, lua em uso, like, a resolução escolhida à mão) acendem o
+  ícone na cor de destaque. Na TV o foco também cresce um pouco (player_focus_grow), para não se
+  confundir com um botão ligado.
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="?attr/beamAccent" android:state_focused="true" />
+    <item android:color="?attr/beamAccent" android:state_pressed="true" />
+    <item android:color="?attr/beamAccent" android:state_activated="true" />
+    <item android:color="@color/player_icon" />
+</selector>

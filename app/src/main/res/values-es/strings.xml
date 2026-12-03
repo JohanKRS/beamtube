@@ -154,7 +154,7 @@
     <string name="settings_app_icon">Ícono de la app</string>
     <string name="settings_app_icon_hint">El ícono nuevo puede tardar unos segundos en aparecer. Algunos launchers quitan el acceso directo de la pantalla de inicio cuando cambia; vuelve a agregar BeamTube desde la lista de apps.</string>
     <string name="settings_accent">Color de realce</string>
-    <string name="settings_accent_hint">Se usa en la pestaña abierta, el progreso, el foco en el televisor, lo que está marcado y los botones activados, en la app y en el reproductor. El logo queda siempre plateado.</string>
+    <string name="settings_accent_hint">Se usa en la pestaña abierta, el progreso, el foco en el televisor, lo que está marcado y los botones activados, en la app y en el reproductor. El logo queda plateado; con los de dos colores, “tube” se pone rojo.</string>
     <string name="settings_background">Fondo</string>
     <string name="settings_background_hint">El color detrás de las listas y los ajustes, en este dispositivo. Con el negro puro, las pantallas OLED apagan los píxeles del fondo.</string>
     <string name="background_graphite">Grafito</string>
@@ -167,6 +167,8 @@
     <string name="accent_violet">Violeta</string>
     <string name="accent_red">Rojo</string>
     <string name="accent_silver">Plata</string>
+    <string name="accent_silver_red">Plata y rojo</string>
+    <string name="accent_white_red">Blanco y rojo</string>
     <string name="icon_night">Azul noche</string>
     <string name="icon_green">Verde</string>
     <string name="icon_teal">Verde azulado</string>

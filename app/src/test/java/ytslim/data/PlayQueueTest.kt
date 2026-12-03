@@ -22,6 +22,16 @@ class PlayQueueTest {
 
     private fun drain(): List<String> = runBlocking { buildList { while (true) add(PlayQueue.next()?.id ?: break) } }
 
+    /** No painel da lua, a direita diminui, como no brilho (1.0.24, pedido do Johan). */
+    @Test
+    fun thePanelChoicesGoFromAllDownToNone() {
+        assertEquals(PlayQueue.ALL, PlayQueue.CHOICES.first())
+        assertEquals(0, PlayQueue.CHOICES.last())
+        val counts = PlayQueue.CHOICES.drop(1)
+        assertEquals(counts.sortedDescending(), counts)
+        assertEquals(ytslim.player.SleepBrightness.TV_LEVELS.sortedDescending(), ytslim.player.SleepBrightness.TV_LEVELS)
+    }
+
     @Test
     fun playsTheVideosAfterTheOneOpened() {
         PlayQueue.start(list, "b", page = null)

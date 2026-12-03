@@ -9,8 +9,8 @@ the fonts or the screenshots change. Everything it writes is committed.
     the other and draw the moving dust (a canvas) between the beam and the name. They share one
     viewBox, HERO_VIEWBOX, which site.js also uses to place the dust.
   - site/assets/brand/logo.svg: the whole logo, still, for the header.
-  - site/assets/brand/icon-<color>.svg: the app icon in each of the seven colors (option C).
-  - site/favicon.svg, site/apple-touch-icon.png, site/icon-192.png.
+  - site/assets/brand/icon-<color>.svg: the app icon in each of its colors (option C).
+  - site/favicon.svg, site/apple-touch-icon.png, site/icon-192.png: the default icon, graphite since 1.0.24.
   - site/og-image.png: the picture a link to the site shows in chats and social networks.
   - site/assets/fonts/outfit-*.woff2: Outfit, cut down to the Latin letters the three languages use.
   - site/assets/img/*.webp: the screenshots from docs/screenshots that index.html uses.
@@ -92,9 +92,15 @@ def shapes_svg(shapes, defs, prefix):
     return out
 
 
+# The look of the site: the graphite icon with the white "beam" and the red "tube", the project's default
+# since 1.0.24 (Johan: "I want to make it the project's default, including the default icon and the site").
+BRAND_KEY = "graphite"
+
+
 def hero():
-    top, bottom, diagonal, light, glow, letters = mi.PALETTE["night"]
-    lockup = mi.Lockup(light, glow, letters)
+    top, bottom, diagonal, light, glow, letters = mi.PALETTE[BRAND_KEY]
+    slit_color = mi.SLIT_COLOR.get(BRAND_KEY)
+    lockup = mi.Lockup(light, glow, letters, slit_color)
     # The site draws its own beam, blurred by the browser, with the light fading out before the end
     # of the hero (the TV banner keeps some light up to its right edge).
     back = [lockup.bloom, soft_beam(light, glow)]
@@ -127,7 +133,7 @@ def hero():
 
 
 def og_image():
-    """The hero logo on the night blue, 1200 x 630, for link previews.
+    """The hero logo on graphite, 1200 x 630, for link previews.
 
     cairosvg has no blur, so the glow and the beam are drawn sharp and blurred here with Pillow (on
     premultiplied colors, so the edges don't go dark), then the dust, the slit and the name go on top.
@@ -136,8 +142,8 @@ def og_image():
     import cairosvg
     from PIL import Image, ImageFilter
 
-    top, bottom, diagonal, light, glow, letters = mi.PALETTE["night"]
-    lockup = mi.Lockup(light, glow, letters)
+    top, bottom, diagonal, light, glow, letters = mi.PALETTE[BRAND_KEY]
+    lockup = mi.Lockup(light, glow, letters, mi.SLIT_COLOR.get(BRAND_KEY))
     width, height = OG_SIZE
     # Centered between the slit and the end of the name, like the hero and the TV banner.
     middle_x, middle_y = (mi.LOCKUP_SLIT[0] + 603) / 2, mi.LOCKUP_MIDDLE
@@ -152,8 +158,8 @@ def og_image():
         return Image.open(io.BytesIO(png)).convert("RGBA")
 
     x, y, w, h = box
-    sky = render([], f'<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b1f3b"/>'
-                     f'<stop offset="1" stop-color="#161931"/></linearGradient>'
+    sky = render([], f'<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e2025"/>'
+                     f'<stop offset="1" stop-color="#17181c"/></linearGradient>'
                      f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="url(#sky)"/>')
     beam = render([lockup.bloom, soft_beam(light, glow, blur=False)])
     beam = beam.convert("RGBa").filter(ImageFilter.GaussianBlur(mi.LOCKUP_BEAM_SOFT * 0.8 * scale)).convert("RGBA")
@@ -166,19 +172,24 @@ def og_image():
 def icons():
     import numpy as np
 
-    for key, (top, bottom, diagonal, light, glow, _) in mi.PALETTE.items():
+    def drawing(key, name=True):
+        top, bottom, diagonal, light, glow, letters = mi.PALETTE[key]
         defs = []
         bg = mi.svg_shapes([mi.background(top, bottom, diagonal, 108, 108)], defs, "b")
-        # The mark sits where the app icon has it (make_icons.ICON_ZOOM): a little left of center.
-        # Its beam is blurred by the browser, like the soft edge of the app's icon.
-        mark = mi.Mark(light, glow, mi.SLIT_COLOR.get(key))
-        fg = (f'<g transform="{mi.svg_placed()}">{mi.svg_shapes([mark.bloom], defs, "g")}{mark.beam.svg(defs, "beam")}'
-              f'{mi.svg_shapes(mark.top, defs, "f")}</g>')
+        # The app icon (make_icons.Mark): the slit, the beam and, since 1.0.24, the name in it.
+        # The beam is blurred by the browser, like the soft edge of the app's icon.
+        mark = mi.Mark(light, glow, letters, mi.SLIT_COLOR.get(key))
+        shapes = mark.top if name else mark.top[:-2]
+        fg = f'{mi.svg_shapes([mark.bloom], defs, "g")}{mark.beam.svg(defs, "beam")}{mi.svg_shapes(shapes, defs, "f")}'
         defs.append('<clipPath id="m"><rect x="18" y="18" width="72" height="72" rx="20"/></clipPath>')
-        text = svg((18, 18, 72, 72), defs, f'<g clip-path="url(#m)">{bg}{fg}</g>')
-        (BRAND / f"icon-{key}.svg").write_text(text)
-        if key == "night":
-            (SITE / "favicon.svg").write_text(text)
+        return svg((18, 18, 72, 72), defs, f'<g clip-path="url(#m)">{bg}{fg}</g>')
+
+    for key in mi.PALETTE:
+        (BRAND / f"icon-{key}.svg").write_text(drawing(key))
+        if key == BRAND_KEY:
+            # The tab of a browser shows the favicon at 16 to 32 px, where the name would be a smudge:
+            # only the slit and the beam.
+            (SITE / "favicon.svg").write_text(drawing(key, name=False))
             # The PNGs come from the app's own drawing (make_icons.icon_float), soft edge included.
             # The home screen icon of iOS and Android masks the corners by itself: a full square.
             for name, px, corner in (("apple-touch-icon.png", 180, 0), ("icon-192.png", 192, 20)):

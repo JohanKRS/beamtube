@@ -126,6 +126,20 @@ class ExploreRulesTest {
         assertEquals(screen, both.take(screen.size))
     }
 
+    /** A fileira de fotos da TV (1.0.24): só os canais com vídeo na tela, na ordem da grade, sem repetir. */
+    @Test
+    fun theChannelsOnScreenFollowTheGrid() {
+        fun own(v: Video, id: String) = v.copy(channelId = id)
+        val a = ChannelVideos(channel("a", "A"), listOf(own(video("a1"), "a")), emptyList())
+        val b = ChannelVideos(channel("b", "B"), listOf(own(video("b1"), "b")), emptyList())
+        val c = ChannelVideos(channel("c", "C"), listOf(own(video("c1"), "c")), emptyList())
+        val draw = ExploreDraw(listOf(a, b, c), listOf("a", "b", "c"), hasMore = false, seed = 1)
+        // O C não tem vídeo na tela (os filtros o tiraram); o B vem antes do A, como na grade.
+        val shown = listOf(own(video("b1"), "b"), own(video("a1"), "a"), own(video("b2"), "b"))
+        assertEquals(listOf("b", "a"), ExploreRules.onScreen(listOf(draw), shown).map { it.id })
+        assertEquals(emptyList<FeaturedChannel>(), ExploreRules.onScreen(listOf(draw), emptyList()))
+    }
+
     @Test
     fun mixTakesOneFromEachChannelPerRound() {
         val mixed = ExploreRules.mix(listOf(listOf(video("a1"), video("a2")), listOf(video("b1")), listOf(video("c1"), video("a1"))))

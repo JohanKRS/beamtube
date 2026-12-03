@@ -107,7 +107,7 @@
     var X0 = 170, X1 = 700;
     function top(x) { return 89.4 - (x - 160) * 0.0933 + 3; }
     function bottom(x) { return 210 + (x - 160) * 0.0943 - 3; }
-    var COLOR = "255,241,209"; // the light of the night icon, halfway to white
+    var COLOR = "250,251,253"; // the light of the graphite icon, halfway to white
 
     var ctx = canvas.getContext("2d");
     var scale = 1, dpr = 1, width = 0;
@@ -332,6 +332,7 @@
       root.style.setProperty("--accent", colors[0]);
       root.style.setProperty("--accent-soft", colors[1]);
       root.style.setProperty("--accent-fill", colors[2] || colors[0]);
+      root.style.setProperty("--slit", colors[3] || colors[1]);
       all.forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
     });
   });

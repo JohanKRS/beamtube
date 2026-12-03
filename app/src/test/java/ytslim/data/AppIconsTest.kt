@@ -53,4 +53,26 @@ class AppIconsTest {
         AppIcons.select(AppIcon.NIGHT)
         assertOnlyInLaunchers(AppIcon.NIGHT)
     }
+
+    @Test
+    fun theDefaultIsGraphite() = assertEquals(AppIcon.GRAPHITE, AppIcon.DEFAULT)
+
+    /** Quem escolheu uma cor antes do grafite existir (1.0.23) tem ele no estado do manifest, agora ligado. */
+    @Test
+    fun anOldChoiceKeepsTheGraphiteOutOfTheLauncher() {
+        val pm = context.packageManager
+        val prefs = context.getSharedPreferences("look-test", Context.MODE_PRIVATE)
+        AppIcon.entries.filter { it != AppIcon.GRAPHITE }.forEach {
+            val state = if (it == AppIcon.RED) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            pm.setComponentEnabledSetting(ComponentName(context.packageName, it.alias), state, PackageManager.DONT_KILL_APP)
+        }
+        AppIcons.settleDefault(prefs)
+        assertOnlyInLaunchers(AppIcon.RED)
+    }
+
+    @Test
+    fun withoutAChoiceTheGraphiteStays() {
+        AppIcons.settleDefault(context.getSharedPreferences("look-test", Context.MODE_PRIVATE))
+        assertOnlyInLaunchers(AppIcon.GRAPHITE)
+    }
 }

@@ -34,6 +34,8 @@ object Look {
     /** A cor de destaque ([Accent]); trocar aqui redesenha as telas abertas. */
     var accent by mutableStateOf(Accent.DEFAULT)
     val Glow: Color get() = Color(accent.glow)
+    /** A fresta embaixo da aba aberta ([Accent.slit]): a cor de destaque, menos na branca com vermelho. */
+    val Slit: Color get() = Color(accent.slit)
     val GlowSoft: Color get() = Color(accent.soft)
     /**
      * A luz da marca (o logotipo e a fresta do menu lateral e do trilho do tablet): sempre a prata,
@@ -42,6 +44,15 @@ object Look {
      */
     val BrandGlow = Color(Accent.SILVER.glow)
     val BrandSoft = Color(Accent.SILVER.soft)
+
+    /**
+     * A fresta do logotipo: a prata da marca, menos na prata com vermelho (1.0.24, pedido do Johan:
+     * o logotipo como o banner do ícone dela, com a fresta vermelha). A luz continua prateada.
+     */
+    val brandSlit: Color get() = if (accent.duo && accent.slit == accent.glow) BrandSlitRed else BrandSoft
+
+    /** A fresta vermelha do logotipo no app: o vermelho das cores de duas metades (#F85149). */
+    private val BrandSlitRed = Color(0xFFF85149)
 
     /** O fundo do que fica marcado com texto escuro em cima ([Accent.fill]). */
     val Fill: Color get() = Color(accent.fill)

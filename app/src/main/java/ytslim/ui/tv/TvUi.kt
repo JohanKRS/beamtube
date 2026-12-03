@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -197,6 +198,7 @@ import ytslim.ui.AppIconPreview
 import ytslim.ui.ChannelViewModel
 import ytslim.ui.ExploreViewModel
 import ytslim.ui.Accent
+import ytslim.ui.AccentSwatch
 import ytslim.ui.Accents
 import ytslim.ui.Background
 import ytslim.ui.BackgroundSwatch
@@ -722,7 +724,7 @@ object TvUi : Screens {
     /** O ícone de cada aba no menu lateral. */
     private val SideIconSize = 21.dp
 
-    /** O círculo do foco em volta do ícone. */
+    /** A área do foco em volta do ícone (sem desenho desde a 1.0.24: só o ícone muda de cor). */
     private val SideFocusSize = 40.dp
 
     /** A altura de cada item do menu lateral. */
@@ -757,7 +759,8 @@ object TvUi : Screens {
     /**
      * O menu lateral, como o trilho do tablet deitado: a fresta com o facho em cima e os ícones das
      * abas, com um fio separando do conteúdo. Como nas abas de cima, a aba muda com o
-     * foco, e a aberta tem a fresta de luz ao lado. O foco é um círculo na cor de destaque.
+     * foco, e a aberta tem a fresta de luz ao lado. O foco acende o ícone na cor de destaque, sem fundo
+     * (até a 1.0.23, um círculo claro).
      * [itemModifier] vai em cada item (o foco da aba aberta e o OK que recarrega). [tabs] são as
      * abas do usuário aberto, na ordem de [labels] (o convidado só tem a Busca).
      */
@@ -794,11 +797,14 @@ object TvUi : Screens {
                 onClick = { onTab(item) },
                 modifier = modifier.size(SideFocusSize).onFocusChanged { if (it.isFocused) onTab(item) },
                 shape = ClickableSurfaceDefaults.shape(CircleShape),
+                // Sem o círculo do foco (1.0.24, pedido do Johan: ícones sem fundo, o foco só muda a cor).
                 colors = ClickableSurfaceDefaults.colors(
                     containerColor = Color.Transparent,
                     contentColor = if (selected) Look.Text else Look.Sub,
-                    focusedContainerColor = Look.GlowSoft,
-                    focusedContentColor = Look.OnGlow,
+                    focusedContainerColor = Color.Transparent,
+                    focusedContentColor = Look.Glow,
+                    pressedContainerColor = Color.Transparent,
+                    pressedContentColor = Look.Glow,
                 ),
                 scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
             ) {
@@ -1163,14 +1169,12 @@ object TvUi : Screens {
         val state by vm.state.collectAsStateWithLifecycle()
         val filters by vm.filters.collectAsStateWithLifecycle()
         val showIntro by vm.showIntro.collectAsStateWithLifecycle()
+        val channels by vm.channels.collectAsStateWithLifecycle()
         val choices = remember(filters) { exploreFilterChoices(filters) }
         // A aba abriu de verdade (ela carrega por trás antes disso): o próximo sorteio pode ser preparado.
         LaunchedEffect(Unit) { vm.seen() }
         Column(Modifier.fillMaxSize()) {
-            // Os filtros à direita, como nos Relacionados, onde ficam na linha do título (1.0.22, pedido do Johan).
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                FilterButtons(choices, onChange = vm::setFilters)
-            }
+            ExploreHeader(channels, choices, onFilters = vm::setFilters, onOpenChannel = onOpenChannel)
             Spacer(Modifier.height(14.dp))
             Loadable(state, onRetry = vm::reload) { content ->
                 val empty = stringResource(if (filters.isDefault) R.string.explore_empty else R.string.explore_filtered_empty)
@@ -1180,6 +1184,88 @@ object TvUi : Screens {
         // Só na primeira vez (enquanto os primeiros vídeos carregam): o que é a Explore.
         if (showIntro) ExploreIntro(onDismiss = vm::dismissIntro)
     }
+
+    /**
+     * A linha de cima da Explore: as fotos dos canais deste sorteio à esquerda e os filtros à direita
+     * (os filtros desde a 1.0.22, como nos Relacionados; as fotos desde a 1.0.24, ideia do Johan para
+     * o espaço vazio, como a Busca tem o campo nessa linha). As fotos têm a altura dos filtros e vêm
+     * na ordem da grade, só as que couberem; OK numa abre o canal, e o foco mostra o nome ao lado.
+     */
+    @Composable
+    internal fun ExploreHeader(
+        channels: List<Channel>,
+        choices: List<SearchFilterChoice>,
+        onFilters: (SearchFilters) -> Unit,
+        onOpenChannel: (Channel) -> Unit,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            ExploreChannels(channels, onOpenChannel, Modifier.weight(1f))
+            Spacer(Modifier.width(20.dp))
+            FilterButtons(choices, onChange = onFilters)
+        }
+    }
+
+    @Composable
+    private fun ExploreChannels(channels: List<Channel>, onOpen: (Channel) -> Unit, modifier: Modifier) {
+        var focused by remember { mutableStateOf<String?>(null) }
+        BoxWithConstraints(modifier.height(ExploreAvatarSize)) {
+            // Sobra espaço para o nome do canal com foco depois da última foto.
+            val fit = ((maxWidth - ExploreNameRoom + ExploreAvatarGap) / (ExploreAvatarSize + ExploreAvatarGap)).toInt().coerceAtLeast(0)
+            val shown = if (channels.size > fit) channels.subList(0, fit) else channels
+            Row(
+                Modifier.fillMaxHeight(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ExploreAvatarGap),
+            ) {
+                shown.forEach { channel ->
+                    key(channel.id) {
+                        ExploreAvatar(channel, onClick = { onOpen(channel) }) { has ->
+                            if (has) focused = channel.id else if (focused == channel.id) focused = null
+                        }
+                    }
+                }
+                shown.firstOrNull { it.id == focused }?.let { channel ->
+                    Text(
+                        channel.title,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Look.Text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    /** A foto de um canal na linha da Explore: o contorno claro no foco, como a foto do usuário. */
+    @Composable
+    private fun ExploreAvatar(channel: Channel, onClick: () -> Unit, onFocus: (Boolean) -> Unit) {
+        val focusedBorder = remember(Look.accent) { Border(BorderStroke(2.dp, Look.GlowSoft), shape = CircleShape) }
+        Card(
+            onClick = onClick,
+            shape = CircleCardShape,
+            colors = CardDefaults.colors(containerColor = Look.monogramTone(channel.title)),
+            scale = UserCardScale,
+            border = CardDefaults.border(focusedBorder = focusedBorder),
+            modifier = Modifier.size(ExploreAvatarSize).onFocusChanged { onFocus(it.isFocused) }.semantics { contentDescription = channel.title },
+        ) {
+            if (channel.thumbnailUrl != null) {
+                AsyncImage(model = channel.thumbnailUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(monogramOf(channel.title), style = MaterialTheme.typography.labelLarge, color = Look.Text)
+                }
+            }
+        }
+    }
+
+    /** As fotos da linha da Explore: da altura dos filtros ([FilterButtons]) e da foto do usuário. */
+    private val ExploreAvatarSize = 34.dp
+    private val ExploreAvatarGap = 10.dp
+
+    /** O espaço reservado para o nome do canal com foco, depois das fotos. */
+    private val ExploreNameRoom = 180.dp
 
     @Composable
     private fun ExploreIntro(onDismiss: () -> Unit) {
@@ -1927,7 +2013,7 @@ object TvUi : Screens {
                         SettingsRow(
                             onClick = { Accents.select(option) },
                             headlineContent = { Text(stringResource(option.label)) },
-                            leadingContent = { Box(Modifier.size(24.dp).background(Color(option.glow), CircleShape)) },
+                            leadingContent = { AccentSwatch(option, 24.dp) },
                             trailingContent = { RadioButton(selected = Look.accent == option, onClick = null) },
                         )
                     }
@@ -2648,11 +2734,14 @@ object TvUi : Screens {
             IconButton(
                 onClick = onToggle,
                 modifier = Modifier.size(36.dp).onFocusChanged { focused = it.isFocused },
+                // Sem fundo no foco (1.0.24): só o ícone muda de cor, e o texto aparece ao lado.
                 colors = IconButtonDefaults.colors(
                     containerColor = Color.Transparent,
                     contentColor = if (blocked) Look.Glow else Look.Sub,
-                    focusedContainerColor = Look.GlowSoft.copy(alpha = 0.18f),
-                    focusedContentColor = Look.Text,
+                    focusedContainerColor = Color.Transparent,
+                    focusedContentColor = Look.Glow,
+                    pressedContainerColor = Color.Transparent,
+                    pressedContentColor = Look.Glow,
                 ),
             ) {
                 Icon(Icons.Outlined.Block, contentDescription = label, modifier = Modifier.size(18.dp))

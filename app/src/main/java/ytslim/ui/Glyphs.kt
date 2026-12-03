@@ -47,11 +47,15 @@ private val SlitShape = RoundedCornerShape(2.dp)
  */
 @Composable
 fun LightSlit(modifier: Modifier) {
-    Box(modifier.background(Look.Glow, SlitShape))
+    Box(modifier.background(Look.Slit, SlitShape))
 }
 
 /** O miolo da fresta e os grãos de poeira: a luz misturada com branco, como no ícone. */
 private val SlitCore = Color(0xFFFFF4DA)
+
+/** O "tube" vermelho do logotipo nas cores de duas metades: o do banner do ícone grafite (tools/make_icons.py). */
+private val BrandTubeStart = Color(0xFFF85149)
+private val BrandTubeEnd = Color(0xFFD5463F)
 
 /**
  * No máximo quantas camadas desenham o facho: cada uma um pouco mais estreita, para a borda sair
@@ -165,6 +169,7 @@ private fun beamMarkPlan(
     specks: List<Speck>,
     light: Color,
     glow: Color,
+    slit: Color = light,
 ): BeamMarkPlan {
     val slitWidth = slitHeight * 0.136f
     val slitCenter = slitLeft + slitWidth / 2
@@ -235,12 +240,17 @@ private fun beamMarkPlan(
             CachedSpeck(spot, radius.coerceAtLeast(0.6f), brush = null, color = grain.copy(alpha = speck.alpha))
         }
     }
-    // A fresta, com o miolo mais claro.
+    // A fresta, com o miolo mais claro. Numa fresta vermelha, um vermelho só um pouco mais claro e
+    // mais fraco, como nos ícones e banners desde a 1.0.24 (RED_CORE do tools/make_icons.py; o Johan
+    // achou o miolo claro demais).
     val top = centerY - slitHeight / 2
+    val red = slit != light
+    val core = if (red) lerp(slit, Color.White, 0.3f) else SlitCore
+    val coreAlpha = if (red) 0.55f else 0.8f
     val coreBrush = Brush.verticalGradient(
         0f to Color.Transparent,
-        0.25f to SlitCore.copy(alpha = 0.8f),
-        0.75f to SlitCore.copy(alpha = 0.8f),
+        0.25f to core.copy(alpha = coreAlpha),
+        0.75f to core.copy(alpha = coreAlpha),
         1f to Color.Transparent,
         startY = top + slitHeight * 0.07f,
         endY = top + slitHeight * 0.93f,
@@ -251,7 +261,7 @@ private fun beamMarkPlan(
         bloomBrush = bloomBrush,
         layers = layers,
         specks = cachedSpecks,
-        slitLight = light,
+        slitLight = slit,
         slitOffset = Offset(slitLeft, top),
         slitSize = Size(slitWidth, slitHeight),
         slitCorner = CornerRadius(slitWidth / 6),
@@ -271,6 +281,7 @@ fun BeamGlyph(modifier: Modifier, slit: Float = 0.62f) {
     val specks = remember { dust(count = 9, seed = 7) }
     val light = Look.BrandSoft
     val glow = Look.BrandGlow
+    val slitColor = Look.brandSlit
     Box(
         modifier.drawWithCache {
             val slitHeight = size.height * slit
@@ -286,6 +297,7 @@ fun BeamGlyph(modifier: Modifier, slit: Float = 0.62f) {
                     specks = specks,
                     light = light,
                     glow = glow,
+                    slit = slitColor,
                 )
             } else {
                 null
@@ -303,6 +315,8 @@ fun BeamGlyph(modifier: Modifier, slit: Float = 0.62f) {
  *
  * A luz é sempre a prata da marca ([Look.BrandGlow]), qualquer que seja a cor de destaque (1.0.22,
  * pedido do Johan: com o vermelho o logotipo ficava todo vermelho, e ele só gostava dele prateado).
+ * Nas cores de duas metades ([Accent.duo], 1.0.24, pedido do Johan) ele fica como o banner da TV dos
+ * ícones prateados: o "tube" em vermelho e, na prata com vermelho, também a fresta ([Look.brandSlit]).
  */
 @Composable
 fun Wordmark(size: TextUnit, modifier: Modifier = Modifier) {
@@ -310,6 +324,8 @@ fun Wordmark(size: TextUnit, modifier: Modifier = Modifier) {
     val em = with(density) { size.toPx() }
     val light = Look.BrandSoft
     val glow = Look.BrandGlow
+    val slitColor = Look.brandSlit
+    val redTube = Look.accent.duo
     val specks = remember { dust(count = 34, seed = 41) }
     var baseline by remember { mutableFloatStateOf(Float.NaN) }
     // As letras "acesas": mais quentes junto da fresta, esfriando para o fim da palavra.
@@ -320,10 +336,12 @@ fun Wordmark(size: TextUnit, modifier: Modifier = Modifier) {
             1f to lerp(Look.Text, Look.Sub, 0.55f),
         )
     }
-    val text = remember {
+    val text = remember(redTube) {
         buildAnnotatedString {
             withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("beam") }
-            withStyle(SpanStyle(fontWeight = FontWeight.Light)) { append("tube") }
+            // O vermelho do "tube" no banner da TV do ícone grafite, do mais claro ao mais fundo.
+            val tube = if (redTube) SpanStyle(fontWeight = FontWeight.Light, brush = Brush.horizontalGradient(listOf(BrandTubeStart, BrandTubeEnd))) else SpanStyle(fontWeight = FontWeight.Light)
+            withStyle(tube) { append("tube") }
         }
     }
     val style = remember(letters, size) {
@@ -363,6 +381,7 @@ fun Wordmark(size: TextUnit, modifier: Modifier = Modifier) {
                         specks = specks,
                         light = light,
                         glow = glow,
+                        slit = slitColor,
                     )
                 } else {
                     null

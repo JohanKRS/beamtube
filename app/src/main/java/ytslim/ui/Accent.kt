@@ -12,7 +12,7 @@ import ytslim.R
  *
  * Até a 1.0.21 eram as cores do ícone, na mesma ordem. Na 1.0.22 (pedido do Johan: "tem muita cor
  * parecida", o rosa, a ameixa e o vermelho, e dois amarelos) viraram sete cores bem separadas na
- * roda, todas claras o bastante para o texto escuro em cima: âmbar (a luz da fresta, o padrão),
+ * roda, todas claras o bastante para o texto escuro em cima: âmbar (a luz da fresta, o padrão até a 1.0.23),
  * verde, azul-petróleo, azul, violeta, o vermelho do YouTube e prata. Saíram a mostarda, a ameixa e o
  * rosa ("vivo"); quem estava nelas passa para a mais perto ([Accents]). O ícone do app ganhou o
  * verde, o azul e o violeta, e guarda as antigas ([ytslim.data.AppIcon]); o logotipo fica sempre
@@ -29,8 +29,27 @@ import ytslim.R
  * escuro em cima de [soft] ou [fill] tem contraste de pelo menos 7:1, em qualquer cor.
  *
  * [playerStyle] é o tema que o player (Views) aplica para os drawables dele usarem a mesma cor.
+ *
+ * As de duas cores (1.0.24, pedido do Johan: paletas que combinem com os ícones novos, "o prata com
+ * vermelho, o grafite com branco e vermelho") têm as marcas em vermelho e o foco e o marcado em
+ * prata ou em branco. O vermelho delas é o #F85149, com mais luz que o do YouTube (escolha do Johan,
+ * 2026-12-03: o #FF0000 vibrava no fundo escuro, "radioativo de tanto contraste"). [slit] é a fresta embaixo da aba aberta: na prata com vermelho ela é vermelha,
+ * como a fresta dos ícones prata com vermelho e quase branco; na branca com vermelho ela é branca,
+ * como nos ícones prata e grafite, em que só o "tube" é vermelho. [duo] desenha a bolinha da escolha
+ * em duas metades ([fill] e [glow]).
+ *
+ * A branca com vermelho é o padrão desde a 1.0.24, junto com o ícone grafite (pedido do Johan: o
+ * grafite com branco e vermelho como "padrão do projeto"); até então era o âmbar.
  */
-enum class Accent(@StringRes val label: Int, val glow: Long, val soft: Long, val fill: Long, @StyleRes val playerStyle: Int) {
+enum class Accent(
+    @StringRes val label: Int,
+    val glow: Long,
+    val soft: Long,
+    val fill: Long,
+    @StyleRes val playerStyle: Int,
+    val slit: Long = glow,
+    val duo: Boolean = false,
+) {
     AMBER(R.string.accent_amber, 0xFFFFC861, 0xFFFFE3A3, 0xFFFFC861, R.style.PlayerAccent_Amber),
     GREEN(R.string.accent_green, 0xFF5FD38D, 0xFFB7EBCB, 0xFF5FD38D, R.style.PlayerAccent_Green),
     TEAL(R.string.accent_teal, 0xFF3BBFCE, 0xFF9DDFE6, 0xFF3BBFCE, R.style.PlayerAccent_Teal),
@@ -38,10 +57,12 @@ enum class Accent(@StringRes val label: Int, val glow: Long, val soft: Long, val
     VIOLET(R.string.accent_violet, 0xFFB69CFF, 0xFFDCD0FF, 0xFFB69CFF, R.style.PlayerAccent_Violet),
     RED(R.string.accent_red, 0xFFFF0000, 0xFFF3EFE4, 0xFFFFB4AB, R.style.PlayerAccent_Red),
     SILVER(R.string.accent_silver, 0xFFBDC7DB, 0xFFDEE3ED, 0xFFBDC7DB, R.style.PlayerAccent_Silver),
+    SILVER_RED(R.string.accent_silver_red, 0xFFF85149, 0xFFDEE3ED, 0xFFBDC7DB, R.style.PlayerAccent_SilverRed, duo = true),
+    WHITE_RED(R.string.accent_white_red, 0xFFF85149, 0xFFF5F7FA, 0xFFE4E7EC, R.style.PlayerAccent_WhiteRed, slit = 0xFFF5F7FA, duo = true),
     ;
 
     companion object {
-        val DEFAULT = AMBER
+        val DEFAULT = WHITE_RED
     }
 }
 

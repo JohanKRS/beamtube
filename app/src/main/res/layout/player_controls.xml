@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Controles do player (opção A, escolhida pelo Johan em 2026-11-02).
-  Em cima: título, canal (abre a página dele) e, à direita, uma pílula de vidro com like e dislike
-  (na TV eles descem para a barra de baixo, PlayerIsland; o Save e o Subscribe saíram do player na
-  1.0.21, pedido do Johan: ficam no menu do card e na página do canal). Embaixo: uma barra de
+  Em cima: título, canal (abre a página dele) e, à direita, like e dislike (na TV eles descem para
+  a barra de baixo, PlayerIsland; o Save e o Subscribe saíram do player na 1.0.21, pedido do Johan:
+  ficam no menu do card e na página do canal). Desde a 1.0.24 nenhum botão tem fundo: todos os
+  ícones têm o mesmo tamanho, e o foco, o toque e o ligado só mudam a cor (pedido do Johan). Embaixo: uma barra de
   vidro de borda a borda, sem cantos (pedido do Johan, 2026-11-03), com tocar/pausar, tempo,
   barra, legenda, resolução, girar a tela (só no celular e no tablet) e o modo dormir (lua); no
   celular em pé e na TV ela vira duas linhas (PlayerIsland). Os tamanhos ficam em
@@ -70,23 +71,20 @@
                 android:orientation="horizontal">
 
                 <!-- O nome do canal: um toque (ou OK na TV) abre a página dele. O texto fica alinhado
-                     com o título e o contorno do foco sai para a esquerda (achado do Johan na TV,
-                     2026-11-04: antes ele aparecia cortado). -->
+                     com o título; o foco só muda a cor e cresce a partir do começo do nome (1.0.24,
+                     sem o contorno de antes, como os ícones). -->
                 <TextView
                     android:id="@+id/player_channel"
                     android:layout_width="wrap_content"
                     android:layout_height="26dp"
+                    style="@style/PlayerTextButton"
                     android:layout_marginStart="-8dp"
-                    android:background="@drawable/player_button_bg"
-                    android:clickable="true"
                     android:ellipsize="end"
-                    android:focusable="true"
                     android:fontFamily="@font/outfit_semibold"
                     android:gravity="center_vertical"
                     android:maxLines="1"
                     android:paddingStart="8dp"
                     android:paddingEnd="8dp"
-                    android:textColor="@color/player_icon"
                     android:textSize="13sp"
                     android:visibility="gone" />
 
@@ -118,26 +116,26 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- Like e dislike soltos, sem a pílula de vidro de antes (1.0.24, como os outros ícones). -->
         <LinearLayout
             android:id="@+id/player_actions"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="16dp"
-            android:background="@drawable/player_pill_bg"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:padding="3dp"
             android:visibility="gone">
 
             <ImageButton
                 android:id="@+id/player_like"
-                style="@style/PlayerPillButton"
+                style="@style/PlayerButton"
+                android:layout_marginStart="0dp"
                 android:contentDescription="@string/player_like"
                 android:src="@drawable/ic_thumb_up" />
 
             <ImageButton
                 android:id="@+id/player_dislike"
-                style="@style/PlayerPillButton"
+                style="@style/PlayerButton"
                 android:contentDescription="@string/player_dislike"
                 android:src="@drawable/ic_thumb_down" />
         </LinearLayout>
@@ -272,16 +270,12 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
+                <!-- O tocar/pausar como os outros ícones (até a 1.0.23, um círculo claro). -->
                 <ImageButton
                     android:id="@id/exo_play_pause"
-                    android:layout_width="@dimen/player_play_size"
-                    android:layout_height="@dimen/player_play_size"
-                    android:background="@drawable/player_play_bg"
-                    android:contentDescription="@string/player_play_pause"
-                    android:focusable="true"
-                    android:padding="11dp"
-                    android:scaleType="fitCenter"
-                    android:tint="@color/player_on_light" />
+                    style="@style/PlayerButton"
+                    android:layout_marginStart="0dp"
+                    android:contentDescription="@string/player_play_pause" />
 
                 <!--
                   Celular e tablet, numa sequência (a rádio da Music ou uma playlist): pula para o
@@ -335,20 +329,17 @@
                     android:id="@+id/player_live"
                     android:layout_width="wrap_content"
                     android:layout_height="32dp"
+                    style="@style/PlayerTextButton"
                     android:layout_marginStart="4dp"
-                    android:background="@drawable/player_button_bg"
-                    android:clickable="true"
                     android:contentDescription="@string/player_go_live"
                     android:drawableStart="@drawable/player_live_dot"
                     android:drawablePadding="6dp"
-                    android:focusable="true"
                     android:fontFamily="@font/outfit_bold"
                     android:gravity="center"
                     android:letterSpacing="0.06"
                     android:paddingStart="10dp"
                     android:paddingEnd="10dp"
                     android:text="@string/player_live"
-                    android:textColor="@color/player_icon"
                     android:textSize="12sp"
                     android:visibility="gone" />
 
@@ -372,28 +363,27 @@
                     android:id="@+id/player_captions"
                     style="@style/PlayerButton"
                     android:contentDescription="@string/player_captions"
-                    android:src="@drawable/ic_captions"
+                    android:src="@drawable/player_captions"
+                    android:tint="@null"
                     android:visibility="gone" />
 
+                <!-- A resolução: só o texto ("2160p"), sem o contorno de antes (1.0.24). Na cor de
+                     destaque com uma escolhida à mão, como a legenda ligada. -->
                 <TextView
                     android:id="@+id/player_quality_button"
+                    style="@style/PlayerTextButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="28dp"
-                    android:layout_marginStart="6dp"
-                    android:layout_marginEnd="4dp"
-                    android:background="@drawable/player_quality_bg"
-                    android:clickable="true"
+                    android:layout_height="@dimen/player_button_size"
+                    android:layout_marginStart="2dp"
                     android:contentDescription="@string/player_quality"
-                    android:focusable="true"
                     android:fontFamily="@font/outfit_bold"
                     android:fontFeatureSettings="tnum"
                     android:gravity="center"
                     android:letterSpacing="0.02"
                     android:minWidth="44dp"
-                    android:paddingStart="9dp"
-                    android:paddingEnd="9dp"
-                    android:textColor="@color/player_icon"
-                    android:textSize="12sp"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:textSize="13sp"
                     android:visibility="gone" />
 
                 <!-- Celular e tablet: deitar ou pôr em pé (o player já gira sozinho conforme o vídeo). -->

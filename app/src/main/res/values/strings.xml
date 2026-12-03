@@ -160,7 +160,7 @@
     <string name="settings_app_icon">App icon</string>
     <string name="settings_app_icon_hint">The new icon can take a few seconds to show up. Some launchers remove the home screen shortcut when it changes; add BeamTube again from the app list.</string>
     <string name="settings_accent">Highlight color</string>
-    <string name="settings_accent_hint">Used for the open tab, progress, focus on the TV, selected items and the buttons that are on, in the app and in the player. The logo stays silver.</string>
+    <string name="settings_accent_hint">Used for the open tab, progress, focus on the TV, selected items and the buttons that are on, in the app and in the player. The logo stays silver; with the two-color ones, “tube” turns red.</string>
     <string name="settings_background">Background</string>
     <string name="settings_background_hint">The color behind the lists and the settings, on this device. Pure black switches off the pixels of OLED screens.</string>
     <string name="background_graphite">Graphite</string>
@@ -173,6 +173,8 @@
     <string name="accent_violet">Violet</string>
     <string name="accent_red">Red</string>
     <string name="accent_silver">Silver</string>
+    <string name="accent_silver_red">Silver &amp; red</string>
+    <string name="accent_white_red">White &amp; red</string>
     <string name="icon_night">Night blue</string>
     <string name="icon_green">Green</string>
     <string name="icon_teal">Teal</string>

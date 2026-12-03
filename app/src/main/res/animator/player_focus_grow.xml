@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  O botão da barra do player com o foco do controle cresce um pouco (1.0.24). Sem fundo, a cor de
+  destaque sozinha seria igual à de um botão ligado (a legenda acesa); o tamanho diz onde está o
+  foco. No celular e no tablet não há foco: nada muda.
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <set>
+            <objectAnimator android:duration="120" android:propertyName="scaleX" android:valueTo="1.25" android:valueType="floatType" />
+            <objectAnimator android:duration="120" android:propertyName="scaleY" android:valueTo="1.25" android:valueType="floatType" />
+        </set>
+    </item>
+    <item>
+        <set>
+            <objectAnimator android:duration="120" android:propertyName="scaleX" android:valueTo="1" android:valueType="floatType" />
+            <objectAnimator android:duration="120" android:propertyName="scaleY" android:valueTo="1" android:valueType="floatType" />
+        </set>
+    </item>
+</selector>

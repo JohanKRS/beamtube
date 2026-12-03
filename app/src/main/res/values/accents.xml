@@ -4,13 +4,18 @@
   estilo da cor escolhida no tema antes de montar a tela, e os drawables e cores do player leem
   ?attr/beamAccent (cheia), ?attr/beamAccentSoft (clara) e ?attr/beamAccentFill (o fundo do que
   fica marcado com texto escuro em cima; no vermelho, um rosa claro, desde a 1.0.23).
+  ?attr/beamOnAccent é o que vai por cima de um ícone cheio na cor de destaque, como as letras da
+  legenda ligada (1.0.24): branco nos vermelhos; nas cores claras, transparente (as letras vazadas).
 -->
 <resources>
     <attr name="beamAccent" format="color" />
     <attr name="beamAccentSoft" format="color" />
     <attr name="beamAccentFill" format="color" />
+    <attr name="beamOnAccent" format="color" />
 
-    <style name="PlayerAccent" />
+    <style name="PlayerAccent">
+        <item name="beamOnAccent">#00000000</item>
+    </style>
 
     <style name="PlayerAccent.Amber">
         <item name="beamAccent">#FFFFC861</item>
@@ -46,11 +51,27 @@
         <item name="beamAccent">#FFFF0000</item>
         <item name="beamAccentSoft">#FFF3EFE4</item>
         <item name="beamAccentFill">#FFFFB4AB</item>
+        <item name="beamOnAccent">#FFFFFFFF</item>
     </style>
 
     <style name="PlayerAccent.Silver">
         <item name="beamAccent">#FFBDC7DB</item>
         <item name="beamAccentSoft">#FFDEE3ED</item>
         <item name="beamAccentFill">#FFBDC7DB</item>
+    </style>
+
+    <!-- As de duas cores (1.0.24): as marcas em vermelho, o foco e o marcado em prata ou em branco. -->
+    <style name="PlayerAccent.SilverRed">
+        <item name="beamAccent">#FFF85149</item>
+        <item name="beamAccentSoft">#FFDEE3ED</item>
+        <item name="beamAccentFill">#FFBDC7DB</item>
+        <item name="beamOnAccent">#FFFFFFFF</item>
+    </style>
+
+    <style name="PlayerAccent.WhiteRed">
+        <item name="beamAccent">#FFF85149</item>
+        <item name="beamAccentSoft">#FFF5F7FA</item>
+        <item name="beamAccentFill">#FFE4E7EC</item>
+        <item name="beamOnAccent">#FFFFFFFF</item>
     </style>
 </resources>

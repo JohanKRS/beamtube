@@ -35,10 +35,10 @@
 
     <application
         android:name=".App"
-        android:banner="@drawable/tv_banner_night"
-        android:icon="@mipmap/ic_launcher_night"
+        android:banner="@drawable/tv_banner_graphite"
+        android:icon="@mipmap/ic_launcher_graphite"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_launcher_night"
+        android:roundIcon="@mipmap/ic_launcher_graphite"
         android:supportsRtl="true"
         android:theme="@style/Theme.App">
         <!--
@@ -70,14 +70,15 @@
         </activity>
 
         <!-- Ícone do app (Settings > App icon): um activity-alias por cor, e só um fica ligado
-             (ytslim.data.AppIcons). O azul-noite é o padrão. Nunca renomear nem tirar um alias:
+             (ytslim.data.AppIcons). O grafite é o padrão desde a 1.0.24 (antes era o azul-noite; ver
+             AppIcons.settleDefault). Nunca renomear nem tirar um alias:
              quem estivesse com ele escolhido ficaria sem o app no launcher. Verde, azul e violeta
              entraram na 1.0.22, com as cores de destaque novas; prata, prata com a
              fresta vermelha, branco e grafite (com vermelho), na 1.0.23. -->
         <activity-alias
             android:name=".LauncherNight"
             android:banner="@drawable/tv_banner_night"
-            android:enabled="true"
+            android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_night"
             android:roundIcon="@mipmap/ic_launcher_night"
@@ -259,7 +260,7 @@
         <activity-alias
             android:name=".LauncherGraphite"
             android:banner="@drawable/tv_banner_graphite"
-            android:enabled="false"
+            android:enabled="true"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_graphite"
             android:roundIcon="@mipmap/ic_launcher_graphite"
