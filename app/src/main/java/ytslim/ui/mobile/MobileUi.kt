@@ -938,7 +938,7 @@ object MobileUi : Screens {
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(info.icon, contentDescription = label, tint = if (pressed) Look.Pressed else if (selected) Look.Text else Look.Sub)
-                        if (selected) LightSlit(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).size(14.dp, 3.dp))
+                        if (selected) LightSlit(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).size(14.dp, 3.dp), Look.TouchSlit)
                     }
                 }
             }
@@ -965,7 +965,7 @@ object MobileUi : Screens {
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(info.icon, contentDescription = stringResource(info.label), tint = if (pressed) Look.Pressed else if (selected) Look.Text else Look.Sub)
-                        if (selected) LightSlit(Modifier.align(Alignment.CenterStart).size(3.dp, 22.dp))
+                        if (selected) LightSlit(Modifier.align(Alignment.CenterStart).size(3.dp, 22.dp), Look.TouchSlit)
                     }
                 }
             }

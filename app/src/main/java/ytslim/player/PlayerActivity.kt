@@ -1898,11 +1898,7 @@ class PlayerActivity : ComponentActivity() {
         actions = playerView.findViewById(R.id.player_actions)
         likeButton = playerView.findViewById(R.id.player_like)
         dislikeButton = playerView.findViewById(R.id.player_dislike)
-        channelButton = playerView.findViewById<TextView>(R.id.player_channel).apply {
-            // O foco cresce a partir do começo do nome, que fica alinhado com o título (player_focus_grow).
-            pivotX = paddingStart.toFloat()
-            pivotY = dp(13).toFloat()
-        }
+        channelButton = playerView.findViewById(R.id.player_channel)
         detailDot = playerView.findViewById(R.id.player_detail_dot)
         playPauseButton = playerView.findViewById(androidx.media3.ui.R.id.exo_play_pause)
         captionsButton = playerView.findViewById(R.id.player_captions)

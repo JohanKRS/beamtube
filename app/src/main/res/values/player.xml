@@ -63,7 +63,8 @@
       Botão de ícone (tocar, like, legenda, lua…), todos do mesmo tamanho e sem fundo (1.0.24, pedido
       do Johan: o tocar era um círculo claro, a legenda acendia um círculo, a resolução tinha um
       retângulo e o foco punha um anel). O foco, o toque e o ligado só mudam a cor do ícone
-      (player_icon_tint); na TV o foco também cresce um pouco (player_focus_grow).
+      (player_icon_tint). Na 1.0.24 o foco da TV também crescia 25%; saiu na 1.0.25 (Johan: o nome do
+      canal passava por cima da data, e os outros ficavam "muito grandes, meio grosseiro").
     -->
     <style name="PlayerButton">
         <item name="android:layout_width">@dimen/player_button_size</item>
@@ -72,7 +73,6 @@
         <item name="android:padding">@dimen/player_button_padding</item>
         <item name="android:background">@null</item>
         <item name="android:tint">@color/player_icon_tint</item>
-        <item name="android:stateListAnimator">@animator/player_focus_grow</item>
         <item name="android:scaleType">fitCenter</item>
         <item name="android:focusable">true</item>
         <item name="android:clickable">true</item>
@@ -82,7 +82,6 @@
     <style name="PlayerTextButton">
         <item name="android:background">@null</item>
         <item name="android:textColor">@color/player_icon_tint</item>
-        <item name="android:stateListAnimator">@animator/player_focus_grow</item>
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>
     </style>

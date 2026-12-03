@@ -43,11 +43,12 @@ private val SlitShape = RoundedCornerShape(2.dp)
 
 /**
  * A "fresta" que marca a aba ativa: uma barrinha na cor de destaque, sem brilho em volta (pedido
- * do Johan, 2026-11-03: o brilho fica só na marca do canto).
+ * do Johan, 2026-11-03: o brilho fica só na marca do canto). [color]: [Look.Slit] na TV,
+ * [Look.TouchSlit] no celular e no tablet.
  */
 @Composable
-fun LightSlit(modifier: Modifier) {
-    Box(modifier.background(Look.Slit, SlitShape))
+fun LightSlit(modifier: Modifier, color: Color = Look.Slit) {
+    Box(modifier.background(color, SlitShape))
 }
 
 /** O miolo da fresta e os grãos de poeira: a luz misturada com branco, como no ícone. */

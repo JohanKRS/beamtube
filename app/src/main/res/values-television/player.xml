@@ -19,8 +19,14 @@
     <dimen name="player_time_bar_height">24dp</dimen>
     <dimen name="player_bar_side">48dp</dimen>
     <dimen name="player_bar_bottom">16dp</dimen>
-    <!-- Entre o tocar e as ações (like e dislike) que descem para a barra de baixo. -->
-    <dimen name="player_actions_gap">16dp</dimen>
+    <!--
+      Entre o tocar e as ações (like e dislike) que descem para a barra de baixo. Até a 1.0.24 eram
+      16 dp a mais que entre o like e o dislike; na 1.0.25 o espaço que se vê é o mesmo (pedido do
+      Johan: "ou indica que é realmente um espaço diferente, ou deixa padronizado"). O desenho do
+      tocar tem 4,6 dp vazios à direita (o triângulo vai de 8 a 19 dos 24) e o do like quase nenhum,
+      por isso o botão do like encosta 2 dp a mais.
+    -->
+    <dimen name="player_actions_gap">-2dp</dimen>
     <dimen name="player_captions_bottom">16dp</dimen>
     <dimen name="player_chapter_gap">3dp</dimen>
     <dimen name="player_preview_width">216dp</dimen>

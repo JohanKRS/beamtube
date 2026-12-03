@@ -35,11 +35,18 @@ object Look {
     var accent by mutableStateOf(Accent.DEFAULT)
     val Glow: Color get() = Color(accent.glow)
     /**
-     * A fresta embaixo da aba aberta: a cor de destaque, vermelha também na branca com vermelho
-     * (1.0.25, pedido do Johan: na barra de baixo, "o ícone branco e o indicador vermelho"). Até a
-     * 1.0.24 ela era branca nessa cor, como a fresta do logotipo ([Accent.slit], que continua branca).
+     * A fresta embaixo da aba aberta na TV ([Accent.slit]): a cor de destaque, menos na branca com
+     * vermelho, em que é branca como a do ícone grafite. O Johan conferiu na TV e quis as cores dela
+     * como na 1.0.24 ("na TV não precisa mudar nada do esquema de cor").
      */
-    val Slit: Color get() = Glow
+    val Slit: Color get() = Color(accent.slit)
+
+    /**
+     * A fresta da aba aberta no celular e no tablet: sempre a cor de destaque, vermelha também na
+     * branca com vermelho (1.0.25, pedido do Johan: na barra de baixo, "o ícone branco e o indicador
+     * vermelho").
+     */
+    val TouchSlit: Color get() = Glow
 
     /**
      * Os ícones pequenos ao lado do nome da página parados (os filtros, os canais inscritos): cinza, e
