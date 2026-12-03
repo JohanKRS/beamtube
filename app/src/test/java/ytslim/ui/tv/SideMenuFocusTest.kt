@@ -177,16 +177,17 @@ class SideMenuFocusTest {
         assertEquals(HomeTab.MUSIC, tab)
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertEquals(HomeTab.PLAYLISTS, tab)
-        // Os Ajustes ficam no pé do menu, depois do Histórico.
+        // O Histórico é o último: os Ajustes estão no menu da foto desde a 1.0.23.
         press(KeyEvent.KEYCODE_DPAD_DOWN, times = 2)
-        assertEquals(HomeTab.SETTINGS, tab)
-        compose.onNodeWithContentDescription("Settings").assertIsFocused()
+        assertEquals(HomeTab.HISTORY, tab)
+        compose.onNodeWithContentDescription("History").assertIsFocused()
+        compose.onNodeWithContentDescription("Settings").assertDoesNotExist()
         // Para a direita volta para o conteúdo, e para a esquerda de novo para na aba aberta.
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertTrue(focusedIsACard())
         press(KeyEvent.KEYCODE_DPAD_LEFT)
-        assertEquals(HomeTab.SETTINGS, tab)
-        compose.onNodeWithContentDescription("Settings").assertIsFocused()
+        assertEquals(HomeTab.HISTORY, tab)
+        compose.onNodeWithContentDescription("History").assertIsFocused()
     }
 
     @Test
@@ -249,13 +250,13 @@ class SideMenuFocusTest {
         assertEquals(card, focusedId())
     }
 
-    /** Trocar o layout nos Ajustes muda a moldura na hora, e o foco fica na linha que foi escolhida. */
+    /** Trocar o layout muda a moldura na hora, e o foco fica na linha que foi escolhida. */
     @Test
     fun switchingTheLayoutKeepsTheFocusedRow() {
         TvLayouts.select(TvLayout.TOP_TABS)
         compose.setContent {
             TvUi.Theme {
-                TvUi.Home(HomeTab.SETTINGS, onTab = {}, onReload = {}) {
+                TvUi.Home(HomeTab.HISTORY, onTab = {}, onReload = {}) {
                     Column {
                         TvLayout.entries.forEach { layout ->
                             Button(onClick = { TvLayouts.select(layout) }) { Text(layout.name) }
@@ -269,7 +270,7 @@ class SideMenuFocusTest {
         compose.waitForIdle()
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(TvLayout.SIDE_MENU, TvLayouts.current)
-        compose.onNodeWithContentDescription("Settings").assertExists()
+        compose.onNodeWithContentDescription("History").assertExists()
         compose.onNodeWithText("SIDE_MENU").assertIsFocused()
         // E de volta.
         press(KeyEvent.KEYCODE_DPAD_UP)

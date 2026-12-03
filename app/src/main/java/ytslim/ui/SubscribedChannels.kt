@@ -10,6 +10,9 @@ import ytslim.data.Channel
  */
 val LocalOpenSubscribedChannels = staticCompositionLocalOf<() -> Unit> { {} }
 
+/** Abre os Ajustes como página ([SettingsRoute]): na TV, pelo menu da foto (1.0.23). */
+val LocalOpenSettings = staticCompositionLocalOf<() -> Unit> { {} }
+
 /** Os canais em ordem alfabética, sem diferença de maiúsculas nem de acentos. */
 fun sortedChannels(channels: List<Channel>): List<Channel> {
     val collator = Collator.getInstance().apply { strength = Collator.PRIMARY }

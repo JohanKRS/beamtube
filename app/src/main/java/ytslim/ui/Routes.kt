@@ -30,6 +30,13 @@ data object SubscribedPlaylistsRoute
 @Serializable
 data object SubscribedChannelsRoute
 
+/**
+ * Os Ajustes como página, na TV, abertos pelo menu da foto (1.0.23, pedido do Johan: a fileira de
+ * abas de cima tinha itens demais). No celular e no tablet eles continuam uma aba ([HomeTab.SETTINGS]).
+ */
+@Serializable
+data object SettingsRoute
+
 @Serializable
 data class PlaylistRoute(
     val browseId: String,
