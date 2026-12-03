@@ -424,12 +424,25 @@ O YouTube só tem inscrição em canais; "salvar playlist" não gera feed. O Bea
    - *Versão 1.0.19 (2026-11-30), o Johan testando a 1.0.18* ("A tua opção B original estava melhor. Pode implementar ela e fazer um novo release?"; ver "Como testar a 1.0.19"): o menu do toque longo volta para a opção B, com o vídeo em cima e as quatro opções em linhas da mesma altura (Save to Watch later, Share, Related videos e Go to channel). O Share e o link continuam iguais. Fotos de antes e depois em `/mnt/project-files/beamtube-1.0.19/`, fora do repo.
    - *Versão 1.0.20 (2026-11-30), o Johan testando a 1.0.19* ("o menu de contexto está sempre encostando de um lado ou de outro da tela"; ver "Como testar a 1.0.20"): no celular e no tablet, o menu do toque longo abre centralizado no dedo, com 12 dp de folga das bordas da tela, em vez de encostar num lado (ver "Menu do vídeo" em Telas). O conteúdo do menu e a TV ficam iguais. Fotos de antes e depois em `/mnt/project-files/beamtube-1.0.20/`, fora do repo.
    - *Versão 1.0.21 (2026-12-02), pedidos do Johan* (ver "Player da TV na 1.0.21" e "Como testar a 1.0.21"): o player da TV com as sete propostas que ele escolheu (OK pausa, setas só com a barra, segurar acelera, painel da lua em linhas, folga do canal, teclas de mídia em 10 s, barra mais grossa com foco) e a regra nova das setas (os controles somem só pelo tempo ou pelo "voltar"); a fileira "Up next" embaixo dos controles compactos; Save e Subscribe fora do player em todos os aparelhos. Na TV com as abas em cima, **a barra de navegação ficou mais baixa** ("muito espaço vazio em cima e embaixo"): a margem do alto caiu de 26 para 16 dp e o espaço até a lista de 24 para 12 dp, então a primeira fileira subiu 20 dp (`tabsScreenPadding`, `TabsGap`; o menu lateral e as subtelas ficam como estavam). **Os cantos das miniaturas da TV** caíram de 14 para 8 dp (`ThumbShape`), a mesma proporção do card do celular, que tem o dobro da largura. Fotos de antes e depois em `/mnt/project-files/beamtube-1.0.21/`, fora do repo. Fica para depois, por pedido dele: um passe geral nas outras telas (navegação, cores, layout) e nos filtros da Explore e dos relacionados na TV, como sugestões para ele escolher.
+   - *Versão 1.0.22 (2026-12-03), pedido do Johan* ("uma nova página no aplicativo para música", ver "Music (2026-12-03)" e "Como testar a 1.0.22"): a aba Music (busca de clipes e os clipes do Histórico) e a rádio de clipes sem fim e sem repetir, só com vídeo; no celular seis ícones na barra (Music depois de Explore, Histórico por último); no player, a fileira "Up next" da TV com os próximos da rádio e o botão de pular no celular e no tablet. Fotos em `/mnt/project-files/musica/`, fora do repo.
 
 Extensão do Firefox: deixa de ser necessária para o "Assistir mais tarde", porque o motor acessa o real. Fica como ideia opcional para limpar o site.
 
 ## Perguntas em aberto
 
 Nenhuma no momento. Falta a rotina de atualização do motor (resto da etapa 6) e os testes no aparelho das etapas 3 a 6.
+
+## Como testar a 1.0.22
+
+Music:
+
+1. Celular: a barra de baixo tem seis ícones, Subscriptions, Recommended, Explore, Music (a nota musical), Playlists e History por último. Tablet deitado: Music depois de Explore no trilho, com a lupa logo depois. TV: Music logo depois de Explore, nas abas de cima e no menu lateral. O convidado continua só com a busca.
+2. Aba Music antes de buscar: só os clipes do Histórico, sem título nem texto em cima.
+3. Buscar um artista (as sugestões aparecem enquanto digita): só clipes, sem "Official Audio", letra, visualizer, canais "- Topic", Shorts nem nada fora de 1 a 10 minutos.
+4. Tocar num clipe: no fim dele o próximo começa sozinho, de um artista ou gênero parecido, com vídeo de verdade (não uma capa parada). Deixar tocando um bom tempo: nada repete e o mesmo artista volta só depois de uns cinco clipes.
+5. TV, no player: a fileira "Up next" mostra os próximos da rádio. Escolher o terceiro pula para ele, e a rádio segue dali.
+6. Modo dormir com "Then play 3": toca mais três clipes e para.
+7. Celular e tablet, no player: o botão de pular logo depois do play aparece na rádio e numa playlist, e some num vídeo avulso.
 
 ## Como testar a 1.0.21
 
