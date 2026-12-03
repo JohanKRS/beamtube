@@ -14,6 +14,11 @@
     <string name="tab_subscriptions">Suscripciones</string>
     <string name="tab_recommended">Recomendados</string>
     <string name="tab_explore">Explorar</string>
+    <string name="tab_music">Música</string>
+    <string name="music_search_hint">Busca un videoclip o artista</string>
+    <string name="music_from_history">De tu historial</string>
+    <string name="music_hint">Elige un videoclip y BeamTube sigue con otros parecidos, solo con video.</string>
+    <string name="player_next">Siguiente videoclip</string>
     <string name="tab_search">Buscar</string>
     <string name="tab_playlists">Listas</string>
     <string name="tab_history">Historial</string>
