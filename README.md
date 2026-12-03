@@ -67,8 +67,8 @@ Most of what BeamTube adds is about the moment after you press play.
   says "Jumped ahead". It uses YouTube's own "most replayed" data, so there's no separate button
   and no third-party service. The start of each of those stretches is marked on the timeline.
 - **Chapters** show on the timeline, with the current chapter's name and a thumbnail preview while
-  you scrub. On the TV, left and right only move the preview: press OK to jump there, or move away
-  from the timeline to stay where you were.
+  you scrub. On the TV, left and right only move the preview: press OK to jump there, or press Back
+  to stay where you were. Hold the arrow and it goes faster.
 - **Captions you can read, in the language you pick.** In Settings > Captions, choose the app's
   language, each video's original language or English; YouTube translates them when the video has
   no captions in that language. The captions button in the player just turns them on and off.
@@ -196,9 +196,13 @@ Subscribed playlists lists them, and you can unsubscribe from there.
   icons in a menu on the left, with Settings at the bottom, and the name of the open tab on top.
 - A near-black background by default, because TV screens show dark grays much lighter than phones
   do.
-- In the player, Back hides the controls first, and the row of buttons wraps around from Play to
-  the sleep button. OK on the sleep button opens and closes its box and keeps the focus there; Up
-  goes into the box and Down comes back.
+- **Up next in the player.** Under the player controls there's a row with the next video from your
+  list and related and recommended videos. Press Down from the buttons and it slides up while the
+  video keeps playing; OK plays the one you pick.
+- In the player, OK pauses right away, and Left and Right bring up just the timeline with the
+  preview. Back hides the controls first, and the row of buttons wraps around from Play to the
+  sleep button. OK on the sleep button opens and closes its box and keeps the focus there; Up goes
+  into the box, where Left and Right change each line, and Down comes back.
 
 <p align="center">
   <img src="docs/screenshots/tv-side-menu.jpg" alt="BeamTube on a TV with the side menu" width="80%">

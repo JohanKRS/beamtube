@@ -127,4 +127,25 @@ class ChapterTimeBarKeysTest {
         assertTrue(press(KeyEvent.KEYCODE_DPAD_RIGHT))
         assertTrue(bar.keyScrubbing)
     }
+
+    /** 1.0.21: segurada, a seta anda cada vez mais (10 s, 30 s, 1 min e, num vídeo longo, 2 min). */
+    @Test
+    fun holdingTheArrowSpeedsUp() {
+        bar.setDuration(7_200_000)
+        fun held(ms: Long, repeat: Int) =
+            bar.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent(1_000, 1_000 + ms, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, repeat))
+        held(0, 0)
+        assertEquals("move 110000", events.last())
+        held(500, 1)
+        assertEquals("move 120000", events.last())
+        held(1_200, 5)
+        assertEquals("move 150000", events.last())
+        held(3_000, 20)
+        assertEquals("move 210000", events.last())
+        held(5_000, 40)
+        assertEquals("move 330000", events.last())
+        // Soltar e apertar de novo volta ao passo curto, para o ajuste fino.
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertEquals("move 320000", events.last())
+    }
 }

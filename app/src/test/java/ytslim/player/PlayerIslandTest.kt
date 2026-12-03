@@ -24,7 +24,7 @@ class PlayerIslandTest {
     /** Os controles com tudo que pode aparecer na ilha, medidos numa tela de [widthDp]. */
     private fun controls(widthDp: Int, tv: Boolean = false): View {
         val view = LayoutInflater.from(context).inflate(R.layout.player_controls, null)
-        listOf(R.id.player_captions, R.id.player_quality_button, R.id.player_rotate, R.id.player_actions, R.id.player_save)
+        listOf(R.id.player_captions, R.id.player_quality_button, R.id.player_rotate, R.id.player_actions)
             .forEach { view.findViewById<View>(it).visibility = View.VISIBLE }
         PlayerIsland(view, tv).fit(widthDp)
         val density = context.resources.displayMetrics.density
@@ -112,7 +112,7 @@ class PlayerIslandTest {
         assertEquals(null, actions.background)
         assertFalse(view.findViewById<ViewGroup>(R.id.player_top).indexOfChild(actions) >= 0)
         // As ações ficam à esquerda; legenda, resolução e lua continuam à direita.
-        assertTrue(actions.left + view.findViewById<View>(R.id.player_subscribe).right < view.findViewById<View>(R.id.player_captions).left)
+        assertTrue(actions.left + view.findViewById<View>(R.id.player_dislike).right < view.findViewById<View>(R.id.player_captions).left)
         ArrayList<View>().also { view.addFocusables(it, View.FOCUS_DOWN, View.FOCUSABLES_ALL) }
             .forEach { it.isFocusableInTouchMode = true }
         val play = view.findViewById<View>(R.id.exo_play_pause)

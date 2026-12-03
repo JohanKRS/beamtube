@@ -65,16 +65,21 @@ import coil3.request.ImageRequest
 import coil3.size.Size as CoilSize
 import coil3.toBitmap
 import java.lang.ref.WeakReference
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import ytslim.MainActivity
 import ytslim.R
 import ytslim.isTv
 import ytslim.data.AppScope
+import ytslim.data.AuthRepository
 import ytslim.data.Chapter
 import ytslim.data.Chapters
 import ytslim.data.EndAction
@@ -83,6 +88,7 @@ import ytslim.data.PlayQueue
 import ytslim.data.Published
 import ytslim.data.Rating
 import ytslim.data.SettingsRepository
+import ytslim.data.ShelfVideos
 import ytslim.data.Storyboard
 import ytslim.data.UpNext
 import ytslim.data.Video
@@ -98,6 +104,11 @@ import ytslim.ui.Look
  *
  * O botão da lua abre o painel de dormir: escurecer o vídeo, quantos vídeos da playlist ainda
  * tocam e o que fazer quando eles acabarem (desligar a TV, pelo [ScreenOffService]).
+ *
+ * Na TV, o controle remoto ([tvKey], 1.0.21): com os controles escondidos, OK pausa na hora, os
+ * lados escolhem um ponto só com a barra de tempo na tela e cima e baixo abrem os controles. Os
+ * controles só somem pelo tempo ou pelo "voltar"; descer da linha dos botões abre a fileira
+ * "Up next" ([PlayerShelf]).
  *
  * No celular e no tablet: toques no vídeo como no YouTube ([TouchRules]), e a tela gira conforme
  * o vídeo (deitada para vídeo horizontal, em pé para vertical), com um botão para girar à mão.
@@ -120,9 +131,8 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var actions: View
     private lateinit var likeButton: ImageButton
     private lateinit var dislikeButton: ImageButton
-    private lateinit var subscribeButton: TextView
-    private lateinit var saveButton: ImageButton
     private lateinit var channelButton: TextView
+    private lateinit var detailDot: View
     private lateinit var playPauseButton: View
     private lateinit var captionsButton: ImageButton
     private lateinit var sleepButton: ImageButton
@@ -146,6 +156,10 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var timeBar: ChapterTimeBar
     private lateinit var chapterView: TextView
     private lateinit var islandView: View
+    private lateinit var topView: View
+    private lateinit var bottomView: View
+    private lateinit var buttonRow: View
+    private lateinit var scrubHint: TextView
     private lateinit var preview: View
     private lateinit var previewImage: ImageView
     private lateinit var previewChapter: TextView
@@ -188,14 +202,27 @@ class PlayerActivity : ComponentActivity() {
     /** O painel aberto acima da barra de tempo (resolução ou modo dormir), se houver. */
     private var openPanel: View? = null
 
-    /** A seta que acabou de esconder os controles ([hidesControls]): o resto dela não os acende de novo. */
-    private var hidingKey: Int? = null
+    /** Uma tecla que o player já atendeu ao apertar ([tvKey]): o resto dela (repetições e o soltar) não chega a mais ninguém. */
+    private var swallowedKey: Int? = null
 
     /**
-     * A tecla apertada agora começou com os controles abertos. Segurada, só ela pode escondê-los: a
-     * seta que acendeu os controles, se continuar apertada, não os apaga logo em seguida.
+     * TV: só a barra de tempo na tela, enquanto as setas escolhem um ponto a partir dos controles
+     * escondidos ([setSlim]).
      */
-    private var keyStartedOpen = false
+    private var slim = false
+
+    /** TV: a fileira "Up next" (null no celular e no tablet) e o vídeo para o qual ela foi pedida. */
+    internal var shelf: PlayerShelf? = null
+        private set
+    private var shelfVideo: String? = null
+    private var shelfJob: Job? = null
+    private var shelfSlide = 0
+
+    /** TV: o painel de dormir em linhas ([SleepRows]); null no celular e no tablet, que usam a grade. */
+    private var sleepRows: SleepRows? = null
+    private var brightnessLine: SleepRows.Row? = null
+    private var queueLine: SleepRows.Row? = null
+    private var endLine: SleepRows.Row? = null
 
     /** As resoluções que o painel de qualidade mostra agora. */
     private var qualityHeights: List<Int> = emptyList()
@@ -412,6 +439,8 @@ class PlayerActivity : ComponentActivity() {
                 }
                 showTitle()
                 showDetail()
+                // Outro vídeo (o próximo da sequência, ou um da fileira): a fileira dele ainda não foi pedida.
+                if (shelfVideo != null && shelfVideo != controller.videoId) resetShelf()
             }
             is PlaybackController.State.Failed -> {
                 messageView.text = state.message
@@ -470,7 +499,10 @@ class PlayerActivity : ComponentActivity() {
         val age = if (info?.isLive == true) null else controller.publishedHint ?: ageOf(page?.published)
         val noHistory = if (!saveHistory) getString(R.string.player_no_history) else null
         val rest = listOfNotNull(author, age, noHistory).joinToString(" · ")
-        detailView.text = spacedDotsForViews(if (channel != null && rest.isNotEmpty()) "· $rest" else rest)
+        // Depois do botão do canal, o pontinho é uma view à parte, longe do contorno do foco (1.0.21,
+        // pedido do Johan: com o foco no canal, o contorno ficava a 1 px do pontinho).
+        detailDot.visibility = if (channel != null && rest.isNotEmpty()) View.VISIBLE else View.GONE
+        detailView.text = spacedDotsForViews(rest)
     }
 
     /** A data da página do vídeo ("Nov 10, 2025") como idade ("3 days ago"); a data mesma, se não der para ler. */
@@ -496,15 +528,7 @@ class PlayerActivity : ComponentActivity() {
         if (page != null) {
             likeButton.setActive(page.rating == Rating.LIKED)
             dislikeButton.setActive(page.rating == Rating.DISLIKED)
-            subscribeButton.visibility = if (page.channelId != null) View.VISIBLE else View.GONE
-            subscribeButton.setText(if (page.subscribed) R.string.player_subscribed else R.string.player_subscribe)
-            // Inscrito: só o contorno (player_subscribe_bg).
-            subscribeButton.isActivated = page.subscribed
         }
-        saveButton.visibility = if (controls.saved != null) View.VISIBLE else View.GONE
-        saveButton.setImageResource(if (controls.saved == true) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border)
-        saveButton.setActive(controls.saved == true)
-        saveButton.contentDescription = getString(if (controls.saved == true) R.string.player_saved else R.string.player_save)
         if (controls.skipSpots != shownSkipSpots) {
             shownSkipSpots = controls.skipSpots
             playerView.setExtraAdGroupMarkers(controls.skipSpots.toLongArray(), BooleanArray(controls.skipSpots.size))
@@ -531,8 +555,6 @@ class PlayerActivity : ComponentActivity() {
     private fun bindButtons() {
         likeButton.setOnClickListener { controller.rate(Rating.LIKED) }
         dislikeButton.setOnClickListener { controller.rate(Rating.DISLIKED) }
-        subscribeButton.setOnClickListener { controller.toggleSubscribed() }
-        saveButton.setOnClickListener { controller.toggleSaved() }
         channelButton.setOnClickListener {
             val page = controller.controls.value.page ?: return@setOnClickListener
             val channelId = page.channelId ?: return@setOnClickListener
@@ -548,10 +570,15 @@ class PlayerActivity : ComponentActivity() {
             controller.player.seekToDefaultPosition()
             renderLive()
         }
-        // O painel some junto com os controles, e a legenda sobe e desce com eles.
+        // O painel some junto com os controles, e a legenda sobe e desce com eles. Na TV, a fileira
+        // fecha e os controles voltam a ser os inteiros para a próxima vez.
         playerView.setControllerVisibilityListener(
             PlayerView.ControllerVisibilityListener { visibility ->
-                if (visibility != View.VISIBLE) closePanel(focusButton = false)
+                if (visibility != View.VISIBLE) {
+                    closePanel(focusButton = false)
+                    closeShelf(animate = false, focusButtons = false)
+                    setSlim(false)
+                }
                 captionLift.setOpen(visibility == View.VISIBLE)
                 hideControlsOnBack.isEnabled = !touch && visibility == View.VISIBLE
             },
@@ -623,6 +650,7 @@ class PlayerActivity : ComponentActivity() {
 
     /** As opções do painel de dormir. A lista de "Then play" só aparece numa sequência de playlist. */
     private fun buildSleepPanel() {
+        if (!touch) return buildSleepRows()
         SleepBrightness.LEVELS.forEach { level ->
             brightnessRow.addView(chip(getString(R.string.player_brightness_level, level), level) { setBrightness(level) })
         }
@@ -639,6 +667,37 @@ class PlayerActivity : ComponentActivity() {
         renderSleep()
     }
 
+    /**
+     * Na TV, o painel de dormir são linhas "nome ‹ valor ›" ([SleepRows]) no lugar da grade: de cima
+     * para baixo, "When done", "Then play" e o brilho, que fica mais perto da lua. Em cada linha, os
+     * valores crescem para a direita (mais claro, mais vídeos).
+     */
+    private fun buildSleepRows() {
+        listOf(brightnessRow, queueRow, endRow).forEach { (it.parent as View).visibility = View.GONE }
+        val rows = SleepRows(this, sleepPanel as LinearLayout)
+        endLine = rows.add(
+            getString(R.string.player_when_done),
+            listOf(SleepRows.Option(false, getString(R.string.player_stay_on)), SleepRows.Option(true, getString(R.string.player_turn_off))),
+        ) { setTurnOff(it as Boolean) }
+        queueLine = rows.add(
+            getString(R.string.player_then_play),
+            PlayQueue.CHOICES.map { count ->
+                val label = when (count) {
+                    0 -> getString(R.string.player_then_play_none)
+                    PlayQueue.ALL -> getString(R.string.player_then_play_all)
+                    else -> count.toString()
+                }
+                SleepRows.Option(count, label)
+            },
+        ) { PlayQueue.setLeft(it as Int) }
+        brightnessLine = rows.add(
+            getString(R.string.player_brightness),
+            SleepBrightness.LEVELS.sorted().map { SleepRows.Option(it, getString(R.string.player_brightness_level, it)) },
+        ) { setBrightness(it as Int) }
+        sleepRows = rows
+        renderSleep()
+    }
+
     private fun chip(text: String, value: Any, onClick: () -> Unit): TextView =
         TextView(this, null, 0, R.style.PlayerChip).apply {
             this.text = text
@@ -651,6 +710,21 @@ class PlayerActivity : ComponentActivity() {
 
     private fun renderSleep() {
         if (!::sleepPanel.isInitialized) return
+        val limited = PlayQueue.active.value && PlayQueue.left.value != PlayQueue.ALL
+        sleepButton.setActive(brightness < 100 || turnOffWhenDone || limited)
+        if (!touch) {
+            // TV: as linhas. "Then play" só numa sequência, e "When done" só com a ação de dormir do sistema.
+            brightnessLine?.select(brightness)
+            queueLine?.let {
+                it.view.visibility = if (PlayQueue.active.value) View.VISIBLE else View.GONE
+                it.select(PlayQueue.left.value)
+            }
+            endLine?.let {
+                it.view.visibility = if (canTurnOff) View.VISIBLE else View.GONE
+                it.select(turnOffWhenDone)
+            }
+            return
+        }
         brightnessRow.select(brightness)
         // Cada linha está num grupo com o nome dela em cima: é o grupo que aparece ou some.
         (queueRow.parent as View).visibility = if (PlayQueue.active.value) View.VISIBLE else View.GONE
@@ -658,8 +732,6 @@ class PlayerActivity : ComponentActivity() {
         // Só na TV, e só com a ação de dormir do sistema (Android 9 em diante).
         (endRow.parent as View).visibility = if (canTurnOff) View.VISIBLE else View.GONE
         endRow.select(turnOffWhenDone)
-        val limited = PlayQueue.active.value && PlayQueue.left.value != PlayQueue.ALL
-        sleepButton.setActive(brightness < 100 || turnOffWhenDone || limited)
         sameWidth(brightnessRow, queueRow, endRow)
     }
 
@@ -692,10 +764,10 @@ class PlayerActivity : ComponentActivity() {
         openPanel = panel
         closePanelOnBack.isEnabled = true
         // Com o painel aberto, os controles não somem sozinhos (no celular os toques não contam).
-        playerView.controllerShowTimeoutMs = 0
+        updateTimeout()
         playerView.showController()
         // Na TV, o foco fica na lua: ela só abre e fecha a caixa (1.0.8, pedido do Johan; ir direto
-        // para o brilho confundia, e o "cima" de costume levava ao canal, no alto). [sleepPanelKey].
+        // para o brilho confundia, e o "cima" de costume levava ao canal, no alto). [SleepRows.key].
         val focus = when (panel) {
             sleepPanel -> if (touch) brightnessRow.findViewWithTag<View>(brightness) else sleepButton
             else -> qualityRow.findViewWithTag<View>(controller.quality.value.manual ?: AUTO_QUALITY)
@@ -708,11 +780,27 @@ class PlayerActivity : ComponentActivity() {
         panel.visibility = View.GONE
         openPanel = null
         closePanelOnBack.isEnabled = false
-        playerView.controllerShowTimeoutMs = CONTROLS_TIMEOUT_MS
+        updateTimeout()
         if (focusButton) {
             playerView.showController()
             (if (panel == sleepPanel) sleepButton else qualityButton).requestFocus()
         }
+    }
+
+    /**
+     * Em quanto tempo os controles somem sozinhos: nunca com um painel aberto; [SCRUB_TIMEOUT_MS] com
+     * um ponto escolhido na barra pelo controle remoto, à espera do OK (até a 1.0.20 ele se perdia
+     * em 4 s, sem aviso); [SHELF_TIMEOUT_MS] com a fileira aberta, que tem títulos para ler.
+     */
+    private fun updateTimeout() {
+        val timeout = when {
+            openPanel != null -> 0
+            !touch && ::timeBar.isInitialized && timeBar.keyScrubbing -> SCRUB_TIMEOUT_MS
+            shelf?.open == true -> SHELF_TIMEOUT_MS
+            else -> CONTROLS_TIMEOUT_MS
+        }
+        // Mudar o tempo com os controles na tela recomeça a contagem.
+        if (playerView.controllerShowTimeoutMs != timeout) playerView.controllerShowTimeoutMs = timeout
     }
 
     /**
@@ -865,42 +953,19 @@ class PlayerActivity : ComponentActivity() {
             if (event.action == KeyEvent.ACTION_DOWN) end.touched()
             return super.dispatchKeyEvent(event)
         }
-        hidingKey?.let { key ->
+        swallowedKey?.let { key ->
             if (event.keyCode == key) {
-                if (event.action == KeyEvent.ACTION_UP) hidingKey = null
+                if (event.action == KeyEvent.ACTION_UP) swallowedKey = null
                 return true
             }
-            hidingKey = null
+            swallowedKey = null
         }
-        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-            keyStartedOpen = ::playerView.isInitialized && playerView.isControllerFullyVisible
+        if (event.action == KeyEvent.ACTION_DOWN && !touch && ::playerView.isInitialized && ::controller.isInitialized) {
+            // A primeira tecla do controle num vídeo: a fileira "Up next" dele começa a ser montada.
+            if (event.keyCode != KeyEvent.KEYCODE_BACK) wantShelf()
+            if (tvKey(event)) return true
         }
-        if (event.action == KeyEvent.ACTION_DOWN && showControlsFor(event)) return true
-        if (event.action == KeyEvent.ACTION_DOWN && !touch && openPanel == sleepPanel && sleepPanelKey(event.keyCode)) return true
-        if (event.action == KeyEvent.ACTION_DOWN && (event.repeatCount == 0 || keyStartedOpen) && hidesControls(event.keyCode)) {
-            playerView.hideController()
-            hidingKey = event.keyCode
-            return true
-        }
-        // Na TV, a linha dos botões dá a volta nas pontas ([PlayerIsland.wrapFocus]), e descer de
-        // volta para ela cai no mesmo botão de antes ([PlayerIsland.returnFocus]).
-        if (event.action == KeyEvent.ACTION_DOWN && !touch && openPanel == null && ::island.isInitialized &&
-            playerView.isControllerFullyVisible
-        ) {
-            val direction = when (event.keyCode) {
-                KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT
-                KeyEvent.KEYCODE_DPAD_RIGHT -> View.FOCUS_RIGHT
-                KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
-                else -> null
-            }
-            val focused = playerView.findFocus()
-            if (direction != null && focused != null && (island.wrapFocus(focused, direction) || island.returnFocus(focused, direction))) {
-                // Como qualquer seta com os controles abertos: o tempo para eles sumirem recomeça.
-                playerView.showController()
-                return true
-            }
-        }
-        // A tecla de avançar do controle remoto também pula o trecho (sem ele, o PlayerView avança 15 s).
+        // A tecla de avançar do controle remoto também pula o trecho (sem ele, o PlayerView avança 10 s).
         if (event.keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
             ::controller.isInitialized
         ) {
@@ -912,61 +977,294 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /**
-     * Na TV, com os controles escondidos, cada seta já abre os controles no lugar certo (1.0.11,
-     * pedido do Johan): esquerda e direita mexem direto na barra de tempo (o ponto anda 10 s, como
-     * na barra, e o OK confirma), cima vai para o nome do canal e baixo para o tocar/pausar. Antes,
-     * qualquer seta só abria os controles no tocar/pausar. Sem o canal (ou sem a barra, enquanto o
-     * vídeo carrega), fica o tocar/pausar. true se a seta abriu os controles.
+     * O controle remoto da TV (1.0.21, propostas aceitas pelo Johan em 2026-12-02). true = a tecla
+     * foi atendida aqui. Os controles só somem pelo tempo ou pelo "voltar": até a 1.0.20, descer da
+     * última linha ou subir da primeira os escondia (pedido dele de 2026-11-04, que ele trocou por
+     * este quando a fileira "Up next" entrou embaixo dos botões).
+     *
+     * - Fileira aberta: [shelfKey].
+     * - Painel aberto: o de dormir tem as linhas dele ([SleepRows.key]); o resto anda como sempre.
+     * - Controles escondidos: [hiddenKey].
+     * - Só a barra na tela: [slimKey].
+     * - Controles inteiros: [openKey].
      */
-    private fun showControlsFor(event: KeyEvent): Boolean {
-        if (touch || openPanel != null || !::playerView.isInitialized || !playerView.useController || playerView.isControllerFullyVisible) {
-            return false
+    private fun tvKey(event: KeyEvent): Boolean {
+        if (!playerView.useController) return false
+        val key = event.keyCode
+        val first = event.repeatCount == 0
+        val shelf = shelf
+        return when {
+            shelf != null && shelf.open -> shelfKey(shelf, key, first)
+            openPanel != null -> openPanel == sleepPanel && sleepRows?.key(key, sleepButton) == true
+            !playerView.isControllerFullyVisible -> hiddenKey(event)
+            slim -> slimKey(key)
+            else -> openKey(key, first)
         }
-        val target: View = when (event.keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> timeBar
-            KeyEvent.KEYCODE_DPAD_UP -> channelButton
-            KeyEvent.KEYCODE_DPAD_DOWN -> playPauseButton
+    }
+
+    /**
+     * Com os controles escondidos, que é como se assiste:
+     * - OK pausa (ou continua) na hora e mostra os controles. Até a 1.0.20 o primeiro OK só acendia
+     *   os controles, e pausar pedia um segundo.
+     * - A tecla de tocar/pausar do controle só mostra o ícone no meio da tela, como os dois toques
+     *   no celular, sem abrir os controles.
+     * - Esquerda e direita mexem direto na barra de tempo (1.0.11), agora só com a barra e a
+     *   miniatura na tela ([setSlim]): o título e os botões não servem para escolher um ponto.
+     * - Cima abre os controles no nome do canal, e baixo no tocar/pausar (1.0.11).
+     */
+    private fun hiddenKey(event: KeyEvent): Boolean {
+        val key = event.keyCode
+        when (key) {
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                swallowedKey = key
+                Util.handlePlayPauseButtonAction(screenPlayer)
+                playerView.showController()
+                playPauseButton.requestFocus()
+            }
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                swallowedKey = key
+                val paused = Util.shouldShowPlayButton(screenPlayer)
+                // "Play" com o vídeo tocando, ou "pause" com ele parado, não muda nada.
+                if ((key == KeyEvent.KEYCODE_MEDIA_PLAY && !paused) || (key == KeyEvent.KEYCODE_MEDIA_PAUSE && paused)) return true
+                // Pausado, o PlayerView abriria os controles sozinho: aqui fica só o ícone.
+                val autoShow = playerView.controllerAutoShow
+                playerView.controllerAutoShow = false
+                togglePlay()
+                playerView.controllerAutoShow = autoShow
+            }
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                playerView.showController()
+                if (timeBar.isShown && timeBar.isEnabled) {
+                    setSlim(true)
+                    if (timeBar.requestFocus()) {
+                        timeBar.onKeyDown(key, event)
+                        return true
+                    }
+                    setSlim(false)
+                }
+                // Sem a barra (o vídeo ainda carrega), ficam os controles inteiros.
+                playPauseButton.requestFocus()
+            }
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                playerView.showController()
+                if (!(channelButton.isShown && channelButton.requestFocus())) playPauseButton.requestFocus()
+            }
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                playerView.showController()
+                playPauseButton.requestFocus()
+            }
             else -> return false
         }
-        playerView.showController()
-        val moved = target.isShown && target.isEnabled && target.requestFocus()
-        if (!moved) playPauseButton.requestFocus()
-        if (moved && target === timeBar) timeBar.onKeyDown(event.keyCode, event)
         return true
     }
 
     /**
-     * Na TV, com a caixa da lua aberta, cima na lua entra na linha mais perto dela (a de baixo da
-     * caixa, na opção marcada), e baixo nessa linha volta para a lua, em vez de cair nas legendas
-     * (1.0.8, pedido do Johan). Entre as linhas da caixa, as setas andam como sempre.
+     * Só a barra na tela, com o foco nela: os lados e o OK de um ponto escolhido ficam com a barra
+     * ([ChapterTimeBar]). Cima e baixo desistem do ponto e abrem os controles inteiros (no canal e
+     * nos botões); "voltar" desiste e esconde a barra de uma vez; sem ponto escolhido, OK pausa.
      */
-    private fun sleepPanelKey(keyCode: Int): Boolean {
-        val bottom = listOf(endRow, queueRow, brightnessRow).firstOrNull { (it.parent as View).visibility == View.VISIBLE }
-            ?: return false
-        return when {
-            keyCode == KeyEvent.KEYCODE_DPAD_UP && sleepButton.isFocused -> {
-                val chosen = (0 until bottom.childCount).map(bottom::getChildAt).firstOrNull { it.isActivated } ?: bottom.getChildAt(0)
-                chosen?.requestFocus() == true
+    private fun slimKey(key: Int): Boolean {
+        when (key) {
+            KeyEvent.KEYCODE_DPAD_UP -> {
+                setSlim(false)
+                if (!(channelButton.isShown && channelButton.requestFocus())) playPauseButton.requestFocus()
             }
-            keyCode == KeyEvent.KEYCODE_DPAD_DOWN && bottom.findFocus() != null -> sleepButton.requestFocus()
-            else -> false
+            KeyEvent.KEYCODE_DPAD_DOWN -> {
+                setSlim(false)
+                playPauseButton.requestFocus()
+            }
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                if (timeBar.keyScrubbing) return false
+                swallowedKey = key
+                setSlim(false)
+                Util.handlePlayPauseButtonAction(screenPlayer)
+                playPauseButton.requestFocus()
+            }
+            KeyEvent.KEYCODE_BACK -> {
+                swallowedKey = key
+                timeBar.cancelKeyScrub()
+                playerView.hideController()
+                return true
+            }
+            else -> return false
         }
+        playerView.showController()
+        return true
     }
 
     /**
-     * Descer da última linha dos controles, ou subir da primeira, esconde os controles na hora, sem
-     * esperar o tempo (pedido do Johan na TV, 2026-11-04). Com um painel aberto, a seta fica com ele.
+     * Os controles inteiros na tela. A linha dos botões dá a volta nas pontas ([PlayerIsland.wrapFocus],
+     * 1.0.8), e descer de volta para ela cai no mesmo botão de antes ([PlayerIsland.returnFocus]).
+     * Descer da linha dos botões abre a fileira "Up next" (só ao apertar: a seta que abriu os
+     * controles, segurada, não vai parar na fileira). Subir da primeira linha não faz nada.
      */
-    private fun hidesControls(keyCode: Int): Boolean {
-        val direction = when (keyCode) {
+    private fun openKey(key: Int, first: Boolean): Boolean {
+        val direction = when (key) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT
+            KeyEvent.KEYCODE_DPAD_RIGHT -> View.FOCUS_RIGHT
             KeyEvent.KEYCODE_DPAD_DOWN -> View.FOCUS_DOWN
             KeyEvent.KEYCODE_DPAD_UP -> View.FOCUS_UP
             else -> return false
         }
-        if (openPanel != null || !::playerView.isInitialized || !playerView.isControllerFullyVisible) return false
         val controls = exoControllerView ?: return false
         val focused = controls.findFocus() ?: return false
-        return focused.focusSearch(direction)?.isInside(controls) != true
+        val handled = when {
+            direction == View.FOCUS_DOWN && focused.isInside(buttonRow) -> {
+                if (first) openShelf()
+                true
+            }
+            island.wrapFocus(focused, direction) || island.returnFocus(focused, direction) -> true
+            // Sem para onde ir nessa direção (subir da primeira linha): o foco fica onde está.
+            direction == View.FOCUS_UP || direction == View.FOCUS_DOWN -> focused.focusSearch(direction)?.isInside(controls) != true
+            else -> false
+        }
+        // Como qualquer seta com os controles abertos: o tempo para eles sumirem recomeça.
+        if (handled) playerView.showController()
+        return handled
+    }
+
+    /**
+     * A fileira "Up next" aberta: os lados andam pelos cards, OK toca o escolhido aqui mesmo, e cima
+     * volta para os botões. "Voltar" esconde tudo, como com os controles ([hideControlsOnBack]).
+     */
+    private fun shelfKey(shelf: PlayerShelf, key: Int, first: Boolean): Boolean {
+        when (key) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> shelf.move(-1)
+            KeyEvent.KEYCODE_DPAD_RIGHT -> shelf.move(1)
+            KeyEvent.KEYCODE_DPAD_UP -> closeShelf(animate = true, focusButtons = true)
+            KeyEvent.KEYCODE_DPAD_DOWN -> Unit
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                swallowedKey = key
+                if (first) shelf.current?.let(::playFromShelf)
+                return true
+            }
+            else -> return false
+        }
+        playerView.showController()
+        return true
+    }
+
+    /**
+     * TV: só a barra de tempo, a miniatura do ponto e uma linha com o que OK e "voltar" fazem, sem o
+     * título e os botões (1.0.21). Vale enquanto as setas escolhem um ponto a partir dos controles
+     * escondidos; some com os controles, e cima ou baixo trazem os controles inteiros ([slimKey]).
+     */
+    private fun setSlim(on: Boolean) {
+        if (slim == on) return
+        slim = on
+        topView.visibility = if (on) View.INVISIBLE else View.VISIBLE
+        buttonRow.visibility = if (on) View.GONE else View.VISIBLE
+        scrubHint.visibility = if (on) View.VISIBLE else View.GONE
+        // A fileira some junto: sem ela, a ilha volta a ter a margem de baixo.
+        shelf?.view?.visibility = if (on) View.GONE else View.VISIBLE
+        islandView.setPadding(
+            islandView.paddingLeft,
+            islandView.paddingTop,
+            islandView.paddingRight,
+            if (on) resources.getDimensionPixelSize(R.dimen.player_bar_bottom) else 0,
+        )
+    }
+
+    /**
+     * Pede a fileira "Up next" do vídeo atual, uma vez por vídeo, na primeira tecla do controle: quem
+     * só assiste não gasta nada com ela. Com a conta, os relacionados são os da página do vídeo que o
+     * player já pediu ([PlaybackController.Controls.page]); ela pode ainda estar chegando.
+     */
+    private fun wantShelf() {
+        val shelf = shelf ?: return
+        val id = controller.videoId ?: return
+        if (shelfVideo == id || controller.state.value !is PlaybackController.State.Playing) return
+        shelfVideo = id
+        val title = titleView.text?.toString().orEmpty()
+        shelfJob?.cancel()
+        shelfJob = lifecycleScope.launch {
+            val signed = withContext(Dispatchers.IO) { AuthRepository.isSigned() }
+            if (signed && controller.controls.value.page == null) {
+                withTimeoutOrNull(SHELF_PAGE_WAIT_MS) { controller.controls.first { it.page != null } }
+            }
+            val videos = ShelfVideos.load(
+                videoId = id,
+                title = title,
+                beside = controller.controls.value.page?.related,
+                after = UpNext.after(id),
+                filters = SettingsRepository.current().filters,
+            )
+            if (controller.videoId == id) shelf.show(videos)
+        }
+    }
+
+    private fun resetShelf() {
+        shelfJob?.cancel()
+        shelfJob = null
+        shelfVideo = null
+        closeShelf(animate = false, focusButtons = false)
+        shelf?.clear()
+    }
+
+    /**
+     * Descer da linha dos botões: a fileira sobe inteira, a barra de tempo fica logo acima dela, e
+     * o título e os botões saem (com tudo junto, mais da metade do vídeo ficaria coberta). false se
+     * não há fileira para abrir.
+     */
+    private fun openShelf(): Boolean {
+        val shelf = shelf ?: return false
+        if (shelf.open || !shelf.available) return false
+        val row = buttonRow.height
+        if (!shelf.enter()) return false
+        buttonRow.visibility = View.GONE
+        topView.visibility = View.INVISIBLE
+        updateTimeout()
+        slideShelf(all = (shelf.full - shelf.peek - row).toFloat(), shelfOnly = row.toFloat())
+        return true
+    }
+
+    /** Subir da fileira (ou os controles sumirem): volta a aparecer só o começo dela, embaixo dos botões. */
+    private fun closeShelf(animate: Boolean, focusButtons: Boolean) {
+        val shelf = shelf ?: return
+        if (!shelf.open) return
+        shelf.leave()
+        buttonRow.visibility = View.VISIBLE
+        topView.visibility = View.VISIBLE
+        updateTimeout()
+        if (focusButtons && !island.focusLast()) playPauseButton.requestFocus()
+        val row = buttonRow.height
+        if (animate) {
+            slideShelf(all = -(shelf.full - shelf.peek - row).toFloat(), shelfOnly = -row.toFloat())
+        } else {
+            shelfSlide++
+            bottomView.animate().cancel()
+            shelf.view.animate().cancel()
+            bottomView.translationY = 0f
+            shelf.view.translationY = 0f
+        }
+    }
+
+    /**
+     * A fileira abrindo ou fechando muda a altura da ilha de uma vez; para o olho, ela desliza: a
+     * parte de baixo dos controles começa deslocada de [all] (onde estava antes) e a fileira de mais
+     * [shelfOnly], e as duas voltam ao lugar em [SHELF_SLIDE_MS]. Os deslocamentos entram depois do
+     * layout, para a legenda ([CaptionLift]) já ir para o lugar final.
+     */
+    private fun slideShelf(all: Float, shelfOnly: Float) {
+        val shelfView = shelf?.view ?: return
+        val slide = ++shelfSlide
+        bottomView.animate().cancel()
+        shelfView.animate().cancel()
+        bottomView.doOnPreDraw {
+            if (slide != shelfSlide) return@doOnPreDraw
+            bottomView.translationY = all
+            shelfView.translationY = shelfOnly
+            bottomView.animate().translationY(0f).setDuration(SHELF_SLIDE_MS).start()
+            shelfView.animate().translationY(0f).setDuration(SHELF_SLIDE_MS).start()
+        }
+    }
+
+    /** Um card da fileira: toca aqui mesmo, como uma sugestão da tela do fim, guardando onde o vídeo atual parou. */
+    private fun playFromShelf(video: Video) {
+        controller.saveProgress()
+        playerView.hideController()
+        resetShelf()
+        playSuggestion(video)
     }
 
     private fun View.isInside(group: View) = generateSequence(this) { it.parent as? View }.any { it === group }
@@ -1236,6 +1534,7 @@ class PlayerActivity : ComponentActivity() {
                     scrubbing = true
                     closePanel(focusButton = false)
                     showPreview(position)
+                    scrubChanged()
                 }
 
                 override fun onScrubMove(timeBar: TimeBar, position: Long) = showPreview(position)
@@ -1254,6 +1553,14 @@ class PlayerActivity : ComponentActivity() {
                     }
                     if (!touch && !canceled && from != C.TIME_UNSET && position > from) jumpAhead(from, position)
                     from = C.TIME_UNSET
+                    scrubChanged()
+                }
+
+                /** Um ponto escolhido pelo controle espera mais pelo OK ([updateTimeout]), com o lembrete das teclas. */
+                private fun scrubChanged() {
+                    if (touch) return
+                    updateTimeout()
+                    if (slim) scrubHint.visibility = if (this@PlayerActivity.timeBar.keyScrubbing) View.VISIBLE else View.INVISIBLE
                 }
             },
         )
@@ -1399,8 +1706,11 @@ class PlayerActivity : ComponentActivity() {
         return true
     }
 
+    /** O player que a tela mostra (o do [controller]; nos testes, o que a tela recebeu). */
+    private val screenPlayer: Player get() = playerView.player ?: controller.player
+
     private fun togglePlay() {
-        val player = controller.player
+        val player = screenPlayer
         // O ícone mostra o que acabou de acontecer.
         val icon = if (Util.shouldShowPlayButton(player)) R.drawable.ic_play else R.drawable.ic_pause
         Util.handlePlayPauseButtonAction(player)
@@ -1490,9 +1800,8 @@ class PlayerActivity : ComponentActivity() {
         actions = playerView.findViewById(R.id.player_actions)
         likeButton = playerView.findViewById(R.id.player_like)
         dislikeButton = playerView.findViewById(R.id.player_dislike)
-        subscribeButton = playerView.findViewById(R.id.player_subscribe)
-        saveButton = playerView.findViewById(R.id.player_save)
         channelButton = playerView.findViewById(R.id.player_channel)
+        detailDot = playerView.findViewById(R.id.player_detail_dot)
         playPauseButton = playerView.findViewById(androidx.media3.ui.R.id.exo_play_pause)
         captionsButton = playerView.findViewById(R.id.player_captions)
         sleepButton = playerView.findViewById(R.id.player_sleep)
@@ -1507,6 +1816,17 @@ class PlayerActivity : ComponentActivity() {
         }
         chapterView = playerView.findViewById(R.id.player_chapter)
         islandView = playerView.findViewById(R.id.player_island)
+        topView = playerView.findViewById(R.id.player_top)
+        bottomView = playerView.findViewById(R.id.player_bottom)
+        buttonRow = playerView.findViewById(R.id.player_button_row)
+        scrubHint = playerView.findViewById(R.id.player_scrub_hint)
+        if (!touch) {
+            scrubHint.text = scrubHintText()
+            // A fileira "Up next" no fim da ilha, no lugar da margem de baixo: o espaço dela fica
+            // reservado desde já, para os controles não pularem quando os vídeos chegam.
+            shelf = PlayerShelf(this).also { it.attach(islandView as LinearLayout) }
+            islandView.setPadding(islandView.paddingLeft, islandView.paddingTop, islandView.paddingRight, 0)
+        }
         preview = playerView.findViewById(R.id.player_preview)
         previewImage = playerView.findViewById<ImageView>(R.id.player_preview_image).apply { clipToOutline = true }
         previewChapter = playerView.findViewById(R.id.player_preview_chapter)
@@ -1589,6 +1909,21 @@ class PlayerActivity : ComponentActivity() {
         return screen
     }
 
+    /** "OK  Jump here      Back  Cancel": os nomes das teclas mais claros que o que elas fazem. */
+    private fun scrubHintText(): CharSequence {
+        val text = android.text.SpannableStringBuilder()
+        fun key(name: String, does: String) {
+            val start = text.length
+            text.append(name)
+            text.setSpan(android.text.style.ForegroundColorSpan(color(R.color.player_icon)), start, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text.append("  ").append(does)
+        }
+        key("OK", getString(R.string.player_scrub_ok))
+        text.append("        ")
+        key(getString(R.string.player_scrub_back_key), getString(R.string.player_scrub_cancel))
+        return text
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         previewEdgePx = resources.getDimension(R.dimen.player_edge)
@@ -1633,6 +1968,18 @@ class PlayerActivity : ComponentActivity() {
 
         /** O mesmo show_timeout do player_view. */
         private const val CONTROLS_TIMEOUT_MS = 4000
+
+        /** TV: com um ponto escolhido na barra, à espera do OK, os controles ficam este tempo. */
+        private const val SCRUB_TIMEOUT_MS = 15_000
+
+        /** TV: com a fileira "Up next" aberta, sem tecla por este tempo ela some com os controles. */
+        private const val SHELF_TIMEOUT_MS = 10_000
+
+        /** A fileira subindo e descendo. */
+        private const val SHELF_SLIDE_MS = 160L
+
+        /** Quanto a fileira espera a página do vídeo que o player já pediu, antes de pedir ela mesma. */
+        private const val SHELF_PAGE_WAIT_MS = 3_000L
 
         /** De quanto em quanto tempo o botão LIVE confere se o vídeo está no ao vivo. */
         private const val LIVE_TICK_MS = 1000L

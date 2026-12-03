@@ -79,9 +79,6 @@ object SavedVideos {
     /** O vídeo está salvo, pelo que o app sabe agora (inclui os toques que ainda vão para a conta)? */
     fun isSaved(videoId: String): Boolean = videoId in _ids.value
 
-    /** O que este aparelho mudou no vídeo desde a última leitura da playlist (null = nada). */
-    fun changedHere(videoId: String): Boolean? = synchronized(lock) { wanted[videoId] ?: changes[videoId]?.first }
-
     /**
      * Põe ou tira o vídeo da playlist do botão Save e devolve como ele ficou (true = salvo). Volta
      * na hora: a conta é atualizada em segundo plano, e [failed] é chamado se ela recusar.

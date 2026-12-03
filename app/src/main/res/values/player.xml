@@ -27,7 +27,10 @@
     <dimen name="player_button_padding">9dp</dimen>
     <dimen name="player_pill_button_size">32dp</dimen>
     <dimen name="player_pill_button_padding">7dp</dimen>
-    <dimen name="player_subscribe_height">28dp</dimen>
+    <!-- A linha do tempo e da barra, quando ela fica só (celular em pé e TV), e a altura da barra de tempo. -->
+    <dimen name="player_bar_row_height">36dp</dimen>
+    <dimen name="player_bar_row_top">4dp</dimen>
+    <dimen name="player_time_bar_height">32dp</dimen>
     <!--
       A barra de baixo vai de borda a borda (2026-11-03); o conteúdo dela fica a esta distância
       das laterais e da borda de baixo.
@@ -42,9 +45,20 @@
     <dimen name="player_captions_bottom">8dp</dimen>
     <!-- A barra de tempo: a ChapterTimeBar usa as mesmas medidas para pôr a fresta dos capítulos. -->
     <dimen name="player_bar_height">3dp</dimen>
+    <!-- Com o foco do controle remoto na barra (ChapterTimeBar). -->
+    <dimen name="player_bar_height_focused">5dp</dimen>
     <dimen name="player_scrubber_dragged">18dp</dimen>
     <dimen name="player_chapter_gap">2dp</dimen>
     <!-- O preview ao arrastar a barra: a miniatura (16:9) dentro de um cartão de vidro. -->
+    <!--
+      A fileira "Up next" da TV (PlayerShelf): o card, o que aparece dela com os controles abertos
+      (o nome e a beirada das miniaturas) e a fileira inteira.
+    -->
+    <dimen name="player_shelf_card_width">160dp</dimen>
+    <dimen name="player_shelf_card_height">90dp</dimen>
+    <dimen name="player_shelf_gap">12dp</dimen>
+    <dimen name="player_shelf_peek">40dp</dimen>
+    <dimen name="player_shelf_height">190dp</dimen>
     <dimen name="player_preview_width">168dp</dimen>
     <dimen name="player_preview_height">90dp</dimen>
 

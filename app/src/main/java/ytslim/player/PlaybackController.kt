@@ -57,9 +57,7 @@ import ytslim.data.Published
 import ytslim.data.PlaybackRepository
 import ytslim.data.PlaybackResult
 import ytslim.data.PlayQueue
-import ytslim.data.PlaylistEditor
 import ytslim.data.Rating
-import ytslim.data.SavedVideos
 import ytslim.data.SettingsRepository
 import ytslim.data.SkipRules
 import ytslim.data.Stream
@@ -109,8 +107,6 @@ class PlaybackController(
         /** Os capítulos do vídeo (divisões na barra e o nome do atual); vazio sem capítulos. */
         val chapters: List<Chapter> = emptyList(),
         val page: VideoState? = null,
-        /** O vídeo está na playlist do botão "Save"? null = sem botão (sem login ou não deu para saber). */
-        val saved: Boolean? = null,
     )
 
     /** O botão de resolução: as do vídeo, a que está tocando e a escolhida à mão (null = Auto). */
@@ -142,6 +138,10 @@ class PlaybackController(
             /* handleAudioFocus = */ true,
         )
         .setHandleAudioBecomingNoisy(true)
+        // As teclas de voltar e de avançar do controle andam o mesmo que as setas na barra e os dois
+        // toques (1.0.21; o padrão do Media3 é voltar 5 s e avançar 15 s).
+        .setSeekBackIncrementMs(TouchRules.SEEK_STEP_MS)
+        .setSeekForwardIncrementMs(TouchRules.SEEK_STEP_MS)
         // Com a tela desligada, o Android põe o processador e o Wi-Fi para dormir sem isto.
         .setWakeMode(if (tv) C.WAKE_MODE_NONE else C.WAKE_MODE_NETWORK)
         .build().apply {
@@ -383,12 +383,6 @@ class PlaybackController(
                 _controls.update { it.copy(skipSpots = spots, chapters = markers.chapters) }
             }
             if (AuthRepository.isSigned()) {
-                launch {
-                    val target = SettingsRepository.current().saveTarget.playlistId
-                    val saved = PlaylistEditor.isSaved(videoId, target)
-                    // Um toque longo recente (talvez ainda indo para a conta) vale mais que a leitura.
-                    _controls.update { it.copy(saved = saved?.let { server -> SavedVideos.changedHere(videoId) ?: server }) }
-                }
                 val page = VideoActions.state(videoId)
                 _controls.update { it.copy(page = page) }
                 describeNowPlaying()
@@ -595,35 +589,6 @@ class PlaybackController(
                 _notices.value = res.getString(R.string.action_failed, it.message ?: it.javaClass.simpleName)
             }
         }
-    }
-
-    fun toggleSubscribed() {
-        val page = _controls.value.page ?: return
-        val channelId = page.channelId ?: return
-        val to = !page.subscribed
-        _controls.update { it.copy(page = page.copy(subscribed = to)) }
-        scope.launch {
-            runCatching { VideoActions.setSubscribed(channelId, to) }.onFailure {
-                _controls.update { c -> c.copy(page = c.page?.copy(subscribed = page.subscribed)) }
-                _notices.value = res.getString(R.string.action_failed, it.message ?: it.javaClass.simpleName)
-            }
-        }
-    }
-
-    /**
-     * Botão "Save": põe ou tira o vídeo da playlist escolhida nas configurações (Assistir mais tarde).
-     * O ícone e o aviso mudam na hora; a conta é atualizada em segundo plano ([SavedVideos.toggle]).
-     */
-    fun toggleSaved() {
-        val id = videoId ?: return
-        val saved = _controls.value.saved ?: return
-        val now = SavedVideos.toggle(id, current = saved) { error ->
-            if (videoId == id) _controls.update { c -> c.copy(saved = SavedVideos.isSaved(id)) }
-            _notices.value = res.getString(R.string.action_failed, error.message ?: error.javaClass.simpleName)
-        }
-        _controls.update { it.copy(saved = now) }
-        val name = SavedVideos.target.value.title ?: res.getString(R.string.watch_later)
-        _notices.value = res.getString(if (now) R.string.player_saved_to else R.string.player_removed_from, name)
     }
 
     fun noticeShown() {

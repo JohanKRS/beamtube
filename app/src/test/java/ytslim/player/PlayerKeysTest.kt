@@ -26,8 +26,10 @@ import ytslim.R
 import java.time.Duration
 
 /**
- * Na TV, descer da última linha dos controles ou subir da primeira esconde os controles na hora
- * (pedido do Johan, 2026-11-04), em vez de esperar o tempo.
+ * As setas do controle remoto com os controles do player na tela. Desde a 1.0.21 elas não escondem
+ * mais os controles (pedido do Johan, 2026-12-02, no lugar do de 2026-11-04): eles somem pelo tempo
+ * ou pelo "voltar". O que as teclas fazem com os controles escondidos, a barra sozinha e a fileira
+ * "Up next" está no [PlayerRemoteTest].
  */
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
@@ -93,17 +95,19 @@ class PlayerKeysTest {
     }
 
     @Test
-    fun downFromTheLastRowHidesTheControls() {
+    fun downFromTheLastRowKeepsTheControls() {
         focus(R.id.exo_play_pause)
         press(KeyEvent.KEYCODE_DPAD_DOWN)
-        assertFalse(playerView.isControllerFullyVisible)
+        assertTrue(playerView.isControllerFullyVisible)
+        assertEquals("exo_play_pause", focusedName())
     }
 
     @Test
-    fun upFromTheFirstRowHidesTheControls() {
+    fun upFromTheFirstRowKeepsTheControls() {
         focus(R.id.player_channel)
         press(KeyEvent.KEYCODE_DPAD_UP)
-        assertFalse(playerView.isControllerFullyVisible)
+        assertTrue(playerView.isControllerFullyVisible)
+        assertEquals("player_channel", focusedName())
     }
 
     @Test
@@ -111,16 +115,6 @@ class PlayerKeysTest {
         focus(R.id.exo_progress)
         press(KeyEvent.KEYCODE_DPAD_UP)
         assertTrue(playerView.isControllerFullyVisible)
-        press(KeyEvent.KEYCODE_DPAD_DOWN)
-        assertTrue(playerView.isControllerFullyVisible)
-    }
-
-    @Test
-    fun holdingTheArrowDoesNotBringThemBack() {
-        focus(R.id.exo_play_pause)
-        press(KeyEvent.KEYCODE_DPAD_DOWN, repeats = 5)
-        assertFalse(playerView.isControllerFullyVisible)
-        // A próxima seta acende de novo, como antes.
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertTrue(playerView.isControllerFullyVisible)
     }
@@ -168,24 +162,48 @@ class PlayerKeysTest {
         assertTrue(sleep.isFocused)
     }
 
-    /** Cima na lua entra na linha de baixo da caixa (na opção marcada); baixo dali volta para a lua. */
+    /** Cima na lua entra na linha de baixo da caixa (o brilho); baixo dali volta para a lua. */
     @Test
     fun upFromTheMoonEntersTheBoxAndDownComesBack() {
+        val sleep = playerView.findViewById<View>(R.id.player_sleep)
+        val panel = playerView.findViewById<ViewGroup>(R.id.player_sleep_panel)
+        focus(R.id.player_sleep)
+        sleep.performClick()
+        settle()
+        focusablesIn(playerView).forEach { it.isFocusableInTouchMode = true; it.isEnabled = true }
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        val row = playerView.findFocus()
+        assertEquals(panel, row.parent)
+        assertEquals(panel.childCount - 1, panel.indexOfChild(row))
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue(sleep.isFocused)
+        assertEquals(View.VISIBLE, panel.visibility)
+    }
+
+    /**
+     * 1.0.21: na TV o painel de dormir são linhas. Esquerda e direita mudam o valor na hora, sem OK:
+     * o brilho desce de 100% para 50% e 25%, e volta.
+     */
+    @Test
+    fun sidewaysOnABrightnessRowChangesItAtOnce() {
         val sleep = playerView.findViewById<View>(R.id.player_sleep)
         focus(R.id.player_sleep)
         sleep.performClick()
         settle()
         focusablesIn(playerView).forEach { it.isFocusableInTouchMode = true; it.isEnabled = true }
-        val bottom = listOf(R.id.player_sleep_end, R.id.player_sleep_queue, R.id.player_sleep_brightness)
-            .map { playerView.findViewById<ViewGroup>(it) }
-            .first { (it.parent as View).visibility == View.VISIBLE }
         press(KeyEvent.KEYCODE_DPAD_UP)
-        val focused = playerView.findFocus()
-        assertTrue(focused.parent == bottom)
-        assertTrue(focused.isActivated)
-        press(KeyEvent.KEYCODE_DPAD_DOWN)
-        assertTrue(sleep.isFocused)
-        assertEquals(View.VISIBLE, playerView.findViewById<View>(R.id.player_sleep_panel).visibility)
+        try {
+            press(KeyEvent.KEYCODE_DPAD_LEFT)
+            assertEquals(50, SleepBrightness.level.value)
+            press(KeyEvent.KEYCODE_DPAD_LEFT)
+            assertEquals(25, SleepBrightness.level.value)
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            assertEquals(50, SleepBrightness.level.value)
+            // O foco continua na linha, e o painel aberto.
+            assertEquals(playerView.findViewById<View>(R.id.player_sleep_panel), playerView.findFocus().parent)
+        } finally {
+            SleepBrightness.set(100)
+        }
     }
 
     /** 1.0.8, pedido do Johan: a linha dos botões dá a volta nas pontas. */
@@ -220,7 +238,7 @@ class PlayerKeysTest {
         playerView.findViewById<View>(R.id.player_actions).visibility = View.VISIBLE
         settle()
         focusablesIn(playerView).forEach { it.isFocusableInTouchMode = true; it.isEnabled = true }
-        for (id in listOf(R.id.player_sleep, R.id.player_like, R.id.exo_play_pause, R.id.player_subscribe)) {
+        for (id in listOf(R.id.player_sleep, R.id.player_like, R.id.exo_play_pause, R.id.player_dislike)) {
             focus(id)
             arrow(KeyEvent.KEYCODE_DPAD_UP)
             assertEquals("exo_progress", focusedName())

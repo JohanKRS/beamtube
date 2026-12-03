@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A miniatura de um card da fileira "Up next" (PlayerShelf): cantos arredondados, cinza enquanto a imagem não chega. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <corners android:radius="8dp" />
+    <solid android:color="#FF2A2B2E" />
+</shape>
