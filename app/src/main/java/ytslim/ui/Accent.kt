@@ -33,10 +33,13 @@ import ytslim.R
  * As de duas cores (1.0.24, pedido do Johan: paletas que combinem com os ícones novos, "o prata com
  * vermelho, o grafite com branco e vermelho") têm as marcas em vermelho e o foco e o marcado em
  * prata ou em branco. O vermelho delas é o #F85149, com mais luz que o do YouTube (escolha do Johan,
- * 2026-12-03: o #FF0000 vibrava no fundo escuro, "radioativo de tanto contraste"). [slit] é a fresta embaixo da aba aberta: na prata com vermelho ela é vermelha,
- * como a fresta dos ícones prata com vermelho e quase branco; na branca com vermelho ela é branca,
- * como nos ícones prata e grafite, em que só o "tube" é vermelho. [duo] desenha a bolinha da escolha
- * em duas metades ([fill] e [glow]).
+ * 2026-12-03: o #FF0000 vibrava no fundo escuro, "radioativo de tanto contraste").
+ *
+ * [slit] é a fresta do logotipo e das abas da TV: na prata com vermelho ela é vermelha, como a
+ * fresta dos ícones prata com vermelho e quase branco; na branca com vermelho ela é branca, como no
+ * ícone grafite, em que só o "tube" é vermelho. No celular e no tablet a fresta das abas é sempre a
+ * cor de destaque ([Look.TouchSlit], desde a 1.0.25). [duo] desenha a bolinha da escolha em duas metades ([fill] e [glow]), e nelas os ícones
+ * pequenos parados são vermelhos e o toque fica branco ([Look.Tool], [Look.Pressed]).
  *
  * A branca com vermelho é o padrão desde a 1.0.24, junto com o ícone grafite (pedido do Johan: o
  * grafite com branco e vermelho como "padrão do projeto"); até então era o âmbar.

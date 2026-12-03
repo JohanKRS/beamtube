@@ -341,6 +341,20 @@ class ScreenShots {
     @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun paletteSilverRedPlayer() = palettePlayer(Accent.SILVER_RED, "silver-red")
     @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun paletteWhiteRedPlayer() = palettePlayer(Accent.WHITE_RED, "white-red")
 
+    /**
+     * As de duas cores nas Inscrições do celular (1.0.25, pedidos do Johan): o ícone dos canais
+     * inscritos vermelho e, na barra de baixo, o ícone branco com o indicador vermelho.
+     */
+    private fun palettePhoneSubscriptions(accent: Accent, tag: String) {
+        Look.accent = accent
+        shot("palette-$tag-phone-subscriptions") {
+            MobileUi.Theme { MobileUi.Home(HomeTab.SUBSCRIPTIONS, {}, {}) { MobileUi.VideoGrid(feed(), "", {}, {}, {}) } }
+        }
+    }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun paletteSilverRedPhoneSubscriptions() = palettePhoneSubscriptions(Accent.SILVER_RED, "silver-red")
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun paletteWhiteRedPhoneSubscriptions() = palettePhoneSubscriptions(Accent.WHITE_RED, "white-red")
+
     /** As cores de destaque nos Ajustes do celular: as de duas cores numa fileira embaixo, em duas metades. */
     @Test
     @Config(qualifiers = "w411dp-h891dp-xxhdpi")
@@ -1881,6 +1895,17 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "pt-w411dp-h891dp-xxhdpi")
     fun phoneChannelChannelsPortuguese() = shot("phone-channel-channels-pt") {
+        val (title, state, subscription) = channelWithChannels(subscribed = true)
+        MobileUi.Theme { MobileUi.ChannelPage(title, state, false, subscription, {}, {}, {}, null, {}, {}, {}, {}, initialTab = 2) }
+    }
+
+    /**
+     * Num celular mais estreito (1.0.25, achado do Johan): o "Inscrito" fica inteiro, numa linha, e as
+     * abas rolam de lado se não couberem. Antes ele era espremido, com uma letra embaixo da outra.
+     */
+    @Test
+    @Config(qualifiers = "pt-w360dp-h780dp-xxhdpi")
+    fun phoneChannelChannelsPortugueseNarrow() = shot("phone-channel-channels-pt-narrow") {
         val (title, state, subscription) = channelWithChannels(subscribed = true)
         MobileUi.Theme { MobileUi.ChannelPage(title, state, false, subscription, {}, {}, {}, null, {}, {}, {}, {}, initialTab = 2) }
     }
