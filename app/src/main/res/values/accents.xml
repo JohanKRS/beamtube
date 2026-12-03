@@ -15,9 +15,9 @@
         <item name="beamAccentSoft">#FFFFE3A3</item>
     </style>
 
-    <style name="PlayerAccent.Silver">
-        <item name="beamAccent">#FFBDC7DB</item>
-        <item name="beamAccentSoft">#FFDEE3ED</item>
+    <style name="PlayerAccent.Green">
+        <item name="beamAccent">#FF5FD38D</item>
+        <item name="beamAccentSoft">#FFB7EBCB</item>
     </style>
 
     <style name="PlayerAccent.Teal">
@@ -25,23 +25,23 @@
         <item name="beamAccentSoft">#FF9DDFE6</item>
     </style>
 
-    <style name="PlayerAccent.Plum">
-        <item name="beamAccent">#FFCC90D5</item>
-        <item name="beamAccentSoft">#FFE6C8EA</item>
+    <style name="PlayerAccent.Blue">
+        <item name="beamAccent">#FF7EA8FF</item>
+        <item name="beamAccentSoft">#FFC4D6FF</item>
     </style>
 
-    <style name="PlayerAccent.Mustard">
-        <item name="beamAccent">#FFDD962C</item>
-        <item name="beamAccentSoft">#FFEECB95</item>
-    </style>
-
-    <style name="PlayerAccent.Vivid">
-        <item name="beamAccent">#FFE873C7</item>
-        <item name="beamAccentSoft">#FFF3B9E3</item>
+    <style name="PlayerAccent.Violet">
+        <item name="beamAccent">#FFB69CFF</item>
+        <item name="beamAccentSoft">#FFDCD0FF</item>
     </style>
 
     <style name="PlayerAccent.Red">
         <item name="beamAccent">#FFFF0000</item>
-        <item name="beamAccentSoft">#FFFF8080</item>
+        <item name="beamAccentSoft">#FFF3EFE4</item>
+    </style>
+
+    <style name="PlayerAccent.Silver">
+        <item name="beamAccent">#FFBDC7DB</item>
+        <item name="beamAccentSoft">#FFDEE3ED</item>
     </style>
 </resources>

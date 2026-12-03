@@ -269,8 +269,8 @@ private fun beamMarkPlan(
 @Composable
 fun BeamGlyph(modifier: Modifier, slit: Float = 0.62f) {
     val specks = remember { dust(count = 9, seed = 7) }
-    val light = Look.GlowSoft
-    val glow = Look.Glow
+    val light = Look.BrandSoft
+    val glow = Look.BrandGlow
     Box(
         modifier.drawWithCache {
             val slitHeight = size.height * slit
@@ -298,16 +298,18 @@ fun BeamGlyph(modifier: Modifier, slit: Float = 0.62f) {
 /**
  * O logotipo: a fresta, o facho com a poeira atravessando o nome e "beamtube" em dois pesos da
  * Outfit, com as letras acesas do lado da luz (aprovado pelo Johan em 2026-11-13). Sem fundo: fica
- * na barra de cima da TV, na mesma linha das abas, e nas telas de entrada. A luz é a cor de
- * destaque. [size] é o tamanho da letra; a caixa tem a altura de uma linha, e o facho passa um
+ * na barra de cima da TV, na mesma linha das abas, e nas telas de entrada. [size] é o tamanho da letra; a caixa tem a altura de uma linha, e o facho passa um
  * pouco dela para cima, para baixo e para a direita.
+ *
+ * A luz é sempre a prata da marca ([Look.BrandGlow]), qualquer que seja a cor de destaque (1.0.22,
+ * pedido do Johan: com o vermelho o logotipo ficava todo vermelho, e ele só gostava dele prateado).
  */
 @Composable
 fun Wordmark(size: TextUnit, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val em = with(density) { size.toPx() }
-    val light = Look.GlowSoft
-    val glow = Look.Glow
+    val light = Look.BrandSoft
+    val glow = Look.BrandGlow
     val specks = remember { dust(count = 34, seed = 41) }
     var baseline by remember { mutableFloatStateOf(Float.NaN) }
     // As letras "acesas": mais quentes junto da fresta, esfriando para o fim da palavra.

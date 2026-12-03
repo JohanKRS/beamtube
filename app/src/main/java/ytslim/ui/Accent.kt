@@ -10,24 +10,34 @@ import ytslim.R
  * A cor de destaque do BeamTube: a aba ativa, o progresso, o foco da TV, os botões ligados e a
  * barra do player. Escolhida em Settings, como a cor do ícone (pedido do Johan, 2026-11-03).
  *
- * São as cores do ícone, na mesma ordem ([ytslim.data.AppIcon]); onde o ícone é escuro demais para
- * aparecer no cinza do fundo, um tom próximo e mais claro (pedido do Johan, 2026-11-03): o âmbar é a
- * luz da fresta do ícone azul-noite (o padrão), o prata faz par com o preto, e o verde-azulado, a
- * ameixa e a mostarda são o fundo do ícone clareado. O "vivo" é o meio do degradê do ícone, e o
- * vermelho é o do YouTube. Todas aparecem no fundo e aceitam o texto escuro em cima
- * ([Look.OnGlow]), com contraste de pelo menos 4,4:1.
+ * Até a 1.0.21 eram as cores do ícone, na mesma ordem. Na 1.0.22 (pedido do Johan: "tem muita cor
+ * parecida", o rosa, a ameixa e o vermelho, e dois amarelos) viraram sete cores bem separadas na
+ * roda, todas claras o bastante para o texto escuro em cima: âmbar (a luz da fresta, o padrão),
+ * verde, azul-petróleo, azul, violeta, o vermelho do YouTube e prata. Saíram a mostarda, a ameixa e o
+ * rosa ("vivo"); quem estava nelas passa para a mais perto ([Accents]). O ícone do app ganhou o
+ * verde, o azul e o violeta, e guarda as antigas ([ytslim.data.AppIcon]); o logotipo fica sempre
+ * prateado ([Look.BrandGlow]).
  *
- * [glow] é a cor cheia; [soft], a versão clara (contorno do foco na TV, ícones ligados).
+ * [glow] é a cor cheia, das marcas finas: a fresta da aba, o progresso, os vistos, os interruptores
+ * e os links. [soft] é a versão clara, do foco (as linhas da TV, o contorno dos cards). [fill] é o
+ * fundo do que fica marcado com texto escuro em cima (tópicos escolhidos, Next, Subscribe, mover
+ * para o topo): igual a [glow] onde ela já é clara, e mais clara onde não é.
+ *
+ * O vermelho é a exceção (1.0.22, pedido do Johan: com ele "fica tudo vermelho", e o texto preto em
+ * cima do vermelho cheio quase não se lê): o vermelho do YouTube fica só nas marcas, o foco é o creme
+ * do texto, como no app do YouTube na TV, e o que fica marcado é um rosa claro. Assim todo texto
+ * escuro em cima de [soft] ou [fill] tem contraste de pelo menos 7:1, em qualquer cor.
+ *
  * [playerStyle] é o tema que o player (Views) aplica para os drawables dele usarem a mesma cor.
  */
-enum class Accent(@StringRes val label: Int, val glow: Long, val soft: Long, @StyleRes val playerStyle: Int) {
-    AMBER(R.string.accent_amber, 0xFFFFC861, 0xFFFFE3A3, R.style.PlayerAccent_Amber),
-    SILVER(R.string.accent_silver, 0xFFBDC7DB, 0xFFDEE3ED, R.style.PlayerAccent_Silver),
-    TEAL(R.string.accent_teal, 0xFF3BBFCE, 0xFF9DDFE6, R.style.PlayerAccent_Teal),
-    PLUM(R.string.accent_plum, 0xFFCC90D5, 0xFFE6C8EA, R.style.PlayerAccent_Plum),
-    MUSTARD(R.string.accent_mustard, 0xFFDD962C, 0xFFEECB95, R.style.PlayerAccent_Mustard),
-    VIVID(R.string.accent_vivid, 0xFFE873C7, 0xFFF3B9E3, R.style.PlayerAccent_Vivid),
-    RED(R.string.accent_red, 0xFFFF0000, 0xFFFF8080, R.style.PlayerAccent_Red),
+enum class Accent(@StringRes val label: Int, val glow: Long, val soft: Long, val fill: Long, @StyleRes val playerStyle: Int) {
+    AMBER(R.string.accent_amber, 0xFFFFC861, 0xFFFFE3A3, 0xFFFFC861, R.style.PlayerAccent_Amber),
+    GREEN(R.string.accent_green, 0xFF5FD38D, 0xFFB7EBCB, 0xFF5FD38D, R.style.PlayerAccent_Green),
+    TEAL(R.string.accent_teal, 0xFF3BBFCE, 0xFF9DDFE6, 0xFF3BBFCE, R.style.PlayerAccent_Teal),
+    BLUE(R.string.accent_blue, 0xFF7EA8FF, 0xFFC4D6FF, 0xFF7EA8FF, R.style.PlayerAccent_Blue),
+    VIOLET(R.string.accent_violet, 0xFFB69CFF, 0xFFDCD0FF, 0xFFB69CFF, R.style.PlayerAccent_Violet),
+    RED(R.string.accent_red, 0xFFFF0000, 0xFFF3EFE4, 0xFFFFB4AB, R.style.PlayerAccent_Red),
+    SILVER(R.string.accent_silver, 0xFFBDC7DB, 0xFFDEE3ED, 0xFFBDC7DB, R.style.PlayerAccent_Silver),
     ;
 
     companion object {
@@ -42,8 +52,13 @@ object Accents {
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences("look", Context.MODE_PRIVATE)
-        Look.accent = prefs.getString(KEY, null)?.let { name -> Accent.entries.firstOrNull { it.name == name } } ?: Accent.DEFAULT
+        Look.accent = prefs.getString(KEY, null)?.let(::named) ?: Accent.DEFAULT
     }
+
+    /** A cor guardada; as que saíram na 1.0.22 viram a mais perto. */
+    internal fun named(name: String): Accent? = Accent.entries.firstOrNull { it.name == name } ?: RETIRED[name]
+
+    private val RETIRED = mapOf("MUSTARD" to Accent.AMBER, "PLUM" to Accent.VIOLET, "VIVID" to Accent.VIOLET)
 
     fun select(accent: Accent) {
         Look.accent = accent

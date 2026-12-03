@@ -1,19 +1,26 @@
 package ytslim.ui.mobile
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -46,6 +53,11 @@ import ytslim.ui.Look
  * direita leva o vídeo para o topo (pedido do Johan, 2026-11-03, no lugar da seta na linha). Sem
  * ele, deslizar para a direita fica para as abas (o Histórico é a última delas, então não há aba
  * à direita para disputar o gesto).
+ *
+ * Desde a 1.0.22 (pedido do Johan: soltando, "parece que o vídeo só some"), o fundo da direita mostra
+ * a seta e "Move to top" num cinza enquanto soltar ainda devolve o vídeo, e acende na cor de destaque
+ * (com a seta um pouco maior) quando soltar já leva ao topo. Soltando, o vídeo sai pela direita antes
+ * de subir; a lista ([MobileUi.VideoRows]) sobe até ele e o destaca no topo.
  *
  * @param label o nome da ação de tirar para leitores de tela ("Remove from history").
  * @param rightLabel o nome da ação de [onSwipeRight] ("Move to top").
@@ -108,7 +120,8 @@ fun SwipeToRemove(
                                 remove()
                             }
                             ok && toRight && width > 0 -> {
-                                // O vídeo sobe para o topo: a linha volta ao lugar e a lista anda.
+                                // O vídeo sai pela direita e sobe para o topo; a linha volta ao lugar e a lista anda.
+                                offset.animateTo(width.toFloat(), tween(SEND_MS))
                                 right?.invoke()
                                 offset.snapTo(0f)
                             }
@@ -119,6 +132,8 @@ fun SwipeToRemove(
             },
     ) {
         val direction by remember { derivedStateOf { offset.value.compareTo(0f) } }
+        // Soltar agora leva ao topo: passou de 40% da largura.
+        val armed by remember { derivedStateOf { width > 0 && offset.value > width * REMOVE_FRACTION } }
         val shape = remember(corner) { RoundedCornerShape(corner) }
         if (direction < 0) {
             Box(
@@ -129,11 +144,28 @@ fun SwipeToRemove(
             }
         }
         if (direction > 0) {
+            val back by animateColorAsState(if (armed) Look.Fill else Look.SurfaceHigh, tween(ARM_MS), label = "to top back")
+            val ink by animateColorAsState(if (armed) Look.OnGlow else Look.Text, tween(ARM_MS), label = "to top ink")
+            val grow by animateFloatAsState(if (armed) 1.15f else 1f, tween(ARM_MS), label = "to top arrow")
             Box(
-                Modifier.matchParentSize().clip(shape).background(Look.Glow),
+                Modifier.matchParentSize().clip(shape).background(back),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                Icon(Icons.Filled.VerticalAlignTop, contentDescription = null, tint = Look.OnGlow, modifier = Modifier.padding(start = 24.dp).size(24.dp))
+                Row(Modifier.padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Rounded.VerticalAlignTop,
+                        contentDescription = null,
+                        tint = ink,
+                        modifier = Modifier.size(28.dp).graphicsLayer { scaleX = grow; scaleY = grow },
+                    )
+                    Text(
+                        rightLabel,
+                        color = ink,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 2,
+                        modifier = Modifier.padding(start = 10.dp).widthIn(max = 120.dp),
+                    )
+                }
             }
         }
         Box(Modifier.graphicsLayer { translationX = offset.value }) { content() }
@@ -142,4 +174,8 @@ fun SwipeToRemove(
 
 /** Passar de 40% da largura (ou soltar rápido) faz a ação; menos que isso, o vídeo volta. */
 private const val REMOVE_FRACTION = 0.4f
+
+/** O fundo do "Move to top" acendendo ao passar do ponto, e o vídeo saindo pela direita. */
+private const val ARM_MS = 120
+private const val SEND_MS = 160
 private const val FLING_VELOCITY = 1_500f

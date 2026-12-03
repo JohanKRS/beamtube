@@ -331,6 +331,7 @@
       var colors = button.getAttribute("data-accent").split(" ");
       root.style.setProperty("--accent", colors[0]);
       root.style.setProperty("--accent-soft", colors[1]);
+      root.style.setProperty("--accent-fill", colors[2] || colors[0]);
       all.forEach(function (b) { b.setAttribute("aria-pressed", String(b === button)); });
     });
   });

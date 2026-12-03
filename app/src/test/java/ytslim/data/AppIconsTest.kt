@@ -48,8 +48,8 @@ class AppIconsTest {
     fun selectingAnIconLeavesOnlyThatOneInTheLauncher() {
         AppIcons.select(AppIcon.TEAL)
         assertOnlyInLaunchers(AppIcon.TEAL)
-        AppIcons.select(AppIcon.VIVID)
-        assertOnlyInLaunchers(AppIcon.VIVID)
+        AppIcons.select(AppIcon.VIOLET)
+        assertOnlyInLaunchers(AppIcon.VIOLET)
         AppIcons.select(AppIcon.NIGHT)
         assertOnlyInLaunchers(AppIcon.NIGHT)
     }

@@ -32,6 +32,8 @@ import ytslim.data.ContentFilters
 import ytslim.data.FeedRepository
 import ytslim.data.LibraryRepository
 import ytslim.data.ListCache
+import ytslim.data.RecentSearches
+import ytslim.data.Users
 import ytslim.data.Channel
 import ytslim.data.Playlist
 import ytslim.data.SearchDuration
@@ -297,6 +299,35 @@ class SearchViewModel : ViewModel() {
 
     private var job: Job? = null
 
+    /** O usuário desta busca (os ViewModels são de cada usuário, [UserStores]). */
+    private val slot = Users.slot
+    private val _recent = MutableStateFlow<List<String>>(emptyList())
+
+    /** As últimas buscas, para a Busca vazia da TV ([RecentSearches]); lidas só por [loadRecent]. */
+    val recent: StateFlow<List<String>> = _recent.asStateFlow()
+
+    /** 0: ninguém pediu (o celular não usa), 1: lendo o arquivo, 2: lido. */
+    private var recentStep = 0
+
+    /** Lê as buscas recentes do aparelho (a TV chama ao abrir a Busca). */
+    fun loadRecent() {
+        if (recentStep != 0) return
+        recentStep = 1
+        viewModelScope.launch {
+            val saved = RecentSearches.load(slot)
+            // As buscas feitas enquanto o arquivo era lido ficam na frente, a mais nova primeiro.
+            val merged = _recent.value.asReversed().fold(saved) { list, query -> RecentSearches.added(list, query) }
+            _recent.value = merged
+            recentStep = 2
+            if (merged != saved) AppScope.launch { RecentSearches.save(slot, merged) }
+        }
+    }
+
+    fun clearRecent() {
+        _recent.value = emptyList()
+        AppScope.launch { RecentSearches.save(slot, emptyList()) }
+    }
+
     fun onQueryChange(text: String) {
         _query.value = text
     }
@@ -305,6 +336,11 @@ class SearchViewModel : ViewModel() {
         val query = text.trim()
         if (query.isEmpty()) return
         _query.value = query
+        if (recentStep != 0 && !Users.isGuest) {
+            val recent = RecentSearches.added(_recent.value, query)
+            _recent.value = recent
+            if (recentStep == 2) AppScope.launch { RecentSearches.save(slot, recent) }
+        }
         job?.cancel()
         autoPages = 0
         raw.value = UiState.Loading

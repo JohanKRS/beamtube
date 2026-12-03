@@ -121,6 +121,7 @@ import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -138,6 +139,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -199,13 +201,18 @@ import ytslim.data.AuthRepository
 import ytslim.data.User
 import ytslim.data.Users
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import ytslim.ui.LocalAddAccount
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
@@ -387,7 +394,7 @@ private val LightGlass: HazeEffectScope.() -> Unit = { inputScale = HazeInputSca
 
 /** As cores do tema, refeitas quando a cor de destaque muda ([Look.accent]). */
 private fun colors() = darkColorScheme(
-    primary = Look.Glow,
+    primary = Look.Fill,
     onPrimary = Look.OnGlow,
     primaryContainer = Look.SurfaceHigh,
     onPrimaryContainer = Look.Text,
@@ -413,7 +420,7 @@ private fun colors() = darkColorScheme(
     surfaceContainerHighest = Look.SurfaceHigh,
     inverseSurface = Look.Text,
     inverseOnSurface = Look.Ground,
-    inversePrimary = Look.Glow,
+    inversePrimary = Look.Fill,
     outline = Look.Outline,
     outlineVariant = Look.Hairline,
     error = Look.Error,
@@ -522,7 +529,7 @@ object MobileUi : Screens {
                             action.run()
                             shown?.let { Notices.dismiss(it.id) }
                         }) {
-                            Text(action.label, style = PillLabelStyle, color = Look.Glow)
+                            Text(action.label, style = PillLabelStyle, color = Look.Fill)
                         }
                     }
                 }
@@ -622,6 +629,9 @@ object MobileUi : Screens {
         LaunchedEffect(tab) { if (tab in swipe) lastTab = tab }
         val aside = tab !in swipe && !searchOnly
         BackHandler(enabled = aside) { onTab(lastTab) }
+        // Tocar de novo na aba aberta sobe a lista dela ao começo ([ToTopOnTabTap]).
+        val taps = remember { mutableStateMapOf<HomeTab, Int>() }
+        val onTabTap: (HomeTab) -> Unit = { tapped -> if (tapped == tab) taps[tapped] = (taps[tapped] ?: 0) + 1 else onTab(tapped) }
 
         val haze = rememberGlassState()
         val config = LocalConfiguration.current
@@ -655,7 +665,7 @@ object MobileUi : Screens {
                 if (aside || searchOnly) {
                     CompositionLocalProvider(LocalBars provides bars) { content(tab) }
                 } else {
-                    SwipeTabs(swipe, tab, onTab, barsFor = { if (it == HomeTab.EXPLORE) exploreBars else bars }, content)
+                    SwipeTabs(swipe, tab, onTab, barsFor = { if (it == HomeTab.EXPLORE) exploreBars else bars }, tapsFor = { taps[it] ?: 0 }, content)
                 }
             }
             val title = stringResource(titles.first { it.tab == tab }.label)
@@ -695,9 +705,9 @@ object MobileUi : Screens {
                 if (tab != HomeTab.SETTINGS) UserButton(onSettings = if (HomeTab.SETTINGS in allowed) ({ onTab(HomeTab.SETTINGS) }) else null)
             }
             if (rail) {
-                Rail(haze, system, shownRailTabs, tab, onTab, Modifier.align(Alignment.CenterStart))
+                Rail(haze, system, shownRailTabs, tab, onTabTap, Modifier.align(Alignment.CenterStart))
             } else if (showBottom) {
-                BottomNav(haze, system, barTabs, tab, onTab, Modifier.align(Alignment.BottomCenter))
+                BottomNav(haze, system, barTabs, tab, onTabTap, Modifier.align(Alignment.BottomCenter))
             }
         }
     }
@@ -757,6 +767,7 @@ object MobileUi : Screens {
         tab: HomeTab,
         onTab: (HomeTab) -> Unit,
         barsFor: (HomeTab) -> PaddingValues,
+        tapsFor: (HomeTab) -> Int,
         content: @Composable (HomeTab) -> Unit,
     ) {
         val pager = rememberPagerState(initialPage = swipeTabs.indexOf(tab).coerceAtLeast(0)) { swipeTabs.size }
@@ -770,7 +781,11 @@ object MobileUi : Screens {
         }
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { swipeTabs[it].name }) { page ->
             val shown by remember(pager, page) { derivedStateOf { pager.settledPage == page } }
-            CompositionLocalProvider(LocalTabShown provides shown, LocalBars provides barsFor(swipeTabs[page])) { content(swipeTabs[page]) }
+            CompositionLocalProvider(
+                LocalTabShown provides shown,
+                LocalBars provides barsFor(swipeTabs[page]),
+                LocalTabTaps provides tapsFor(swipeTabs[page]),
+            ) { content(swipeTabs[page]) }
         }
     }
 
@@ -1297,6 +1312,7 @@ object MobileUi : Screens {
         header: LazyGridScope.() -> Unit = {},
     ) {
         val grid = rememberLazyGridState()
+        ToTopOnTabTap(grid)
         NearEnd(grid, videos.size, onNearEnd)
         val cards = rememberCardState()
         val stacked = LocalConfiguration.current.screenWidthDp >= 560
@@ -1427,7 +1443,10 @@ object MobileUi : Screens {
 
     @Composable
     internal fun PlaylistGrid(playlists: List<Playlist>, onOpen: (Playlist) -> Unit, header: (@Composable () -> Unit)? = null) {
+        val grid = rememberLazyGridState()
+        ToTopOnTabTap(grid)
         LazyVerticalGrid(
+            state = grid,
             columns = GridCells.Adaptive(minSize = 340.dp),
             contentPadding = barsPlus(top = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -1555,9 +1574,9 @@ object MobileUi : Screens {
                         Modifier.fillMaxWidth().clickable(onClick = onAddAccount).padding(horizontal = 16.dp, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, tint = Look.Glow, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Filled.Add, contentDescription = null, tint = Look.Fill, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(10.dp))
-                        Text(stringResource(R.string.user_add), style = SettingsActionStyle, color = Look.Glow)
+                        Text(stringResource(R.string.user_add), style = SettingsActionStyle, color = Look.Fill)
                     }
                 }
             }
@@ -1712,20 +1731,25 @@ object MobileUi : Screens {
             }
 
             item(key = "icon") {
-                // As sete cores lado a lado; a escolhida ganha um anel âmbar e o nome embaixo.
+                // As cores em fileiras de sete, nas mesmas colunas das cores de destaque: em cima as
+                // sete delas, embaixo as antigas (1.0.22). A escolhida ganha um anel e o nome embaixo.
                 SettingsGroup(stringResource(R.string.settings_app_icon), hint = stringResource(R.string.settings_app_icon_hint)) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        AppIcon.entries.forEach { icon ->
-                            val selected = appIcon == icon
-                            Box(
-                                Modifier.size(44.dp).clip(CircleShape)
-                                    .border(2.dp, if (selected) Look.Glow else Color.Transparent, CircleShape)
-                                    .selectable(selected = selected, role = Role.RadioButton) { vm.setAppIcon(icon) },
-                                contentAlignment = Alignment.Center,
-                            ) { AppIconPreview(icon, 36.dp) }
+                    AppIcon.entries.chunked(ICON_ROW).forEachIndexed { row, icons ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = if (row == 0) 16.dp else 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            icons.forEach { icon ->
+                                val selected = appIcon == icon
+                                Box(
+                                    Modifier.size(44.dp).clip(CircleShape)
+                                        .border(2.dp, if (selected) Look.Glow else Color.Transparent, CircleShape)
+                                        .selectable(selected = selected, role = Role.RadioButton) { vm.setAppIcon(icon) },
+                                    contentAlignment = Alignment.Center,
+                                ) { AppIconPreview(icon, 36.dp) }
+                            }
+                            // A fileira incompleta guarda o lugar das que faltam, para as colunas baterem.
+                            repeat(ICON_ROW - icons.size) { Spacer(Modifier.size(44.dp)) }
                         }
                     }
                     Text(
@@ -1935,7 +1959,7 @@ object MobileUi : Screens {
                         Text(
                             stringResource(openLinksLabel(current.state)),
                             style = SettingsValueStyle,
-                            color = if (current.state == YouTubeLinks.State.ON) Look.Glow else Look.Sub,
+                            color = if (current.state == YouTubeLinks.State.ON) Look.Fill else Look.Sub,
                         )
                     }
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Look.Sub)
@@ -2067,9 +2091,9 @@ object MobileUi : Screens {
                 Modifier.fillMaxWidth().clickable { onEdit(null) }.padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Filled.Add, contentDescription = null, tint = Look.Glow, modifier = Modifier.size(20.dp))
+                Icon(Icons.Filled.Add, contentDescription = null, tint = Look.Fill, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(10.dp))
-                Text(stringResource(R.string.topic_add), style = SettingsActionStyle, color = Look.Glow)
+                Text(stringResource(R.string.topic_add), style = SettingsActionStyle, color = Look.Fill)
             }
         }
     }
@@ -2357,7 +2381,7 @@ object MobileUi : Screens {
     @Composable
     internal fun SubscribeChip(state: Subscription.Shown, onToggle: () -> Unit) {
         val subscribed = state.subscribed
-        val content = if (subscribed) Look.Glow else Look.OnGlow
+        val content = if (subscribed) Look.Fill else Look.OnGlow
         FilterChip(
             selected = false,
             onClick = { if (!state.busy) onToggle() },
@@ -2371,14 +2395,14 @@ object MobileUi : Screens {
             },
             shape = MenuShape,
             colors = FilterChipDefaults.filterChipColors(
-                containerColor = if (subscribed) Color.Transparent else Look.Glow,
+                containerColor = if (subscribed) Color.Transparent else Look.Fill,
                 labelColor = content,
                 iconColor = content,
             ),
             border = FilterChipDefaults.filterChipBorder(
                 enabled = true,
                 selected = false,
-                borderColor = if (subscribed) Look.Glow.copy(alpha = 0.45f) else Color.Transparent,
+                borderColor = if (subscribed) Look.Fill.copy(alpha = 0.45f) else Color.Transparent,
             ),
         )
     }
@@ -2408,8 +2432,8 @@ object MobileUi : Screens {
                 OutlinedButton(
                     onClick = onToggle,
                     enabled = !state.busy,
-                    border = BorderStroke(1.dp, Look.Glow.copy(alpha = 0.45f)),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Look.Glow),
+                    border = BorderStroke(1.dp, Look.Fill.copy(alpha = 0.45f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Look.Fill),
                     contentPadding = PaddingValues(start = 16.dp, end = 22.dp),
                 ) {
                     Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -2498,6 +2522,7 @@ object MobileUi : Screens {
         PrefetchThumbnails(content.videos, grid)
         if (onSeen != null) SeenRows(grid, onSeen)
         ListTop(grid, content)
+        ToTopOnTabTap(grid)
         val cards = rememberCardState()
         val keys = remember(content.videos) { content.videos.map { it.rowKey } }
         val motion = rememberListMotion(keys)
@@ -2558,6 +2583,7 @@ object MobileUi : Screens {
         onMoveToTop: (Video) -> Unit = {},
     ) {
         val grid = rememberLazyGridState()
+        ToTopOnTabTap(grid)
         // Playlists e Histórico (pedido do Johan, 2026-11-03): as páginas vêm bem antes do fim, para
         // rolar sem esperar.
         NearEnd(grid, content.videos.size, onNearEnd, ahead = ROWS_AHEAD, ready = !content.cached)
@@ -2567,6 +2593,29 @@ object MobileUi : Screens {
         val drag = if (onMove != null) rememberDragReorderState(grid, keys, onMove, onDrop) else null
         // Enquanto um vídeo é arrastado, os outros deslizam para abrir espaço.
         val motion = rememberListMotion(keys) || drag?.draggingKey != null
+        // O vídeo levado ao topo (deslizando para a direita): a lista sobe até ele e ele acende um
+        // instante, para não parecer que sumiu (1.0.22, pedido do Johan).
+        var raised by remember { mutableStateOf<String?>(null) }
+        var lit by remember { mutableStateOf<String?>(null) }
+        val light = remember { Animatable(0f) }
+        val currentKeys by rememberUpdatedState(keys)
+        LaunchedEffect(grid) {
+            // Quando a lista nova chega com ele em primeiro. Fora de um LaunchedEffect com a chave
+            // "chegou", porque limpar [raised] mudaria a chave e cancelaria a subida no meio.
+            snapshotFlow { raised?.takeIf { it == currentKeys.firstOrNull() } }.filterNotNull().collectLatest { key ->
+                raised = null
+                lit = key
+                light.snapTo(1f)
+                // Espera um quadro: a lista nova só chega à grade na medida seguinte, e até lá ela
+                // ainda diz que está no topo. Depois, a grade segura na tela o vídeo que estava em
+                // cima (o que subiu fica acima dele, escondido), e só então dá para rolar até ele.
+                withFrameNanos { }
+                if (grid.firstVisibleItemIndex > RAISE_JUMP_FROM) grid.scrollToItem(RAISE_JUMP_TO)
+                grid.animateScrollToItem(0)
+                light.animateTo(0f, tween(RAISED_FADE_MS, delayMillis = RAISED_HOLD_MS))
+                lit = null
+            }
+        }
         LazyVerticalGrid(
             state = grid,
             columns = GridCells.Adaptive(minSize = 520.dp),
@@ -2590,7 +2639,10 @@ object MobileUi : Screens {
                     onRemove = { onRemove?.invoke(video) },
                     // Nas suas playlists, deslizar para a direita leva ao topo (o primeiro já está lá).
                     onSwipeRight = if (drag != null && key != keys.firstOrNull()) {
-                        { onMoveToTop(video) }
+                        {
+                            raised = key
+                            onMoveToTop(video)
+                        }
                     } else {
                         null
                     },
@@ -2605,6 +2657,16 @@ object MobileUi : Screens {
                                 scaleY = LIFT_SCALE
                             }
                             .shadow(12.dp, RowShape)
+                    } else if (lit == key) {
+                        listMotion(motion).drawBehind {
+                            val pad = RAISED_PAD.toPx()
+                            drawRoundRect(
+                                Look.Fill.copy(alpha = RAISED_ALPHA * light.value),
+                                topLeft = Offset(-pad, -pad),
+                                size = Size(size.width + 2 * pad, size.height + 2 * pad),
+                                cornerRadius = CornerRadius(14.dp.toPx()),
+                            )
+                        }
                     } else {
                         listMotion(motion)
                     },
@@ -3191,3 +3253,14 @@ private const val ROWS_AHEAD = 50
 
 /** O vídeo pego para mudar a ordem cresce um pouco, para ficar claro que saiu do lugar. */
 private const val LIFT_SCALE = 1.03f
+
+/** Bolinhas por fileira no ícone do app: as sete cores de destaque (Settings). */
+private const val ICON_ROW = 7
+
+/** O vídeo levado ao topo: acende, fica um instante e apaga. Numa lista longa, pula até perto do topo antes de animar. */
+private const val RAISED_ALPHA = 0.22f
+private const val RAISED_HOLD_MS = 500
+private const val RAISED_FADE_MS = 900
+private val RAISED_PAD = 6.dp
+private const val RAISE_JUMP_FROM = 12
+private const val RAISE_JUMP_TO = 6

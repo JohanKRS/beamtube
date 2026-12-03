@@ -12,6 +12,10 @@ import ytslim.R
  * As cores do ícone do app. O desenho é sempre a fresta com o facho de luz; muda só a cor.
  * Cada uma é um activity-alias no AndroidManifest.xml (`alias`), com o ícone e o banner da TV dela.
  * Os recursos saem de tools/make_icons.py.
+ *
+ * Primeiro as sete das cores de destaque, na mesma ordem (1.0.22, pedido do Johan, 2026-12-02):
+ * âmbar no azul-noite, verde, verde-azulado, azul, violeta, vermelho e prata no preto. Depois as três
+ * antigas que saíram das cores de destaque, mas continuam à escolha no ícone ("as antigas e as novas").
  */
 enum class AppIcon(
     val alias: String,
@@ -23,12 +27,15 @@ enum class AppIcon(
     val diagonal: Boolean = false,
 ) {
     NIGHT("ytslim.LauncherNight", R.string.icon_night, R.drawable.ic_launcher_night_foreground, R.color.launcher_night_top, R.color.launcher_night_bottom),
-    BLACK("ytslim.LauncherBlack", R.string.icon_black, R.drawable.ic_launcher_black_foreground, R.color.launcher_black_top, R.color.launcher_black_bottom),
+    GREEN("ytslim.LauncherGreen", R.string.icon_green, R.drawable.ic_launcher_green_foreground, R.color.launcher_green_top, R.color.launcher_green_bottom),
     TEAL("ytslim.LauncherTeal", R.string.icon_teal, R.drawable.ic_launcher_teal_foreground, R.color.launcher_teal_top, R.color.launcher_teal_bottom),
+    BLUE("ytslim.LauncherBlue", R.string.icon_blue, R.drawable.ic_launcher_blue_foreground, R.color.launcher_blue_top, R.color.launcher_blue_bottom),
+    VIOLET("ytslim.LauncherViolet", R.string.icon_violet, R.drawable.ic_launcher_violet_foreground, R.color.launcher_violet_top, R.color.launcher_violet_bottom),
+    RED("ytslim.LauncherRed", R.string.icon_red, R.drawable.ic_launcher_red_foreground, R.color.launcher_red_top, R.color.launcher_red_bottom),
+    BLACK("ytslim.LauncherBlack", R.string.icon_black, R.drawable.ic_launcher_black_foreground, R.color.launcher_black_top, R.color.launcher_black_bottom),
     PLUM("ytslim.LauncherPlum", R.string.icon_plum, R.drawable.ic_launcher_plum_foreground, R.color.launcher_plum_top, R.color.launcher_plum_bottom),
     MUSTARD("ytslim.LauncherMustard", R.string.icon_mustard, R.drawable.ic_launcher_mustard_foreground, R.color.launcher_mustard_top, R.color.launcher_mustard_bottom),
     VIVID("ytslim.LauncherVivid", R.string.icon_vivid, R.drawable.ic_launcher_vivid_foreground, R.color.launcher_vivid_top, R.color.launcher_vivid_bottom, diagonal = true),
-    RED("ytslim.LauncherRed", R.string.icon_red, R.drawable.ic_launcher_red_foreground, R.color.launcher_red_top, R.color.launcher_red_bottom),
     ;
 
     companion object {
