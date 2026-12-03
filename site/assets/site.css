@@ -28,7 +28,7 @@
   /* The light from the slit (silver, as in the logo), and the app's highlight color (Settings >
      Highlight color): White & red by default, with the marks in red, focus and links in white. */
   --light: #f5f7fa;
-  --accent: #ff0000;
+  --accent: #f85149;
   --accent-soft: #f5f7fa;
   /* Under dark text (buttons, chosen chips): the highlight itself, or a lighter one where it is too dark (red). */
   --accent-fill: #e4e7ec;

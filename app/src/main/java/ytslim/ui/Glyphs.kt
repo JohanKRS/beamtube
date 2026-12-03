@@ -54,8 +54,8 @@ fun LightSlit(modifier: Modifier) {
 private val SlitCore = Color(0xFFFFF4DA)
 
 /** O "tube" vermelho do logotipo nas cores de duas metades: o do banner do ícone grafite (tools/make_icons.py). */
-private val BrandTubeStart = Color(0xFFFF1F1F)
-private val BrandTubeEnd = Color(0xFFE0140C)
+private val BrandTubeStart = Color(0xFFF85149)
+private val BrandTubeEnd = Color(0xFFD5463F)
 
 /**
  * No máximo quantas camadas desenham o facho: cada uma um pouco mais estreita, para a borda sair

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  O botão da legenda faz a própria cor, sem o tint dos outros (player_icon_tint): nos mesmos
+  estados em que os outros acendem, a caixa fica na cor de destaque com as letras por cima.
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/ic_captions_lit" android:state_focused="true" />
+    <item android:drawable="@drawable/ic_captions_lit" android:state_pressed="true" />
+    <item android:drawable="@drawable/ic_captions_lit" android:state_activated="true" />
+    <item android:drawable="@drawable/ic_captions" />
+</selector>

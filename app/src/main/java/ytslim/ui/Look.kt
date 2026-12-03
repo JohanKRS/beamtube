@@ -51,8 +51,8 @@ object Look {
      */
     val brandSlit: Color get() = if (accent.duo && accent.slit == accent.glow) BrandSlitRed else BrandSoft
 
-    /** O vermelho da fresta dos ícones prata com vermelho e quase branco (tools/make_icons.py). */
-    private val BrandSlitRed = Color(0xFFE62117)
+    /** A fresta vermelha do logotipo no app: o vermelho das cores de duas metades (#F85149). */
+    private val BrandSlitRed = Color(0xFFF85149)
 
     /** O fundo do que fica marcado com texto escuro em cima ([Accent.fill]). */
     val Fill: Color get() = Color(accent.fill)

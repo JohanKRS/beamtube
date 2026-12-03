@@ -60,7 +60,7 @@ PALETTE = {
     "silver": ("#BCC2CC", "#8E97A6", False, "#FFFFFF", "#FFFFFF", ("#FFFFFF", "#FFFFFF", "#E3170E", "#C4120A")),  # prata, luz branca
     "silver_red": ("#BCC2CC", "#8E97A6", False, "#FFFFFF", "#FFFFFF", ("#FFFFFF", "#FFFFFF", "#E3170E", "#C4120A")),  # prata, fresta vermelha
     "white": ("#F8F9FB", "#DEE2E8", False, "#9AA3B3", "#7C8596", ("#3A3F49", "#2B2F36", "#E62117", "#D3190F")),  # quase branco, fresta vermelha e facho prata
-    "graphite": ("#121316", "#22252B", False, "#F5F7FA", "#BDC7DB", ("#FFFFFF", "#F5F7FA", "#FF1F1F", "#E0140C")),  # grafite, luz prata
+    "graphite": ("#121316", "#22252B", False, "#F5F7FA", "#BDC7DB", ("#FFFFFF", "#F5F7FA", "#F85149", "#D5463F")),  # grafite, luz prata
 }
 
 # A fresta numa cor diferente da luz que sai dela (o padrão é a própria luz).

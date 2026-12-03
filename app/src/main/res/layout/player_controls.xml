@@ -363,7 +363,8 @@
                     android:id="@+id/player_captions"
                     style="@style/PlayerButton"
                     android:contentDescription="@string/player_captions"
-                    android:src="@drawable/ic_captions"
+                    android:src="@drawable/player_captions"
+                    android:tint="@null"
                     android:visibility="gone" />
 
                 <!-- A resolução: só o texto ("2160p"), sem o contorno de antes (1.0.24). Na cor de

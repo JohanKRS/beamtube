@@ -32,7 +32,8 @@ import ytslim.R
  *
  * As de duas cores (1.0.24, pedido do Johan: paletas que combinem com os ícones novos, "o prata com
  * vermelho, o grafite com branco e vermelho") têm as marcas em vermelho e o foco e o marcado em
- * prata ou em branco. [slit] é a fresta embaixo da aba aberta: na prata com vermelho ela é vermelha,
+ * prata ou em branco. O vermelho delas é o #F85149, com mais luz que o do YouTube (escolha do Johan,
+ * 2026-12-03: o #FF0000 vibrava no fundo escuro, "radioativo de tanto contraste"). [slit] é a fresta embaixo da aba aberta: na prata com vermelho ela é vermelha,
  * como a fresta dos ícones prata com vermelho e quase branco; na branca com vermelho ela é branca,
  * como nos ícones prata e grafite, em que só o "tube" é vermelho. [duo] desenha a bolinha da escolha
  * em duas metades ([fill] e [glow]).
@@ -56,8 +57,8 @@ enum class Accent(
     VIOLET(R.string.accent_violet, 0xFFB69CFF, 0xFFDCD0FF, 0xFFB69CFF, R.style.PlayerAccent_Violet),
     RED(R.string.accent_red, 0xFFFF0000, 0xFFF3EFE4, 0xFFFFB4AB, R.style.PlayerAccent_Red),
     SILVER(R.string.accent_silver, 0xFFBDC7DB, 0xFFDEE3ED, 0xFFBDC7DB, R.style.PlayerAccent_Silver),
-    SILVER_RED(R.string.accent_silver_red, 0xFFFF0000, 0xFFDEE3ED, 0xFFBDC7DB, R.style.PlayerAccent_SilverRed, duo = true),
-    WHITE_RED(R.string.accent_white_red, 0xFFFF0000, 0xFFF5F7FA, 0xFFE4E7EC, R.style.PlayerAccent_WhiteRed, slit = 0xFFF5F7FA, duo = true),
+    SILVER_RED(R.string.accent_silver_red, 0xFFF85149, 0xFFDEE3ED, 0xFFBDC7DB, R.style.PlayerAccent_SilverRed, duo = true),
+    WHITE_RED(R.string.accent_white_red, 0xFFF85149, 0xFFF5F7FA, 0xFFE4E7EC, R.style.PlayerAccent_WhiteRed, slit = 0xFFF5F7FA, duo = true),
     ;
 
     companion object {
