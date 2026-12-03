@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -55,6 +56,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.Delete
@@ -293,16 +295,17 @@ private fun Modifier.sideEntersAt(selected: FocusRequester) =
     }.focusGroup()
 
 /**
- * As cores do BeamTube na TV. O foco é a luz da fresta: botões e linhas focados ficam na cor de
- * destaque com texto escuro, e os cards ganham um contorno claro. Refeitas quando a cor de
- * destaque muda ([Look.accent]).
+ * As cores do BeamTube na TV. O foco é a luz da fresta: linhas e menus focados ficam na versão clara
+ * da cor de destaque ([Look.GlowSoft]) com texto escuro, e os cards ganham um contorno claro. O que
+ * tem texto em cima usa [Look.Fill], e a cor cheia fica nas marcas finas (1.0.22, ver [ytslim.ui.Accent]).
+ * Refeitas quando a cor de destaque muda ([Look.accent]).
  */
 private fun colors() = darkColorScheme(
-    primary = Look.Glow,
+    primary = Look.Fill,
     onPrimary = Look.OnGlow,
     primaryContainer = Look.SurfaceHigh,
     onPrimaryContainer = Look.Text,
-    inversePrimary = Look.Glow,
+    inversePrimary = Look.Fill,
     secondary = Look.GlowSoft,
     onSecondary = Look.OnGlow,
     secondaryContainer = Look.SurfaceHigh,
@@ -330,7 +333,8 @@ private val Type: Typography = Typography(
     displayMedium = TypeScale.displayMedium,
     displaySmall = TypeScale.displaySmall,
     headlineLarge = TypeScale.headlineLarge,
-    headlineMedium = TypeScale.headlineMedium,
+    // Os títulos das páginas (Relacionados, canal, playlist...): 24 em vez de 28 na TV (1.0.22), em bold.
+    headlineMedium = TypeScale.headlineMedium.copy(fontSize = 24.sp, lineHeight = 30.sp),
     headlineSmall = TypeScale.headlineSmall,
     titleLarge = TypeScale.titleLarge,
     titleMedium = TypeScale.titleMedium,
@@ -387,9 +391,10 @@ object TvUi : Screens {
     /**
      * As telas com lista (o início, uma playlist, um canal): sem margem embaixo, para a lista rolar
      * até a borda da tela em vez de ser cortada antes dela (achado do Johan na TV, 2026-11-04). O
-     * respiro do fim da lista fica no contentPadding de cada uma.
+     * respiro do fim da lista fica no contentPadding de cada uma. Em cima, 16 dp (1.0.22, como a
+     * barra das abas na 1.0.21; eram 26).
      */
-    private val listScreenPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 26.dp)
+    private val listScreenPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 16.dp)
 
     /**
      * O início com as abas em cima: a linha das abas mais perto do alto da tela, e a lista mais perto
@@ -1056,7 +1061,7 @@ object TvUi : Screens {
                             onDismiss()
                             addAccount()
                         },
-                        headlineContent = { Text("+ " + stringResource(R.string.user_add), color = Look.Glow) },
+                        headlineContent = { Text("+ " + stringResource(R.string.user_add), color = Look.Fill) },
                         modifier = if (others.isEmpty() && !withChannels) Modifier.focusRequester(first) else Modifier,
                     )
                 }
@@ -1135,8 +1140,11 @@ object TvUi : Screens {
         // A aba abriu de verdade (ela carrega por trás antes disso): o próximo sorteio pode ser preparado.
         LaunchedEffect(Unit) { vm.seen() }
         Column(Modifier.fillMaxSize()) {
-            FilterButtons(choices, onChange = vm::setFilters)
-            Spacer(Modifier.height(16.dp))
+            // Os filtros à direita, como nos Relacionados, onde ficam na linha do título (1.0.22, pedido do Johan).
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                FilterButtons(choices, onChange = vm::setFilters)
+            }
+            Spacer(Modifier.height(14.dp))
             Loadable(state, onRetry = vm::reload) { content ->
                 val empty = stringResource(if (filters.isDefault) R.string.explore_empty else R.string.explore_filtered_empty)
                 VideoGrid(content, empty, vm::loadMore, onPlay, onOpenChannel, takeFocus = false, onFocusTaken = {})
@@ -1195,6 +1203,8 @@ object TvUi : Screens {
         val filters by vm.filters.collectAsStateWithLifecycle()
         val results by vm.results.collectAsStateWithLifecycle()
         val suggestions by vm.suggestions.collectAsStateWithLifecycle()
+        val recent by vm.recent.collectAsStateWithLifecycle()
+        LaunchedEffect(vm) { vm.loadRecent() }
         val choices = remember(filters) { searchFilterChoices(filters) }
         var text by rememberSaveable { mutableStateOf(vm.query.value) }
         val searched = (results as? UiState.Ready)?.data?.query
@@ -1233,30 +1243,79 @@ object TvUi : Screens {
                     SearchResults(data, vm::loadMore, onPlay, onOpenChannel, onOpenPlaylist)
                 }
             }
+            if (results == null && text.isBlank() && recent.isNotEmpty()) {
+                RecentSearchList(recent, onSearch = submit, onClear = vm::clearRecent)
+            }
         }
     }
 
-    /** Os filtros (busca e Recomendações): cada botão abre a lista dos valores, com o atual em foco. */
+    /**
+     * As últimas buscas, na Busca ainda vazia (1.0.22, pedido do Johan): OK numa delas busca de novo,
+     * sem digitar com o controle. A última linha apaga todas. Ver [ytslim.data.RecentSearches].
+     */
+    @Composable
+    private fun RecentSearchList(recent: List<String>, onSearch: (String) -> Unit, onClear: () -> Unit) {
+        Column(Modifier.fillMaxSize()) {
+            Text(
+                stringResource(R.string.search_recent),
+                style = MaterialTheme.typography.labelLarge,
+                color = Look.Sub,
+                modifier = Modifier.padding(start = 12.dp, bottom = 6.dp),
+            )
+            LazyColumn(
+                modifier = Modifier.widthIn(max = 560.dp).focusRestorer(),
+                contentPadding = PaddingValues(bottom = 48.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                items(recent, key = { it }) { query ->
+                    MenuItem(
+                        text = query,
+                        supporting = null,
+                        leading = { Icon(Icons.Outlined.History, contentDescription = null, tint = LocalContentColor.current.copy(alpha = 0.75f), modifier = Modifier.size(20.dp)) },
+                        modifier = Modifier.height(44.dp),
+                    ) { onSearch(query) }
+                }
+                item(key = "clear") {
+                    MenuItem(
+                        text = stringResource(R.string.search_recent_clear),
+                        supporting = null,
+                        leading = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = LocalContentColor.current.copy(alpha = 0.75f), modifier = Modifier.size(20.dp)) },
+                        modifier = Modifier.height(44.dp),
+                    ) { onClear() }
+                }
+            }
+        }
+    }
+
+    /**
+     * Os filtros (Explore, Busca e Relacionados): cada botão abre a lista dos valores, com o atual em
+     * foco. Desde a 1.0.22 (pedido do Johan) são pequenos como os do celular: no padrão, só o nome
+     * ("Duration ▾"); mudado, o valor ("Over 20 minutes ▾"). Antes eram maiores, com "nome: valor".
+     */
     @Composable
     internal fun FilterButtons(choices: List<SearchFilterChoice>, onChange: (SearchFilters) -> Unit) {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             choices.forEach { choice ->
                 key(choice.label) {
                     var open by remember { mutableStateOf(false) }
                     Box {
-                        val label = stringResource(R.string.search_filter_value, stringResource(choice.label), choice.selected.text())
+                        val label = if (choice.isDefault) stringResource(choice.label) else choice.selected.text()
                         // Leves (2026-11-03): sem contorno, num cinza um pouco mais claro que o fundo; o filtro
-                        // mudado fica âmbar, e o foco, creme como os outros botões da TV.
+                        // mudado fica na cor de destaque, e o foco, creme como os outros botões da TV.
                         Button(
                             onClick = { open = true },
                             colors = ButtonDefaults.colors(
                                 containerColor = if (choice.isDefault) Look.Surface else Look.Glow.copy(alpha = 0.16f),
-                                contentColor = if (choice.isDefault) Look.Sub else Look.Glow,
+                                contentColor = if (choice.isDefault) Look.Sub else Look.Fill,
                                 focusedContainerColor = Look.Text,
                                 focusedContentColor = Look.Ground,
                             ),
-                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
-                        ) { Text(label, style = MaterialTheme.typography.labelLarge) }
+                            contentPadding = PaddingValues(start = 14.dp, end = 8.dp, top = 0.dp, bottom = 0.dp),
+                            modifier = Modifier.height(34.dp),
+                        ) {
+                            Text(label, style = MaterialTheme.typography.labelMedium)
+                            Icon(Icons.Filled.ArrowDropDown, contentDescription = null, modifier = Modifier.padding(start = 2.dp).size(20.dp))
+                        }
                         if (open) {
                             FilterMenu(choice, onDismiss = { open = false }) { picked ->
                                 open = false
@@ -1284,22 +1343,23 @@ object TvUi : Screens {
         ) {
             LazyColumn(
                 state = list,
-                modifier = Modifier.width(300.dp).heightIn(max = 420.dp)
+                modifier = Modifier.width(260.dp).heightIn(max = 420.dp)
                     .sleepDim(dim, MenuShape)
                     .background(Floating, MenuShape)
                     .border(1.dp, Look.Hairline, MenuShape),
-                contentPadding = PaddingValues(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                contentPadding = PaddingValues(6.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 itemsIndexed(choice.options) { index, option ->
+                    var itemFocused by remember { mutableStateOf(false) }
                     MenuItem(
                         text = option.text(),
                         supporting = null,
                         leading = {
-                            if (option.selected) Icon(Icons.Filled.Check, contentDescription = null, tint = Look.Glow, modifier = Modifier.size(20.dp))
+                            if (option.selected) Icon(Icons.Filled.Check, contentDescription = null, tint = if (itemFocused) Look.OnGlow else Look.Glow, modifier = Modifier.size(20.dp))
                             else Spacer(Modifier.size(20.dp))
                         },
-                        modifier = if (index == selected) Modifier.focusRequester(focus) else Modifier,
+                        modifier = (if (index == selected) Modifier.focusRequester(focus) else Modifier).height(44.dp).onFocusChanged { itemFocused = it.isFocused },
                     ) { onPick(option.filters) }
                 }
             }
@@ -1310,7 +1370,10 @@ object TvUi : Screens {
     /** Põe a lista embaixo do botão (ou em cima, se não couber). */
     private class BelowAnchor(private val gap: Int) : PopupPositionProvider {
         override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
-            val x = anchorBounds.left.coerceAtMost(windowSize.width - popupContentSize.width).coerceAtLeast(0)
+            // Alinhada pela esquerda do botão; se passar da tela (os filtros à direita), pela direita dele.
+            val fits = anchorBounds.left + popupContentSize.width <= windowSize.width
+            val x = (if (fits) anchorBounds.left else anchorBounds.right - popupContentSize.width)
+                .coerceAtMost(windowSize.width - popupContentSize.width).coerceAtLeast(0)
             val below = anchorBounds.bottom + gap
             val y = if (below + popupContentSize.height <= windowSize.height) below
             else (anchorBounds.top - gap - popupContentSize.height).coerceAtLeast(0)
@@ -1469,7 +1532,7 @@ object TvUi : Screens {
                         row("add") {
                             SettingsRow(
                                 onClick = onAddAccount,
-                                headlineContent = { Text("+ " + stringResource(R.string.user_add), color = Look.Glow) },
+                                headlineContent = { Text("+ " + stringResource(R.string.user_add), color = Look.Fill) },
                             )
                         },
                     )
@@ -1940,7 +2003,7 @@ object TvUi : Screens {
                 row("add") {
                     SettingsRow(
                         onClick = { onEdit(null) },
-                        headlineContent = { Text("+ " + stringResource(R.string.topic_add), color = Look.Glow) },
+                        headlineContent = { Text("+ " + stringResource(R.string.topic_add), color = Look.Fill) },
                     )
                 },
             )
@@ -2167,8 +2230,8 @@ object TvUi : Screens {
      * logo abaixo, como o nome e a nota de uma playlist. Os cartões vazios ficam até a primeira
      * página chegar, e o foco vai para o primeiro vídeo. Separada para as fotos de tela.
      *
-     * Os filtros de data, duração e ordem (pedido do Johan, 2026-11-30) são os botões da Explore,
-     * entre o título e a grade: do primeiro vídeo, "cima" chega neles. Mudar um filtro traz a lista
+     * Os filtros de data, duração e ordem (pedido do Johan, 2026-11-30) são os botões da Explore, na
+     * linha do título, à direita (1.0.22): dos vídeos da direita, "cima" chega neles. Mudar um filtro traz a lista
      * nova sem tirar o foco do botão (só a primeira lista pega o foco), para dar para mudar outro.
      */
     @Composable
@@ -2187,25 +2250,29 @@ object TvUi : Screens {
         // filtro novo, não: o foco fica no botão.
         var focusTaken by remember { mutableStateOf(false) }
         Column(Modifier.fillMaxSize().padding(listScreenPadding)) {
-            Text(
-                stringResource(R.string.related_title),
-                style = MaterialTheme.typography.headlineMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (title.isNotBlank()) {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
+            // Os filtros na linha do título, à direita (1.0.22, pedido do Johan): a primeira fileira sobe uns 75 dp.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 24.dp)) {
+                    Text(
+                        stringResource(R.string.related_title),
+                        style = MaterialTheme.typography.headlineMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (title.isNotBlank()) {
+                        Text(
+                            title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                }
+                FilterButtons(choices, onChange = onFilters)
             }
-            Spacer(Modifier.height(16.dp))
-            FilterButtons(choices, onChange = onFilters)
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             Loadable(state, onRetry = onRetry) { content ->
                 VideoGrid(
                     content = content,
@@ -2783,6 +2850,7 @@ object TvUi : Screens {
                     else -> 3
                 }
                 if (onSave != null) {
+                    var saveFocused by remember { mutableStateOf(false) }
                     MenuItem(
                         text = stringResource(if (saved) R.string.video_menu_remove else R.string.video_menu_save, playlist),
                         supporting = null,
@@ -2790,11 +2858,11 @@ object TvUi : Screens {
                             Icon(
                                 painterResource(if (saved) R.drawable.ic_bookmark else R.drawable.ic_bookmark_border),
                                 contentDescription = null,
-                                tint = Look.Glow,
+                                tint = if (saveFocused) Look.OnGlow else Look.Glow,
                                 modifier = Modifier.size(22.dp),
                             )
                         },
-                        modifier = firstFocus,
+                        modifier = firstFocus.onFocusChanged { saveFocused = it.isFocused },
                     ) {
                         onDismiss()
                         onSave()
@@ -2822,7 +2890,7 @@ object TvUi : Screens {
                     MenuItem(
                         text = stringResource(R.string.video_menu_related),
                         supporting = null,
-                        leading = { Icon(Icons.Outlined.VideoLibrary, contentDescription = null, tint = Look.Sub, modifier = Modifier.size(22.dp)) },
+                        leading = { Icon(Icons.Outlined.VideoLibrary, contentDescription = null, tint = LocalContentColor.current.copy(alpha = 0.75f), modifier = Modifier.size(22.dp)) },
                         modifier = if (firstItem == 2) firstFocus else Modifier,
                     ) {
                         onDismiss()
@@ -2833,7 +2901,7 @@ object TvUi : Screens {
                     MenuItem(
                         text = remove.first,
                         supporting = null,
-                        leading = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = Look.Sub, modifier = Modifier.size(22.dp)) },
+                        leading = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = LocalContentColor.current.copy(alpha = 0.75f), modifier = Modifier.size(22.dp)) },
                         modifier = if (firstItem == 3) firstFocus else Modifier,
                     ) {
                         onDismiss()
@@ -2845,6 +2913,11 @@ object TvUi : Screens {
         }
     }
 
+    /**
+     * Uma linha dos menus (o do vídeo, o de tirar da playlist e as listas dos filtros). O foco enche a
+     * linha com o creme dos Ajustes e do menu da foto, com o texto e os ícones escuros (1.0.22, pedido
+     * do Johan; antes, um fundo quase transparente com contorno, o único foco diferente da TV).
+     */
     @Composable
     private fun MenuItem(
         text: String,
@@ -2853,23 +2926,21 @@ object TvUi : Screens {
         modifier: Modifier = Modifier,
         onClick: () -> Unit,
     ) {
-        val focusedBorder = remember(Look.accent) { Border(BorderStroke(2.dp, Look.GlowSoft), shape = CardShape) }
         ListItem(
             selected = false,
             onClick = onClick,
             headlineContent = { Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            supportingContent = supporting?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Look.Sub) } },
+            supportingContent = supporting?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, color = LocalContentColor.current.copy(alpha = 0.72f)) } },
             leadingContent = { leading() },
             shape = ListItemDefaults.shape(CardShape),
             colors = ListItemDefaults.colors(
                 containerColor = Color.Transparent,
                 contentColor = Look.Text,
-                focusedContainerColor = Look.GlowSoft.copy(alpha = 0.14f),
-                focusedContentColor = Look.Text,
+                focusedContainerColor = Look.GlowSoft,
+                focusedContentColor = Look.OnGlow,
                 pressedContainerColor = Look.GlowSoft.copy(alpha = 0.22f),
                 pressedContentColor = Look.Text,
             ),
-            border = ListItemDefaults.border(focusedBorder = focusedBorder),
             scale = ListItemDefaults.scale(focusedScale = 1f),
             modifier = modifier,
         )

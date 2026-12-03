@@ -35,6 +35,16 @@ object Look {
     var accent by mutableStateOf(Accent.DEFAULT)
     val Glow: Color get() = Color(accent.glow)
     val GlowSoft: Color get() = Color(accent.soft)
+    /**
+     * A luz da marca (o logotipo e a fresta do menu lateral e do trilho do tablet): sempre a prata,
+     * qualquer que seja a cor de destaque (1.0.22, pedido do Johan: "eu gosto do logo prateado", e com
+     * as outras cores ele não gostava).
+     */
+    val BrandGlow = Color(Accent.SILVER.glow)
+    val BrandSoft = Color(Accent.SILVER.soft)
+
+    /** O fundo do que fica marcado com texto escuro em cima ([Accent.fill]). */
+    val Fill: Color get() = Color(accent.fill)
     val OnGlow = Color(0xFF18191B)
     val Hairline = Color(0x12F3EFE4)
     val Outline = Color(0x29F3EFE4)

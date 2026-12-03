@@ -23,7 +23,8 @@ import ytslim.ui.VideoListContent
 
 /**
  * Os filtros dos relacionados na TV (pedido do Johan, 2026-11-30): a tela abre com o foco no
- * primeiro vídeo, como antes, e mudar um filtro traz a lista nova sem tirar o foco do botão.
+ * primeiro vídeo, como antes, e mudar um filtro traz a lista nova sem tirar o foco do botão. Desde a
+ * 1.0.22 os botões ficam na linha do título, à direita, só com o nome (ou o valor, se mudado).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
@@ -56,15 +57,24 @@ class TvRelatedFiltersTest {
     @Test
     fun opensWithTheFocusOnTheFirstVideo() {
         open()
-        val buttons = compose.onNodeWithText("Upload date: Any time").fetchSemanticsNode().boundsInRoot
+        val buttons = compose.onNodeWithText("Upload date").fetchSemanticsNode().boundsInRoot
         assertTrue("o foco não está num vídeo", focusedTop() > buttons.bottom)
         compose.onNodeWithText("Video a1").assertExists()
     }
 
     @Test
+    fun theButtonsShareTheTitleLineOnTheRight() {
+        open()
+        val title = compose.onNodeWithText("Related videos").fetchSemanticsNode().boundsInRoot
+        val sort = compose.onNodeWithText("Sort by").fetchSemanticsNode().boundsInRoot
+        assertTrue("os botões não estão na linha do título", sort.top < title.bottom && sort.bottom > title.top)
+        assertTrue("os botões não estão à direita", sort.left > title.right)
+    }
+
+    @Test
     fun aNewFilterKeepsTheFocusOnTheButton() {
         open()
-        compose.onNodeWithText("Duration: Any length").requestFocus()
+        compose.onNodeWithText("Duration").requestFocus()
         compose.waitForIdle()
         // O que o RelatedViewModel faz: cartões vazios e depois a lista nova.
         filters = SearchFilters(duration = SearchDuration.OVER_20)
@@ -74,7 +84,7 @@ class TvRelatedFiltersTest {
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(500)
         compose.onNodeWithText("Video b1").assertExists()
-        val button = compose.onNodeWithText("Duration: Over 20 minutes").fetchSemanticsNode()
+        val button = compose.onNodeWithText("Over 20 minutes").fetchSemanticsNode()
         assertEquals(button.boundsInRoot.top, focusedTop())
     }
 }

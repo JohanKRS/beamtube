@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
@@ -24,8 +23,7 @@ import ytslim.data.AppIcon
  */
 @Composable
 fun AppIconPreview(icon: AppIcon, size: Dp = 40.dp) {
-    val colors = listOf(colorResource(icon.top), colorResource(icon.bottom))
-    val brush = if (icon.diagonal) Brush.linearGradient(colors, Offset.Zero, Offset.Infinite) else Brush.verticalGradient(colors)
+    val brush = Brush.verticalGradient(listOf(colorResource(icon.top), colorResource(icon.bottom)))
     Box(Modifier.size(size).clip(CircleShape).background(brush)) {
         // A frente usa a grade de 108dp, e o launcher mostra só os 72dp do meio.
         Image(painterResource(icon.foreground), contentDescription = null, modifier = Modifier.fillMaxSize().scale(108f / 72f))

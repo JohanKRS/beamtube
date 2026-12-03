@@ -6,10 +6,10 @@
         <shape android:shape="rectangle">
             <gradient
                 android:angle="270"
-                android:endColor="@color/launcher_plum_bottom"
-                android:startColor="@color/launcher_plum_top" />
+                android:endColor="@color/launcher_blue_bottom"
+                android:startColor="@color/launcher_blue_top" />
             <corners android:radius="12dp" />
         </shape>
     </item>
-    <item android:drawable="@drawable/ic_launcher_plum_foreground" />
+    <item android:drawable="@drawable/ic_launcher_blue_foreground" />
 </layer-list>

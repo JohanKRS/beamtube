@@ -113,7 +113,7 @@ internal fun MobileTopics(vm: TopicsViewModel, firstRun: Boolean, onDone: () -> 
             Spacer(Modifier.weight(1f))
             Button(
                 onClick = { if (more) vm.next() else vm.save({ res.getString(it.label) }, onDone) },
-                colors = ButtonDefaults.buttonColors(containerColor = Look.Glow, contentColor = Look.OnGlow),
+                colors = ButtonDefaults.buttonColors(containerColor = Look.Fill, contentColor = Look.OnGlow),
             ) { Text(stringResource(if (more) R.string.topics_next else R.string.topics_done)) }
         }
     }
@@ -137,7 +137,7 @@ private fun TopicChip(label: String, selected: Boolean, onClick: () -> Unit) {
         onClick = onClick,
         modifier = Modifier.semantics { role = Role.Checkbox }.height(40.dp),
         shape = RoundedCornerShape(20.dp),
-        color = if (selected) Look.Glow else Color.Transparent,
+        color = if (selected) Look.Fill else Color.Transparent,
         contentColor = if (selected) Look.OnGlow else Look.Text,
         border = if (selected) null else BorderStroke(1.dp, Look.Outline),
     ) {

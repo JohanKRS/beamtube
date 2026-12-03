@@ -246,8 +246,26 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun tvAccent() {
-        Look.accent = Accent.PLUM
-        tvExploreShot("tv-accent-plum")
+        Look.accent = Accent.VIOLET
+        tvExploreShot("tv-accent-violet")
+    }
+
+    /**
+     * O vermelho (1.0.22, pedido do Johan): o vermelho do YouTube só nas marcas finas, os tópicos
+     * escolhidos e o Next num rosa claro, para o texto escuro se ler, e o logotipo prateado.
+     */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvTopicsRed() {
+        Look.accent = Accent.RED
+        shot("tv-topics-red") { TvUi.Theme { TvUi.Topics(topicsVm(lessStep = false), firstRun = true) {} } }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneTopicsRed() {
+        Look.accent = Accent.RED
+        shot("phone-topics-red") { MobileUi.Theme { MobileUi.Topics(topicsVm(lessStep = false), firstRun = true) {} } }
     }
 
     @Test
@@ -262,8 +280,8 @@ class ScreenShots {
     @Config(qualifiers = "w1060dp-h1080dp-xhdpi")
     fun brand() = shot("brand") {
         val banners = listOf(
-            R.drawable.tv_banner_night, R.drawable.tv_banner_black, R.drawable.tv_banner_teal, R.drawable.tv_banner_plum,
-            R.drawable.tv_banner_mustard, R.drawable.tv_banner_vivid, R.drawable.tv_banner_red,
+            R.drawable.tv_banner_night, R.drawable.tv_banner_green, R.drawable.tv_banner_teal, R.drawable.tv_banner_blue,
+            R.drawable.tv_banner_violet, R.drawable.tv_banner_red, R.drawable.tv_banner_black,
         )
         Column(Modifier.fillMaxSize().background(Color(0xFF202124)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -369,6 +387,30 @@ class ScreenShots {
         }
     }
 
+    /** Deslizando o segundo vídeo além do ponto em que soltar leva ao topo: a faixa acende (1.0.22). */
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneWatchLaterToTopArmed() = watchLaterShot("phone-watch-later-to-top-armed") {
+        compose.onAllNodes(hasClickAction() and hasAnyChild(hasText(videos[9].title)), useUnmergedTree = true).onFirst().performTouchInput {
+            down(centerLeft + androidx.compose.ui.geometry.Offset(40f, 0f))
+            repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(width * 0.055f, 0f)) }
+        }
+    }
+
+    /** Logo depois de soltar o segundo vídeo além do ponto: ele já está no topo, aceso (1.0.22). */
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneWatchLaterRaised() = watchLaterShot("phone-watch-later-raised") {
+        compose.mainClock.autoAdvance = false
+        compose.onAllNodes(hasClickAction() and hasAnyChild(hasText(videos[9].title)), useUnmergedTree = true).onFirst().performTouchInput {
+            down(centerLeft + androidx.compose.ui.geometry.Offset(40f, 0f))
+            repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(width * 0.055f, 0f)) }
+            up()
+        }
+        // A saída para a direita (160 ms), a lista indo ao topo e metade do tempo aceso.
+        repeat(30) { compose.mainClock.advanceTimeBy(20) }
+    }
+
     /** Segurando o terceiro vídeo e arrastando para baixo, com o dedo ainda na tela. */
     @Test
     @Config(qualifiers = "w411dp-h891dp-xxhdpi")
@@ -387,7 +429,7 @@ class ScreenShots {
                 MobileUi.VideoRows(
                     feed(list.value), {}, {}, {}, showSaved = false, header = null, onRemove = {},
                     onMove = { from, to -> list.value = list.value.toMutableList().apply { add(to, removeAt(from)) } },
-                    onDrop = {}, onMoveToTop = {},
+                    onDrop = {}, onMoveToTop = { video -> list.value = listOf(video) + list.value.filter { it.id != video.id } },
                 )
             }
         }
@@ -477,8 +519,11 @@ class ScreenShots {
         TvUi.Theme {
             TvUi.Home(HomeTab.EXPLORE, {}, {}) {
                 Column {
-                    TvUi.FilterButtons(exploreFilterChoices(SearchFilters()), onChange = {})
-                    Spacer(Modifier.height(16.dp))
+                    // Como na Explore (TvUi.Explore): os filtros à direita (1.0.22).
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TvUi.FilterButtons(exploreFilterChoices(SearchFilters()), onChange = {})
+                    }
+                    Spacer(Modifier.height(14.dp))
                     TvUi.VideoGrid(feed(videos.drop(6)), "", {}, {}, {}, takeFocus = false, onFocusTaken = {})
                 }
             }
@@ -1291,6 +1336,18 @@ class ScreenShots {
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun tvSearch() = shot("tv-search") {
         TvUi.Theme { TvUi.Home(HomeTab.SEARCH, {}, {}) { TvUi.Search(SearchViewModel(), {}, {}, {}) } }
+    }
+
+    /** A Busca vazia com as últimas buscas (1.0.22, pedido do Johan), para buscar de novo com um OK. */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvSearchRecent() {
+        val searches = listOf("sourdough starter", "linear algebra", "lofi beats", "bike chain repair", "tidal locking")
+        kotlinx.coroutines.runBlocking { ytslim.data.RecentSearches.save(Users.slot, searches) }
+        val vm = SearchViewModel()
+        shot("tv-search-recent", action = { compose.waitUntil(5_000) { vm.recent.value.isNotEmpty() } }) {
+            TvUi.Theme { TvUi.Home(HomeTab.SEARCH, {}, {}) { TvUi.Search(vm, {}, {}, {}) } }
+        }
     }
 
     /**

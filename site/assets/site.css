@@ -28,6 +28,8 @@
   --light: #ffe3a3;
   --accent: #ffc861;
   --accent-soft: #ffe3a3;
+  /* Under dark text (buttons, chosen chips): the highlight itself, or a lighter one where it is too dark (red). */
+  --accent-fill: #ffc861;
   --on-accent: #18191b;
 
   --font: "Outfit", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -111,7 +113,7 @@ code { font-family: var(--mono); font-size: 0.88em; color: var(--accent-soft); }
 .skip {
   position: absolute; left: 16px; top: -60px; z-index: 50;
   padding: 10px 16px; border-radius: 10px;
-  background: var(--accent); color: var(--on-accent); text-decoration: none; font-weight: 500;
+  background: var(--accent-fill); color: var(--on-accent); text-decoration: none; font-weight: 500;
 }
 .skip:focus { top: calc(12px + env(safe-area-inset-top, 0px)); }
 
@@ -164,7 +166,7 @@ code { font-family: var(--mono); font-size: 0.88em; color: var(--accent-soft); }
   padding: 5px 10px; border-radius: 999px; min-width: 40px;
 }
 .lang button:hover { color: var(--text); }
-.lang button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.lang button[aria-pressed="true"] { background: var(--accent-fill); color: var(--on-accent); }
 
 .gh {
   display: inline-flex; align-items: center; gap: 8px; flex: none;
@@ -251,7 +253,7 @@ code { font-family: var(--mono); font-size: 0.88em; color: var(--accent-soft); }
 }
 .btn:hover { background: var(--surface-2); border-color: color-mix(in srgb, var(--text) 26%, transparent); }
 .btn.primary {
-  background: var(--accent);
+  background: var(--accent-fill);
   border-color: transparent;
   color: var(--on-accent);
   box-shadow: 0 10px 34px -12px var(--glow);
@@ -503,7 +505,7 @@ h3 { font-size: var(--t-h3); font-weight: 500; letter-spacing: -0.005em; }
   border: 1px solid var(--line-strong); border-radius: 999px; cursor: pointer;
 }
 .chips button:hover { background: var(--surface-2); }
-.chips button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.chips button[aria-pressed="true"] { background: var(--accent-fill); color: var(--on-accent); border-color: transparent; }
 
 @media (max-width: 900px) {
   .sleep-grid { grid-template-columns: minmax(0, 1fr); }

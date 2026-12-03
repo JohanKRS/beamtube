@@ -100,7 +100,7 @@ internal fun TvTopics(vm: TopicsViewModel, firstRun: Boolean, onDone: () -> Unit
                             onClick = { vm.toggle(topic) },
                             modifier = if (index == 0) Modifier.focusRequester(firstChip) else Modifier,
                             colors = ButtonDefaults.colors(
-                                containerColor = if (selected) Look.Glow else Look.Surface,
+                                containerColor = if (selected) Look.Fill else Look.Surface,
                                 contentColor = if (selected) Look.OnGlow else Look.Text,
                                 focusedContainerColor = Look.Text,
                                 focusedContentColor = Look.Ground,
@@ -132,7 +132,7 @@ internal fun TvTopics(vm: TopicsViewModel, firstRun: Boolean, onDone: () -> Unit
             Button(
                 onClick = { if (more) vm.next() else vm.save({ res.getString(it.label) }, onDone) },
                 colors = ButtonDefaults.colors(
-                    containerColor = Look.Glow,
+                    containerColor = Look.Fill,
                     contentColor = Look.OnGlow,
                     focusedContainerColor = Look.Text,
                     focusedContentColor = Look.Ground,
