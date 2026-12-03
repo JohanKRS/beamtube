@@ -86,6 +86,7 @@ import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Subscriptions
@@ -236,6 +237,7 @@ import ytslim.ui.Backgrounds
 import ytslim.ui.BeamGlyph
 import ytslim.ui.FeedViewModel
 import ytslim.ui.HistoryViewModel
+import ytslim.ui.MusicViewModel
 import ytslim.ui.HomeTab
 import ytslim.ui.LightSlit
 import ytslim.ui.MetaLine
@@ -588,19 +590,21 @@ object MobileUi : Screens {
     private data class TabInfo(val tab: HomeTab, val label: Int, val icon: ImageVector)
 
     /**
-     * As abas da barra de baixo, na ordem do deslizar de lado. A Busca abre pela lupa da barra de
-     * cima e as Configurações pelo menu da foto do usuário, também em cima. O convidado só tem os
-     * Recomendados e a busca ([homeTabs]).
+     * As abas da barra de baixo, na ordem do deslizar de lado: a Music logo depois da Explore
+     * (pedido do Johan, 2026-12-03; com ela são seis ícones, uns 68 dp cada no celular). A Busca
+     * abre pela lupa da barra de cima e as Configurações pelo menu da foto do usuário, também em
+     * cima. O convidado só tem a busca ([homeTabs]).
      */
     private val tabs = listOf(
         TabInfo(HomeTab.SUBSCRIPTIONS, R.string.tab_subscriptions, Icons.Outlined.Subscriptions),
         TabInfo(HomeTab.RECOMMENDED, R.string.tab_recommended, Icons.Outlined.Explore),
         TabInfo(HomeTab.EXPLORE, R.string.tab_explore, Icons.Outlined.GridView),
+        TabInfo(HomeTab.MUSIC, R.string.tab_music, Icons.Outlined.MusicNote),
         TabInfo(HomeTab.PLAYLISTS, R.string.tab_playlists, Icons.AutoMirrored.Outlined.PlaylistPlay),
         TabInfo(HomeTab.HISTORY, R.string.tab_history, Icons.Outlined.History),
     )
     /** No trilho lateral (tela deitada) cabe a Busca também. */
-    private val railTabs = tabs.take(3) + TabInfo(HomeTab.SEARCH, R.string.tab_search, Icons.Outlined.Search) + tabs.drop(3)
+    private val railTabs = tabs.take(4) + TabInfo(HomeTab.SEARCH, R.string.tab_search, Icons.Outlined.Search) + tabs.drop(4)
 
     /** Os títulos da barra de cima, inclusive das telas que não estão nas barras de abas. */
     private val titles = railTabs + TabInfo(HomeTab.SETTINGS, R.string.tab_settings, Icons.Outlined.Tune)
@@ -1142,49 +1146,20 @@ object MobileUi : Screens {
                 end = bars.calculateEndPadding(dir),
             ),
         ) {
-            OutlinedTextField(
-                value = text,
-                onValueChange = {
+            SearchField(
+                text,
+                onChange = {
                     text = it
                     vm.onQueryChange(it)
                 },
-                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
-                    .focusRequester(focus)
-                    .onFocusChanged { fieldFocused = it.isFocused },
-                placeholder = { Text(stringResource(R.string.search_hint)) },
-                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                trailingIcon = if (text.isEmpty()) null else {
-                    {
-                        IconButton(onClick = {
-                            text = ""
-                            vm.onQueryChange("")
-                            runCatching { focus.requestFocus() }
-                        }) { Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.search_clear)) }
-                    }
-                },
-                singleLine = true,
-                shape = SearchFieldShape,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = Look.Surface,
-                    unfocusedContainerColor = Look.Surface,
-                    focusedBorderColor = Look.Glow.copy(alpha = 0.55f),
-                    unfocusedBorderColor = Look.Hairline,
-                    cursorColor = Look.Glow,
-                ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { submit(text) }),
+                hint = stringResource(R.string.search_hint),
+                focus = focus,
+                onFocused = { fieldFocused = it },
+                onSubmit = { submit(text) },
             )
             FilterRow(choices, onChange = vm::setFilters)
             if (fieldFocused && suggestions.isNotEmpty()) {
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bars.calculateBottomPadding() + 16.dp)) {
-                    items(suggestions) { suggestion ->
-                        ListItem(
-                            headlineContent = { Text(suggestion) },
-                            leadingContent = { Icon(Icons.Outlined.Search, contentDescription = null, tint = Look.Sub) },
-                            modifier = Modifier.clickable { submit(suggestion) },
-                        )
-                    }
-                }
+                Suggestions(suggestions, bottom = bars.calculateBottomPadding(), onPick = submit)
             } else {
                 results?.let { state ->
                     CompositionLocalProvider(LocalBars provides PaddingValues(bottom = bars.calculateBottomPadding())) {
@@ -1193,6 +1168,151 @@ object MobileUi : Screens {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /** O campo da busca (Busca e Music): o X apaga o texto e deixa o cursor no campo. */
+    @Composable
+    private fun SearchField(
+        text: String,
+        onChange: (String) -> Unit,
+        hint: String,
+        focus: FocusRequester,
+        onFocused: (Boolean) -> Unit,
+        onSubmit: () -> Unit,
+    ) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = onChange,
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp)
+                .focusRequester(focus)
+                .onFocusChanged { onFocused(it.isFocused) },
+            placeholder = { Text(hint, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+            trailingIcon = if (text.isEmpty()) null else {
+                {
+                    IconButton(onClick = {
+                        onChange("")
+                        runCatching { focus.requestFocus() }
+                    }) { Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.search_clear)) }
+                }
+            },
+            singleLine = true,
+            shape = SearchFieldShape,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = Look.Surface,
+                unfocusedContainerColor = Look.Surface,
+                focusedBorderColor = Look.Glow.copy(alpha = 0.55f),
+                unfocusedBorderColor = Look.Hairline,
+                cursorColor = Look.Glow,
+            ),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
+        )
+    }
+
+    /** As sugestões do YouTube embaixo do campo da busca. */
+    @Composable
+    private fun Suggestions(suggestions: List<String>, bottom: Dp, onPick: (String) -> Unit) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = bottom + 16.dp)) {
+            items(suggestions) { suggestion ->
+                ListItem(
+                    headlineContent = { Text(suggestion) },
+                    leadingContent = { Icon(Icons.Outlined.Search, contentDescription = null, tint = Look.Sub) },
+                    modifier = Modifier.clickable { onPick(suggestion) },
+                )
+            }
+        }
+    }
+
+    /**
+     * A aba Music (pedido do Johan, 2026-12-03): a busca só de vídeos e, antes de buscar, os clipes do
+     * Histórico. Tocar num clipe começa a rádio de clipes parecidos.
+     */
+    @Composable
+    override fun Music(vm: MusicViewModel, onPlay: (Video) -> Unit, onOpenChannel: (Channel) -> Unit) {
+        val shelf by vm.shelf.collectAsStateWithLifecycle()
+        val results by vm.results.collectAsStateWithLifecycle()
+        val suggestions by vm.suggestions.collectAsStateWithLifecycle()
+        var text by rememberSaveable { mutableStateOf(vm.query.value) }
+        var fieldFocused by remember { mutableStateOf(false) }
+        val focus = remember { FocusRequester() }
+        val focusManager = LocalFocusManager.current
+        val keyboard = LocalSoftwareKeyboardController.current
+        val submit = { query: String ->
+            text = query
+            vm.search(query)
+            keyboard?.hide()
+            focusManager.clearFocus()
+        }
+        val bars = LocalBars.current
+        val dir = LocalLayoutDirection.current
+        Column(
+            Modifier.fillMaxSize().padding(
+                start = bars.calculateStartPadding(dir),
+                top = bars.calculateTopPadding(),
+                end = bars.calculateEndPadding(dir),
+            ),
+        ) {
+            SearchField(
+                text,
+                onChange = {
+                    text = it
+                    vm.onQueryChange(it)
+                },
+                hint = stringResource(R.string.music_search_hint),
+                focus = focus,
+                onFocused = { fieldFocused = it },
+                onSubmit = { submit(text) },
+            )
+            CompositionLocalProvider(LocalBars provides PaddingValues(bottom = bars.calculateBottomPadding())) {
+                val found = results
+                when {
+                    fieldFocused && suggestions.isNotEmpty() -> Suggestions(suggestions, bottom = bars.calculateBottomPadding(), onPick = submit)
+                    found != null -> Loadable(found, onRetry = { vm.search() }, placeholder = { VideoGridSkeleton(top = 12.dp) }) { data ->
+                        MusicGrid(data.videos, loadingMore = data.loadingMore, onNearEnd = vm::loadMore, onPlay, onOpenChannel) {
+                            if (data.videos.isEmpty() && !data.hasMore) {
+                                item(span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
+                                    Text(stringResource(R.string.search_empty), textAlign = TextAlign.Center, color = Look.Sub, modifier = Modifier.fillMaxWidth().padding(32.dp))
+                                }
+                            }
+                        }
+                    }
+                    // Antes de buscar, os clipes do Histórico, sem título nem texto (pedido do Johan, 2026-12-03).
+                    else -> MusicGrid(shelf.fromHistory.orEmpty(), loadingMore = false, onNearEnd = {}, onPlay, onOpenChannel)
+                }
+            }
+        }
+    }
+
+    /** Os clipes da Music, com o [header] em cima (o "nada achado" de uma busca). */
+    @Composable
+    private fun MusicGrid(
+        videos: List<Video>,
+        loadingMore: Boolean,
+        onNearEnd: () -> Unit,
+        onPlay: (Video) -> Unit,
+        onOpenChannel: (Channel) -> Unit,
+        header: LazyGridScope.() -> Unit = {},
+    ) {
+        val grid = rememberLazyGridState()
+        NearEnd(grid, videos.size, onNearEnd)
+        val cards = rememberCardState()
+        val stacked = LocalConfiguration.current.screenWidthDp >= 560
+        LazyVerticalGrid(
+            state = grid,
+            columns = videoColumns(),
+            contentPadding = barsPlus(top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
+            header()
+            items(videos, key = { it.id }, contentType = { "video" }) { video ->
+                VideoCard(video, cards, onPlay, onOpenChannel, stacked = stacked)
+            }
+            if (loadingMore) {
+                item(span = { GridItemSpan(maxLineSpan) }, contentType = "progress") { Progress() }
             }
         }
     }

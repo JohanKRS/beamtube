@@ -69,10 +69,10 @@ class PlayerIslandTest {
         island.fit(400)
         island.fit(860)
         val row = view.findViewById<ViewGroup>(R.id.player_button_row)
-        // Tocar/pausar, tempo, barra, duração, na ordem de antes.
+        // Tocar/pausar, pular (escondido fora de uma sequência), tempo, barra, duração, na ordem de antes.
         assertEquals(
-            listOf(R.id.exo_play_pause, R.id.exo_position, R.id.exo_progress, R.id.exo_duration),
-            (0 until 4).map { row.getChildAt(it).id },
+            listOf(R.id.exo_play_pause, R.id.player_next, R.id.exo_position, R.id.exo_progress, R.id.exo_duration),
+            (0 until 5).map { row.getChildAt(it).id },
         )
         assertEquals(0, view.findViewById<ViewGroup>(R.id.player_bar_row).childCount)
     }

@@ -130,6 +130,33 @@ class ScreenShots {
         }
     }
 
+    /** Os clipes da aba Music (2026-12-03): os de music.json, com a duração e as visualizações de verdade. */
+    private val clips: List<Video> by lazy {
+        Json.parseToJsonElement(File(dir, "music.json").readText()).jsonArray.mapIndexed { i, e ->
+            val o = e.jsonObject
+            val id = o["id"]!!.jsonPrimitive.content
+            val channel = o["channel"]!!.jsonPrimitive.content
+            val views = o["views"]!!.jsonPrimitive.content.toLong()
+            val age = listOf("12 years ago", "9 years ago", "15 years ago", "7 years ago", "5 years ago")[i % 5]
+            Video(
+                id = id,
+                title = o["title"]!!.jsonPrimitive.content,
+                channelName = channel,
+                channelId = "UCmusic$i",
+                thumbnailUrl = "thumb:$id",
+                info = "$channel • ${compact(views)} views • $age",
+                published = age,
+                durationMs = o["sec"]!!.jsonPrimitive.content.toLong() * 1000,
+                isLive = false,
+                isUpcoming = false,
+                isShorts = false,
+                percentWatched = if (i % 3 == 0) 100 else 0,
+                playlistId = null,
+                playlistIndex = i,
+            )
+        }
+    }
+
     private fun compact(n: Long): String = when {
         n >= 1_000_000 -> "%.1fM".format(n / 1_000_000.0).replace(".0M", "M")
         n >= 1_000 -> "${n / 1_000}K"
@@ -483,6 +510,45 @@ class ScreenShots {
                 }
             }
         }
+    }
+
+    /** A aba Music antes de buscar: a dica e os clipes do Histórico ([ytslim.data.MusicRules.looksLikeClip]). */
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneMusic() = shot("phone-music") {
+        MobileUi.Theme { MobileUi.Home(HomeTab.MUSIC, {}, {}) { MobileUi.Music(musicShelf(), {}, {}) } }
+    }
+
+    /** Uma busca na Music: só os vídeos que podem ser clipes ([ytslim.data.MusicRules.ruledOut]). */
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun phoneMusicResults() = shot("phone-music-results") {
+        MobileUi.Theme { MobileUi.Home(HomeTab.MUSIC, {}, {}) { MobileUi.Music(musicResults(), {}, {}) } }
+    }
+
+    @Test
+    @Config(qualifiers = "w1480dp-h924dp-xhdpi")
+    fun tabletMusic() = shot("tablet-music") {
+        MobileUi.Theme { MobileUi.Home(HomeTab.MUSIC, {}, {}) { MobileUi.Music(musicShelf(), {}, {}) } }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvMusic() = shot("tv-music") {
+        TvUi.Theme { TvUi.Home(HomeTab.MUSIC, {}, {}) { TvUi.Music(musicShelf(), {}, {}) } }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvMusicResults() = shot("tv-music-results") {
+        TvUi.Theme { TvUi.Home(HomeTab.MUSIC, {}, {}) { TvUi.Music(musicResults(), {}, {}) } }
+    }
+
+    private fun musicShelf() = MusicViewModel(MusicViewModel.Shelf(clips.filter(ytslim.data.MusicRules::looksLikeClip)), null)
+
+    private fun musicResults(): MusicViewModel {
+        val found = clips.filter { !ytslim.data.MusicRules.ruledOut(it) }.sortedBy { if ("Raul" in it.title || "Tim" in it.title) 0 else 1 }
+        return MusicViewModel(MusicViewModel.Shelf(emptyList()), UiState.Ready(MusicViewModel.Results("mpb anos 70", found, hasMore = true, loadingMore = false)))
     }
 
     /** A página de um canal (Veritasium), com a inscrição e as abas Vídeos e Playlists. */
@@ -1766,12 +1832,17 @@ class ScreenShots {
         shelf: String? = null,
         /** TV, só a barra de tempo com a miniatura do ponto (1.0.21): as setas com os controles escondidos. */
         slim: Boolean = false,
+        /** Um clipe da rádio da Music (2026-12-03): a fileira "Up next" com os próximos clipes. */
+        music: Boolean = false,
     ) {
         ytslim.player.SleepBrightness.set(brightness)
+        // A rádio da Music: o botão de pular aparece no celular (nada vai à rede nas fotos).
+        if (music) ytslim.data.PlayQueue.startRadio(clips[1])
         try {
-            playerShotAt(name, tv, jumped, scrub, captions, hidden, live, channelFocused, captionsAtMs, rolling, loading, sleep, swipe, shelf, slim)
+            playerShotAt(name, tv, jumped, scrub, captions, hidden, live, channelFocused, captionsAtMs, rolling, loading, sleep, swipe, shelf, slim, music)
         } finally {
             ytslim.player.SleepBrightness.set(100)
+            ytslim.data.PlayQueue.clear()
         }
     }
 
@@ -1791,13 +1862,14 @@ class ScreenShots {
         swipe: Float,
         shelf: String?,
         slim: Boolean,
+        music: Boolean,
     ) {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
         // O qualificador "television" não chega ao UiModeManager do Robolectric: sem isso o player
         // da TV sairia como o de toque (uma linha, botão de girar).
         if (tv) org.robolectric.Shadows.shadowOf(context.packageManager)
             .setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true)
-        val v = videos[1]
+        val v = if (music) clips[1] else videos[1]
         val intent = ytslim.player.PlayerActivity.intent(context, v.id, v.title, published = v.published)
         val activity = org.robolectric.Robolectric.buildActivity(ytslim.player.PlayerActivity::class.java, intent).setup().get()
         val playerView = activity.findViewById<androidx.media3.ui.PlayerView>(ytslim.R.id.player_view)
@@ -1831,17 +1903,25 @@ class ScreenShots {
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         // Os capítulos de 0e3GPea1Tyg (lidos em 2026-11-03), numa barra de 15:17 parada em 4:12.
         val bar = playerView.findViewById<ytslim.player.ChapterTimeBar>(androidx.media3.ui.R.id.exo_progress)
-        bar.setDuration(917_000); bar.setPosition(252_000); bar.setBufferedPosition(400_000)
-        bar.setChapters(listOf(0L, 240_000L, 460_000L, 624_000L, 676_000L))
-        playerView.findViewById<android.widget.TextView>(androidx.media3.ui.R.id.exo_position)?.text = "4:12"
-        playerView.findViewById<android.widget.TextView>(androidx.media3.ui.R.id.exo_duration)?.text = "15:17"
-        playerView.findViewById<android.widget.TextView>(ytslim.R.id.player_chapter)?.apply {
-            text = "Honeycomb"; visibility = if (scrub) android.view.View.GONE else android.view.View.VISIBLE
+        if (music) {
+            bar.setDuration(v.durationMs); bar.setPosition(72_000); bar.setBufferedPosition(130_000)
+            playerView.findViewById<android.widget.TextView>(androidx.media3.ui.R.id.exo_position)?.text = "1:12"
+            playerView.findViewById<android.widget.TextView>(androidx.media3.ui.R.id.exo_duration)?.text = "3:05"
+            playerView.findViewById<android.view.View>(ytslim.R.id.player_chapter)?.visibility = android.view.View.GONE
+            playerView.findViewById<android.view.View>(ytslim.R.id.player_captions)?.visibility = android.view.View.GONE
+        } else {
+            bar.setDuration(917_000); bar.setPosition(252_000); bar.setBufferedPosition(400_000)
+            bar.setChapters(listOf(0L, 240_000L, 460_000L, 624_000L, 676_000L))
+            playerView.findViewById<android.widget.TextView>(androidx.media3.ui.R.id.exo_position)?.text = "4:12"
+            playerView.findViewById<android.widget.TextView>(androidx.media3.ui.R.id.exo_duration)?.text = "15:17"
+            playerView.findViewById<android.widget.TextView>(ytslim.R.id.player_chapter)?.apply {
+                text = "Honeycomb"; visibility = if (scrub) android.view.View.GONE else android.view.View.VISIBLE
+            }
         }
         if (shelf != null) {
             // A fileira como chega com a página do vídeo lida (aqui não há rede: os vídeos e as miniaturas das fotos).
             val row = activity.shelf!!
-            val list = videos.filter { it.id != v.id }.take(8)
+            val list = if (music) radioQueue(v) else videos.filter { it.id != v.id }.take(8)
             row.focusInTouchMode = true
             row.show(list)
             list.forEachIndexed { i, video ->
@@ -2116,6 +2196,30 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun playerTvShelfMoved() = playerShot("player-tv-shelf-moved", tv = true, shelf = "moved")
+
+    /** Um clipe da rádio da Music no celular: o botão de pular depois do tocar/pausar. */
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun playerPhoneMusic() = playerShot("player-phone-music", music = true)
+
+    /** Um clipe tocando pela rádio da Music: a fileira "Up next" mostra os próximos da rádio. */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun playerTvMusicPeek() = playerShot("player-tv-music-peek", tv = true, shelf = "peek", music = true)
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun playerTvMusicOpen() = playerShot("player-tv-music-open", tv = true, shelf = "open", music = true)
+
+    /**
+     * A fila da rádio que começou em "Maluco Beleza" (a ordem da simulação de 2026-12-03 com a rádio
+     * de verdade): os clipes que passam nas regras, sem o próprio.
+     */
+    private fun radioQueue(current: Video): List<Video> {
+        val order = listOf("5P4-c2WvGeM", "MWh78SM5G7k", "FuZ0OdtK3P8", "BW9jLZKUafA", "Y73opo2RAPE", "RkkGVgOqPuM", "2Xc-Yll4xc0", "Rz1pkknd40Y", "45T6cK94GPQ")
+        val byId = clips.associateBy { it.id }
+        return order.mapNotNull { byId[it] }.filter { it.id != current.id && !ytslim.data.MusicRules.ruledOut(it) }
+    }
 
     /** As setas com os controles escondidos (1.0.21): só a barra, a miniatura do ponto e o que OK e Voltar fazem. */
     @Test

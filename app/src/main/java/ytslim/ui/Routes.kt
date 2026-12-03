@@ -56,7 +56,7 @@ data class ChannelRoute(val channelId: String, val title: String)
 data class RelatedRoute(val videoId: String, val title: String)
 
 /** A Busca é uma aba, mas no celular ela abre pela lupa da barra de cima. */
-enum class HomeTab { SUBSCRIPTIONS, RECOMMENDED, EXPLORE, SEARCH, PLAYLISTS, HISTORY, SETTINGS }
+enum class HomeTab { SUBSCRIPTIONS, RECOMMENDED, EXPLORE, MUSIC, SEARCH, PLAYLISTS, HISTORY, SETTINGS }
 
 /** Uma página pedida de fora da navegação: link de playlist de outro app, ou o canal no player. */
 sealed interface Link {

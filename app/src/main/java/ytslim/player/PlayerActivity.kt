@@ -137,6 +137,7 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var captionsButton: ImageButton
     private lateinit var sleepButton: ImageButton
     private lateinit var rotateButton: ImageButton
+    private lateinit var nextButton: ImageButton
     private lateinit var island: PlayerIsland
     private lateinit var captionsView: SubtitleView
     private lateinit var captionLift: CaptionLift
@@ -396,7 +397,12 @@ class PlayerActivity : ComponentActivity() {
                         }
                     }
                 }
-                launch { combine(PlayQueue.active, PlayQueue.left) { _, _ -> }.collect { renderSleep() } }
+                launch {
+                    combine(PlayQueue.active, PlayQueue.left) { _, _ -> }.collect {
+                        renderSleep()
+                        renderNext()
+                    }
+                }
                 launch {
                     controller.notices.collect { notice ->
                         if (notice != null) {
@@ -565,6 +571,7 @@ class PlayerActivity : ComponentActivity() {
         captionsButton.setOnClickListener { controller.toggleCaptions() }
         sleepButton.setOnClickListener { togglePanel(sleepPanel) }
         rotateButton.setOnClickListener { rotate() }
+        nextButton.setOnClickListener { skipToNext() }
         qualityButton.setOnClickListener { togglePanel(qualityPanel) }
         liveButton.setOnClickListener {
             controller.player.seekToDefaultPosition()
@@ -707,6 +714,22 @@ class PlayerActivity : ComponentActivity() {
             layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, dp(34), 1f)
             setOnClickListener { onClick() }
         }
+
+    /**
+     * O botão de pular (celular e tablet): só numa sequência com próximo (a rádio da Music, ou uma
+     * playlist com o limite do "Then play" ainda não zerado). Pedido do Johan, 2026-12-03.
+     */
+    private fun renderNext() {
+        if (!::nextButton.isInitialized) return
+        nextButton.visibility = if (touch && PlayQueue.active.value && PlayQueue.left.value != 0) View.VISIBLE else View.GONE
+    }
+
+    /** O botão de pular: o próximo da sequência começa agora (o atual guarda onde parou). */
+    private fun skipToNext() {
+        controller.saveProgress()
+        hideEndScreen()
+        controller.skipToNext()
+    }
 
     private fun renderSleep() {
         if (!::sleepPanel.isInitialized) return
@@ -1178,17 +1201,20 @@ class PlayerActivity : ComponentActivity() {
         val title = titleView.text?.toString().orEmpty()
         shelfJob?.cancel()
         shelfJob = lifecycleScope.launch {
-            val signed = withContext(Dispatchers.IO) { AuthRepository.isSigned() }
-            if (signed && controller.controls.value.page == null) {
-                withTimeoutOrNull(SHELF_PAGE_WAIT_MS) { controller.controls.first { it.page != null } }
+            // Na rádio da Music, a fileira mostra os próximos clipes dela, na ordem em que vão tocar.
+            val videos = PlayQueue.radioUpcoming(RADIO_SHELF) ?: run {
+                val signed = withContext(Dispatchers.IO) { AuthRepository.isSigned() }
+                if (signed && controller.controls.value.page == null) {
+                    withTimeoutOrNull(SHELF_PAGE_WAIT_MS) { controller.controls.first { it.page != null } }
+                }
+                ShelfVideos.load(
+                    videoId = id,
+                    title = title,
+                    beside = controller.controls.value.page?.related,
+                    after = UpNext.after(id),
+                    filters = SettingsRepository.current().filters,
+                )
             }
-            val videos = ShelfVideos.load(
-                videoId = id,
-                title = title,
-                beside = controller.controls.value.page?.related,
-                after = UpNext.after(id),
-                filters = SettingsRepository.current().filters,
-            )
             if (controller.videoId == id) shelf.show(videos)
         }
     }
@@ -1259,12 +1285,23 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    /** Um card da fileira: toca aqui mesmo, como uma sugestão da tela do fim, guardando onde o vídeo atual parou. */
+    /**
+     * Um card da fileira: toca aqui mesmo, como uma sugestão da tela do fim, guardando onde o vídeo
+     * atual parou. Na rádio da Music, a fileira é a fila dela: o clipe escolhido toca como parte da
+     * rádio, e ela segue a partir dele.
+     */
     private fun playFromShelf(video: Video) {
         controller.saveProgress()
         playerView.hideController()
         resetShelf()
-        playSuggestion(video)
+        if (PlayQueue.jumpTo(video)) {
+            hideEndScreen()
+            published = Published.of(video)
+            thumbnail = video.thumbnailUrl
+            controller.playQueued(video)
+        } else {
+            playSuggestion(video)
+        }
     }
 
     private fun View.isInside(group: View) = generateSequence(this) { it.parent as? View }.any { it === group }
@@ -1808,6 +1845,7 @@ class PlayerActivity : ComponentActivity() {
         rotateButton = playerView.findViewById<ImageButton>(R.id.player_rotate).apply {
             visibility = if (touch) View.VISIBLE else View.GONE
         }
+        nextButton = playerView.findViewById(R.id.player_next)
         island = PlayerIsland(playerView, tv = !touch).apply { fit(resources.configuration.screenWidthDp) }
         timeBar = playerView.findViewById<ChapterTimeBar>(R.id.exo_progress).apply {
             // Esquerda e direita na barra andam 10 s, como os dois toques no celular (achado do Johan
@@ -1980,6 +2018,9 @@ class PlayerActivity : ComponentActivity() {
 
         /** Quanto a fileira espera a página do vídeo que o player já pediu, antes de pedir ela mesma. */
         private const val SHELF_PAGE_WAIT_MS = 3_000L
+
+        /** Quantos próximos clipes da rádio a fileira mostra (cada um conferido: três imagens pequenas). */
+        private const val RADIO_SHELF = 8
 
         /** De quanto em quanto tempo o botão LIVE confere se o vídeo está no ao vivo. */
         private const val LIVE_TICK_MS = 1000L
