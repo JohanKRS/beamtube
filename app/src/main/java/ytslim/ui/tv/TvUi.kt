@@ -347,6 +347,12 @@ private val Type: Typography = Typography(
 private val Floating: Color get() = Look.Floating
 
 private val CardShape = RoundedCornerShape(14.dp)
+
+/**
+ * Os cantos das miniaturas. Um card da grade da TV tem metade da largura do card do celular, e com
+ * os mesmos 14 dp o canto parecia o dobro (achado do Johan, 2026-12-02): 8 dp dá a mesma proporção.
+ */
+private val ThumbShape = RoundedCornerShape(8.dp)
 private val PillShape = RoundedCornerShape(28.dp)
 private val DialogShape = RoundedCornerShape(16.dp)
 private val MenuShape = RoundedCornerShape(22.dp)
@@ -360,7 +366,7 @@ private val GroupShapeTop = RoundedCornerShape(topStart = GroupCorner, topEnd = 
 private val GroupShapeBottom = RoundedCornerShape(bottomStart = GroupCorner, bottomEnd = GroupCorner)
 private val GroupShapeMiddle = RectangleShape
 
-private val GlowCardShape = CardDefaults.shape(CardShape)
+private val GlowCardShape = CardDefaults.shape(ThumbShape)
 private val GlowCardScale = CardDefaults.scale(focusedScale = 1.06f)
 private val CircleCardShape = CardDefaults.shape(CircleShape)
 private val UserCardScale = CardDefaults.scale(focusedScale = 1.12f)
@@ -384,6 +390,13 @@ object TvUi : Screens {
      * respiro do fim da lista fica no contentPadding de cada uma.
      */
     private val listScreenPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 26.dp)
+
+    /**
+     * O início com as abas em cima: a linha das abas mais perto do alto da tela, e a lista mais perto
+     * dela ([TabsGap]). O Johan achou a barra alta, com muito espaço vazio em cima e embaixo
+     * (2026-12-02); a primeira fileira subiu 20 dp. As outras telas ficam como estavam.
+     */
+    private val tabsScreenPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 16.dp)
 
     @Composable
     override fun Theme(content: @Composable () -> Unit) {
@@ -564,7 +577,7 @@ object TvUi : Screens {
                         .oneTabPerPress(android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN),
                 )
             }
-            Column(Modifier.weight(1f).fillMaxHeight().padding(if (side) sideScreenPadding else listScreenPadding)) {
+            Column(Modifier.weight(1f).fillMaxHeight().padding(if (side) sideScreenPadding else tabsScreenPadding)) {
                 // A foto do usuário abre o menu de troca (pedido do Johan, 2026-11-14): no fim da
                 // linha das abas, ou no canto direito da barra do título no menu lateral.
                 if (side) {
@@ -612,7 +625,7 @@ object TvUi : Screens {
                     }
                   }
                 }
-                Spacer(Modifier.height(ContentGap))
+                Spacer(Modifier.height(if (side) ContentGap else TabsGap))
                 CompositionLocalProvider(LocalInitialFocus provides initialFocus) {
                     // Sair da lista para o menu (ou para as abas) e voltar devolve o foco ao mesmo card
                     // (pedido do Johan): até a 1.0.7 a volta caía no card mais perto do item do menu,
@@ -692,8 +705,11 @@ object TvUi : Screens {
     /** A altura de cada item do menu lateral. */
     private val SideItemHeight = 46.dp
 
-    /** O espaço entre as abas (ou a barra do título) e o conteúdo. */
+    /** O espaço entre a barra do título do menu lateral e o conteúdo. */
     private val ContentGap = 24.dp
+
+    /** O espaço entre a linha das abas de cima e o conteúdo (ver [tabsScreenPadding]). */
+    private val TabsGap = 12.dp
 
     /** O respiro em cima da grade de vídeos (para o contorno do card focado não ser cortado). */
     private val GridTop = 8.dp
@@ -2879,7 +2895,7 @@ object TvUi : Screens {
     private fun GlowCard(onClick: () -> Unit, onLongClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
         val interaction = remember { MutableInteractionSource() }
         val hold = onLongClick?.let { rememberOkHold(interaction, onClick, it) }
-        val focusedBorder = remember(Look.accent) { Border(BorderStroke(3.dp, Look.GlowSoft), shape = CardShape) }
+        val focusedBorder = remember(Look.accent) { Border(BorderStroke(3.dp, Look.GlowSoft), shape = ThumbShape) }
         val holdModifier = remember(hold) { if (hold != null) Modifier.okHold(hold) else Modifier }
         Card(
             onClick = onClick,
@@ -3219,7 +3235,7 @@ object TvUi : Screens {
         ) {
             items(8) {
                 Column {
-                    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Look.Surface, CardShape))
+                    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Look.Surface, ThumbShape))
                     Box(Modifier.padding(top = 14.dp).fillMaxWidth(0.85f).height(16.dp).background(Look.Surface, BadgeShape))
                     Box(Modifier.padding(top = 10.dp).fillMaxWidth(0.5f).height(12.dp).background(Look.Surface, BadgeShape))
                 }

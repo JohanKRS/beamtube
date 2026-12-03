@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- O contorno claro do card com foco na fileira "Up next" (PlayerShelf), como nos cards da tela do fim. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape android:shape="rectangle">
+            <corners android:radius="8dp" />
+            <stroke android:width="2.5dp" android:color="@color/player_icon" />
+        </shape>
+    </item>
+    <item android:drawable="@android:color/transparent" />
+</selector>

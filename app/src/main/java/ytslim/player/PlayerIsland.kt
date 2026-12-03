@@ -14,8 +14,9 @@ import ytslim.R
  * Na TV ([tv]) são sempre duas linhas (0.5.6, achado pelo Johan na TV): na barra, esquerda e
  * direita avançam o vídeo, então numa linha só os botões depois dela não tinham como receber o
  * foco. Com a barra em cima, baixo leva aos botões e cima volta para a barra. Como sobra espaço
- * na linha dos botões, like, dislike, Save e Subscribe descem para ela, logo depois do tocar
- * (pedido do Johan, 2026-11-03), e o canto de cima fica só com o título.
+ * na linha dos botões, o like e o dislike descem para ela, logo depois do tocar (pedido do Johan,
+ * 2026-11-03; o Save e o Subscribe desciam também, até saírem do player na 1.0.21), e o canto de
+ * cima fica só com o título.
  *
  * Numa live, o botão LIVE (player_live) toma o lugar do tempo e da duração ([PlayerActivity]).
  */
@@ -97,6 +98,15 @@ class PlayerIsland(root: View, private val tv: Boolean) {
         if (!next.isInside(buttonRow)) return false
         val last = lastButton?.takeIf { it.isShown && it.isEnabled && it.isFocusable && it.isInside(buttonRow) } ?: return false
         return last !== next && last.requestFocus()
+    }
+
+    /**
+     * Na TV, o foco de volta à linha dos botões (da fileira "Up next", ou da barra de tempo sozinha
+     * na tela): no último botão dela que teve o foco. false se ele não está mais lá.
+     */
+    fun focusLast(): Boolean {
+        val last = lastButton?.takeIf { it.isShown && it.isEnabled && it.isFocusable && it.isInside(buttonRow) } ?: return false
+        return last.requestFocus()
     }
 
     private fun View.isInside(group: View) = generateSequence(this) { it.parent as? View }.any { it === group }

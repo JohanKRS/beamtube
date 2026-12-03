@@ -217,13 +217,12 @@
     <string name="player_play_pause">Tocar ou pausar</string>
     <string name="player_like">Gostei</string>
     <string name="player_dislike">Não gostei</string>
-    <string name="player_subscribe">Inscrever-se</string>
-    <string name="player_subscribed">Inscrito</string>
-    <string name="player_save">Salvar</string>
-    <string name="player_saved">Salvo</string>
     <string name="player_saved_to">Salvo em %1$s</string>
     <string name="player_removed_from">Tirado de %1$s</string>
     <string name="player_jumped_ahead">Pulou para a frente</string>
+    <string name="player_scrub_ok">Ir para este ponto</string>
+    <string name="player_scrub_back_key">Voltar</string>
+    <string name="player_scrub_cancel">Cancelar</string>
     <string name="player_captions">Ligar legendas</string>
     <string name="player_captions_off">Desligar legendas</string>
     <string name="player_quality">Qualidade</string>

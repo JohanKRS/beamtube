@@ -1732,7 +1732,7 @@ class ScreenShots {
 
     /**
      * O player de verdade (PlayerActivity) com os controles abertos e uma miniatura no lugar do
-     * vídeo. Sem login, a pílula de cima (like, Save, Subscribe) aparece à mão.
+     * vídeo. Sem login, a pílula de cima (like e dislike) aparece à mão.
      */
     /** Uma legenda automática como o YouTube manda (fmt=vtt): cada linha nova entra embaixo, a cada 2 s. */
     private val rollingCaptions = listOf(
@@ -1762,10 +1762,14 @@ class ScreenShots {
         brightness: Int = 100,
         /** O dedo arrastando para fechar, esta fração do caminho até onde soltar fecha ([ytslim.player.SwipeToClose]). */
         swipe: Float = 0f,
+        /** TV, a fileira "Up next" (1.0.21): "peek" com os controles abertos, "open" depois de descer dos botões, "moved" dois cards à direita. */
+        shelf: String? = null,
+        /** TV, só a barra de tempo com a miniatura do ponto (1.0.21): as setas com os controles escondidos. */
+        slim: Boolean = false,
     ) {
         ytslim.player.SleepBrightness.set(brightness)
         try {
-            playerShotAt(name, tv, jumped, scrub, captions, hidden, live, channelFocused, captionsAtMs, rolling, loading, sleep, swipe)
+            playerShotAt(name, tv, jumped, scrub, captions, hidden, live, channelFocused, captionsAtMs, rolling, loading, sleep, swipe, shelf, slim)
         } finally {
             ytslim.player.SleepBrightness.set(100)
         }
@@ -1785,6 +1789,8 @@ class ScreenShots {
         loading: String?,
         sleep: Boolean,
         swipe: Float,
+        shelf: String?,
+        slim: Boolean,
     ) {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
         // O qualificador "television" não chega ao UiModeManager do Robolectric: sem isso o player
@@ -1818,7 +1824,6 @@ class ScreenShots {
         if (loading != "opening") playerView.findViewById<android.view.View>(androidx.media3.ui.R.id.exo_shutter)?.background =
             android.graphics.drawable.BitmapDrawable(activity.resources, thumb)
         playerView.findViewById<android.view.View>(ytslim.R.id.player_actions)?.visibility = android.view.View.VISIBLE
-        playerView.findViewById<android.view.View>(ytslim.R.id.player_save)?.visibility = android.view.View.VISIBLE
         playerView.findViewById<android.view.View>(ytslim.R.id.player_captions)?.visibility = android.view.View.VISIBLE
         playerView.findViewById<android.widget.TextView>(ytslim.R.id.player_channel)?.apply { text = v.channelName; visibility = android.view.View.VISIBLE }
         playerView.findViewById<android.widget.TextView>(ytslim.R.id.player_quality_button)?.apply { text = if (tv) "2160p" else "1080p"; visibility = android.view.View.VISIBLE }
@@ -1833,18 +1838,42 @@ class ScreenShots {
         playerView.findViewById<android.widget.TextView>(ytslim.R.id.player_chapter)?.apply {
             text = "Honeycomb"; visibility = if (scrub) android.view.View.GONE else android.view.View.VISIBLE
         }
+        if (shelf != null) {
+            // A fileira como chega com a página do vídeo lida (aqui não há rede: os vídeos e as miniaturas das fotos).
+            val row = activity.shelf!!
+            val list = videos.filter { it.id != v.id }.take(8)
+            row.focusInTouchMode = true
+            row.show(list)
+            list.forEachIndexed { i, video ->
+                BitmapFactory.decodeFile(File(dir, "thumbs/${video.id}.jpg").path)?.let { row.setThumbnail(i, shelfThumb(activity, it)) }
+            }
+            relayout(activity)
+            if (shelf != "peek") {
+                ytslim.player.PlayerActivity::class.java.getDeclaredMethod("openShelf").apply { isAccessible = true }.invoke(activity)
+                relayout(activity)
+            }
+            // Dois cards para a direita: os primeiros saem pela borda esquerda da tela.
+            if (shelf == "moved") repeat(2) { row.move(1) }
+            // A fileira aparecendo, e subindo.
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
+        }
+        if (slim) {
+            ytslim.player.PlayerActivity::class.java.getDeclaredMethod("setSlim", Boolean::class.javaPrimitiveType)
+                .apply { isAccessible = true }
+                .invoke(activity, true)
+        }
         if (scrub) {
             val preview = playerView.findViewById<android.view.View>(ytslim.R.id.player_preview)
-            playerView.findViewById<android.widget.ImageView>(ytslim.R.id.player_preview_image).apply {
-                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-                clipToOutline = true
-                setImageBitmap(BitmapFactory.decodeFile(File(dir, "thumbs/${videos[4].id}.jpg").path))
-            }
             playerView.findViewById<android.widget.TextView>(ytslim.R.id.player_preview_chapter).text = "Tug Of War"
             playerView.findViewById<android.widget.TextView>(ytslim.R.id.player_preview_time).text = "8:12"
             preview.visibility = android.view.View.VISIBLE
             bar.setPosition(492_000)
             relayout(activity)
+            // A miniatura do ponto, com os cantos de 10 dp que na TV e no celular a GPU corta ([roundedThumb]).
+            playerView.findViewById<android.widget.ImageView>(ytslim.R.id.player_preview_image).apply {
+                scaleType = android.widget.ImageView.ScaleType.FIT_XY
+                setImageBitmap(roundedThumb(BitmapFactory.decodeFile(File(dir, "thumbs/${videos[4].id}.jpg").path), width, height, 10 * resources.displayMetrics.density))
+            }
             ytslim.player.PlayerActivity::class.java.getDeclaredMethod("placePreview", Long::class.javaPrimitiveType)
                 .apply { isAccessible = true }
                 .invoke(activity, 492_000L)
@@ -1905,14 +1934,17 @@ class ScreenShots {
             bar.setDuration(0); bar.setPosition(0); bar.setBufferedPosition(0); bar.setChapters(emptyList())
             playerView.findViewById<android.widget.TextView>(androidx.media3.ui.R.id.exo_position)?.text = "0:00"
             playerView.findViewById<android.widget.TextView>(androidx.media3.ui.R.id.exo_duration)?.text = "0:00"
-            for (id in listOf(ytslim.R.id.player_chapter, ytslim.R.id.player_actions, ytslim.R.id.player_save, ytslim.R.id.player_captions, ytslim.R.id.player_quality_button)) {
+            for (id in listOf(ytslim.R.id.player_chapter, ytslim.R.id.player_actions, ytslim.R.id.player_captions, ytslim.R.id.player_quality_button)) {
                 playerView.findViewById<android.view.View>(id)?.visibility = android.view.View.GONE
             }
         }
         // Sem rede, o título às vezes some quando o carregamento falha no meio da foto: fixa ele.
         playerView.findViewById<android.widget.TextView>(ytslim.R.id.player_title)?.text = v.title
         // A linha do canal como fica com a página do vídeo lida (o canal é o botão ao lado).
-        playerView.findViewById<android.widget.TextView>(ytslim.R.id.player_detail)?.text = spacedDotsForViews("· ${v.published}")
+        playerView.findViewById<android.view.View>(ytslim.R.id.player_detail_dot)?.visibility = android.view.View.VISIBLE
+        playerView.findViewById<android.widget.TextView>(ytslim.R.id.player_detail)?.text = v.published
+        // O foco na barra, como fica com as setas (o Robolectric está no modo de toque).
+        if (slim) bar.apply { isEnabled = true; isFocusable = true; isFocusableInTouchMode = true }.requestFocus()
         relayout(activity)
         if (swipe > 0f) {
             // Como o SwipeToClose deixa a tela do player com o dedo ainda arrastando (o vídeo parado).
@@ -1926,6 +1958,38 @@ class ScreenShots {
         view.draw(android.graphics.Canvas(bitmap))
         val out = File(dir, "out").apply { mkdirs() }
         File(out, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** A miniatura de um card da fileira "Up next", do tamanho do card e com os cantos de 8 dp ([roundedThumb]). */
+    private fun shelfThumb(activity: android.app.Activity, source: Bitmap): Bitmap {
+        val res = activity.resources
+        return roundedThumb(
+            source,
+            res.getDimensionPixelSize(ytslim.R.dimen.player_shelf_card_width),
+            res.getDimensionPixelSize(ytslim.R.dimen.player_shelf_card_height),
+            8 * res.displayMetrics.density,
+        )
+    }
+
+    /**
+     * [source] cortada para [width] x [height], com os cantos arredondados. No aparelho quem corta os
+     * cantos das miniaturas do player é a GPU (clipToOutline, pelo fundo da vista); a foto é desenhada
+     * sem ela, e as miniaturas sairiam de cantos retos, para fora da curva (achado do Johan, 2026-12-02).
+     */
+    private fun roundedThumb(source: Bitmap, width: Int, height: Int, radius: Float): Bitmap {
+        val scale = maxOf(width / source.width.toFloat(), height / source.height.toFloat())
+        val shader = android.graphics.BitmapShader(source, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP).apply {
+            setLocalMatrix(android.graphics.Matrix().apply {
+                setScale(scale, scale)
+                postTranslate((width - source.width * scale) / 2f, (height - source.height * scale) / 2f)
+            })
+        }
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+            android.graphics.Canvas(it).drawRoundRect(
+                0f, 0f, width.toFloat(), height.toFloat(), radius, radius,
+                android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG).apply { this.shader = shader },
+            )
+        }
     }
 
     /** Mede e arruma a tela de novo (o Robolectric não roda o quadro seguinte sozinho). */
@@ -2039,6 +2103,28 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun playerTvChannelFocused() = playerShot("player-tv-channel-focused", tv = true, channelFocused = true)
+
+    /** A fileira "Up next" (1.0.21): o começo dela embaixo dos botões, e aberta, com o foco no primeiro card. */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun playerTvShelfPeek() = playerShot("player-tv-shelf-peek", tv = true, shelf = "peek")
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun playerTvShelfOpen() = playerShot("player-tv-shelf-open", tv = true, shelf = "open")
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun playerTvShelfMoved() = playerShot("player-tv-shelf-moved", tv = true, shelf = "moved")
+
+    /** As setas com os controles escondidos (1.0.21): só a barra, a miniatura do ponto e o que OK e Voltar fazem. */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun playerTvScrubSlim() = playerShot("player-tv-scrub-slim", tv = true, scrub = true, slim = true)
+
+    @Test
+    @Config(qualifiers = "pt-w960dp-h540dp-land-television-xhdpi")
+    fun playerTvScrubSlimPortuguese() = playerShot("player-tv-scrub-slim-pt", tv = true, scrub = true, slim = true)
 
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")

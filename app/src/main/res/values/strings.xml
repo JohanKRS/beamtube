@@ -223,13 +223,12 @@
     <string name="player_play_pause">Play or pause</string>
     <string name="player_like">Like</string>
     <string name="player_dislike">Dislike</string>
-    <string name="player_subscribe">Subscribe</string>
-    <string name="player_subscribed">Subscribed</string>
-    <string name="player_save">Save</string>
-    <string name="player_saved">Saved</string>
     <string name="player_saved_to">Saved to %1$s</string>
     <string name="player_removed_from">Removed from %1$s</string>
     <string name="player_jumped_ahead">Jumped ahead</string>
+    <string name="player_scrub_ok">Jump here</string>
+    <string name="player_scrub_back_key">Back</string>
+    <string name="player_scrub_cancel">Cancel</string>
     <string name="player_captions">Turn on captions</string>
     <string name="player_captions_off">Turn off captions</string>
     <string name="player_quality">Quality</string>

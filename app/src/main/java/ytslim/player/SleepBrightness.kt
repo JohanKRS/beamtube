@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlin.math.roundToInt
 
 /**
- * O brilho escolhido no modo dormir do player (100, 50, 25, 10 ou 0%), guardado só na memória: vale
+ * O brilho escolhido no modo dormir do player (100, 50, 25, 10 ou 0%; na TV, de 10 em 10), guardado só na memória: vale
  * para os próximos vídeos até o app fechar (0.5.6), e o app aberto de novo começa claro.
  *
  * Desde a 1.0.4 (pedido do Johan, vendo vídeos de noite com o brilho em 10%: voltar para a lista
@@ -21,8 +21,15 @@ import kotlin.math.roundToInt
  * o resto fica em 10%, para continuar dando para ler e navegar.
  */
 object SleepBrightness {
-    /** As opções do painel de dormir, em %. */
+    /** As opções do painel de dormir no celular e no tablet, em %. */
     val LEVELS = listOf(100, 50, 25, 10, 0)
+
+    /**
+     * As da TV, de 10 em 10 (1.0.21, pedido do Johan, 2026-12-02): lá o brilho é uma linha em que
+     * esquerda e direita mudam o valor ([SleepRows]), e cabem quantos degraus forem; nos trilhos do
+     * toque, onze opções não caberiam.
+     */
+    val TV_LEVELS = (0..100 step 10).toList()
 
     /** O brilho mínimo das telas e dos controles. */
     const val SCREENS_MIN = 10

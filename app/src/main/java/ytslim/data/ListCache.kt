@@ -20,6 +20,9 @@ object ListCache {
     @Serializable
     data class Saved(val savedAt: Long, val title: String? = null, val videos: List<Video> = emptyList())
 
+    /** A lista das Recomendações (os outros nomes são playlists e o Histórico). */
+    const val RECOMMENDED = "recommended"
+
     /** A pasta, dentro da de cada usuário ([Users]). */
     const val DIR = "lists"
 

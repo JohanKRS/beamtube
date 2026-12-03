@@ -5,6 +5,10 @@ import android.util.Log
 import com.liskovsoft.googlecommon.common.helpers.DefaultHeaders
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo
 import com.liskovsoft.mediaserviceinterfaces.data.MediaSubtitle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** O que o player precisa para tocar um vídeo. */
 sealed interface Stream {
@@ -119,6 +123,16 @@ object PlaybackRepository {
     }
 
     /**
+     * O motor atende um pedido de vídeo de cada vez (um `synchronized` no `FormatInfoWrapper`). Quem
+     * esperava a vez ali ficava com uma thread do Dispatchers.IO parada, e não dava para desistir:
+     * com muitos pedidos na fila (vídeos abertos e fechados em seguida; nos testes, um player por
+     * teste), as 64 threads acabavam e todo o resto do app que usa o IO parava junto (achado na
+     * 1.0.21: a suíte de testes travou). Com a fila aqui, quem espera não ocupa thread, e um pedido
+     * cancelado sai dela sem chegar ao motor.
+     */
+    private val engineGate = Mutex()
+
+    /**
      * Pede o vídeo ao motor, trocando de cliente do YouTube até um entregar DASH ou HLS. Um
      * cliente que só entrega o arquivo único (360p) fica guardado como último recurso: antes,
      * o app tocava esse arquivo assim que aparecia, mesmo com outro cliente entregando 1080p.
@@ -126,12 +140,12 @@ object PlaybackRepository {
      * @param guess o pedido é um palpite (o foco parado num card da TV): uma tentativa só, sem trocar
      * de cliente. Se não vier o vídeo, o pedido de verdade resolve depois.
      */
-    private suspend fun fetch(videoId: String, guess: Boolean): PlaybackResult = io {
+    private suspend fun fetch(videoId: String, guess: Boolean): PlaybackResult = withContext(Dispatchers.IO) {
         var lastReason: String? = null
         var lowQuality: PlaybackResult.Ready? = null
         repeat(if (guess) 1 else MAX_CLIENT_SWITCHES) {
             val from = SystemClock.elapsedRealtime()
-            val attempt = runCatching { Engine.mediaItems.getFormatInfo(videoId) }
+            val attempt = engineGate.withLock { runCatching { Engine.mediaItems.getFormatInfo(videoId) } }
             val engineMs = SystemClock.elapsedRealtime() - from
             val info = attempt.getOrNull()
             val client = info?.clientInfo?.clientName
@@ -141,7 +155,7 @@ object PlaybackRepository {
                     Log.i(TAG, "video $videoId$how: no answer from the engine in $engineMs ms (${attempt.exceptionOrNull()?.javaClass?.simpleName})")
                     lastReason = attempt.exceptionOrNull()?.message ?: lastReason
                 }
-                info.isUnplayable -> return@io PlaybackResult.Unplayable(info.playabilityReason)
+                info.isUnplayable -> return@withContext PlaybackResult.Unplayable(info.playabilityReason)
                 else -> {
                     val stream = runCatching { pickStream(info) }.getOrNull()
                     val totalMs = SystemClock.elapsedRealtime() - from
@@ -155,7 +169,7 @@ object PlaybackRepository {
                         is Stream.Progressive -> if (lowQuality == null) {
                             lowQuality = PlaybackResult.Ready(info.toPlaybackInfo(videoId), stream, userAgent)
                         }
-                        else -> return@io PlaybackResult.Ready(info.toPlaybackInfo(videoId), stream, userAgent)
+                        else -> return@withContext PlaybackResult.Ready(info.toPlaybackInfo(videoId), stream, userAgent)
                     }
                 }
             }

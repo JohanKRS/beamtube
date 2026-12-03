@@ -242,8 +242,8 @@ class RecommendedViewModel : ViewModel(), Refreshable {
         const val MIN_NEW = 6
         const val MAX_PAGES = 5
 
-        /** A lista no [ListCache] (os outros nomes são playlists e o Histórico). */
-        const val CACHE_KEY = "recommended"
+        /** A lista no [ListCache] (a fileira "Up next" do player da TV lê a mesma, [ytslim.data.ShelfVideos]). */
+        const val CACHE_KEY = ListCache.RECOMMENDED
     }
 }
 

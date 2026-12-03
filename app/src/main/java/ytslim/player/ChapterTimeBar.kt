@@ -27,6 +27,10 @@ import kotlin.math.abs
  * miniatura: o vídeo vai para o ponto escolhido só com OK. Sair da barra (descer, subir, voltar ou
  * os controles sumirem) desiste, e o vídeo continua de onde estava. No DefaultTimeBar, o ponto
  * valia sozinho 1 s depois da última tecla, e também ao sair da barra. O toque continua o dele.
+ *
+ * Desde a 1.0.21 (propostas aceitas pelo Johan, 2026-12-02): segurar a seta acelera
+ * ([ScrubRules.stepMs]), e com o foco a barra engrossa (de player_bar_height para
+ * player_bar_height_focused), para o foco não ser só o círculo um pouco maior.
  */
 @UnstableApi
 class ChapterTimeBar(context: Context, attrs: AttributeSet?) : DefaultTimeBar(context, attrs) {
@@ -37,6 +41,7 @@ class ChapterTimeBar(context: Context, attrs: AttributeSet?) : DefaultTimeBar(co
     private var scrubAt = 0L
 
     private val barHeight = resources.getDimensionPixelSize(R.dimen.player_bar_height)
+    private val focusedHeight = resources.getDimensionPixelSize(R.dimen.player_bar_height_focused)
 
     /** O mesmo cálculo do DefaultTimeBar: metade do maior círculo, arredondada para cima. */
     val inset = (resources.getDimensionPixelSize(R.dimen.player_scrubber_dragged) + 1) / 2
@@ -91,7 +96,10 @@ class ChapterTimeBar(context: Context, attrs: AttributeSet?) : DefaultTimeBar(co
         if (!isEnabled || length <= 0) return super.onKeyDown(keyCode, event)
         when (keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                val step = if (keyIncrement != C.TIME_UNSET) keyIncrement else length / 20
+                // Segurada, a seta anda cada vez mais (o tempo apertada, e não a conta das repetições,
+                // que muda de um controle para outro).
+                val held = if (event.repeatCount > 0) (event.eventTime - event.downTime).coerceAtLeast(0) else 0
+                val step = if (keyIncrement != C.TIME_UNSET) maxOf(keyIncrement, ScrubRules.stepMs(held, length)) else length / 20
                 val from = if (keyScrubbing) scrubAt else shown
                 val to = (from + if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -step else step).coerceIn(0, length)
                 // Parado numa ponta, a tecla segue para o foco (como no DefaultTimeBar), mas não no
@@ -180,18 +188,35 @@ class ChapterTimeBar(context: Context, attrs: AttributeSet?) : DefaultTimeBar(co
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (starts.isEmpty() || length <= 0 || width <= 0) return super.onDraw(canvas)
-        val top = (height - barHeight) / 2f
-        val bottom = top + barHeight
+        if (length <= 0 || width <= 0) return super.onDraw(canvas)
+        val thick = isFocused && focusedHeight > barHeight
+        val middle = height / 2f
+        val half = (if (thick) focusedHeight else barHeight) / 2f
         val head = xOf(if (scrubbing) scrubAt else shown)
         canvas.save()
         for (start in starts) {
             if (start >= length) continue
             val x = xOf(start)
             if (abs(x - head) < inset) continue
-            clipOut(canvas, x - gap / 2, top, x + gap / 2, bottom)
+            clipOut(canvas, x - gap / 2, middle - half, x + gap / 2, middle + half)
         }
-        super.onDraw(canvas)
+        if (thick) {
+            // A altura da barra do DefaultTimeBar é fixa: com o foco, ele desenha esticado para cima e
+            // para baixo, menos na faixa do círculo, que é desenhada de novo sem esticar (redondo).
+            val left = head - inset
+            val right = head + inset
+            canvas.save()
+            clipOut(canvas, left, 0f, right, height.toFloat())
+            canvas.scale(1f, focusedHeight.toFloat() / barHeight, 0f, middle)
+            super.onDraw(canvas)
+            canvas.restore()
+            canvas.save()
+            canvas.clipRect(left, 0f, right, height.toFloat())
+            super.onDraw(canvas)
+            canvas.restore()
+        } else {
+            super.onDraw(canvas)
+        }
         canvas.restore()
     }
 
