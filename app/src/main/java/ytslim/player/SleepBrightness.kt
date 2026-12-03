@@ -27,9 +27,10 @@ object SleepBrightness {
     /**
      * As da TV, de 10 em 10 (1.0.21, pedido do Johan, 2026-12-02): lá o brilho é uma linha em que
      * esquerda e direita mudam o valor ([SleepRows]), e cabem quantos degraus forem; nos trilhos do
-     * toque, onze opções não caberiam.
+     * toque, onze opções não caberiam. Do mais claro ao mais escuro (1.0.23, pedido do Johan): a
+     * direita escurece e a esquerda clareia.
      */
-    val TV_LEVELS = (0..100 step 10).toList()
+    val TV_LEVELS = (100 downTo 0 step 10).toList()
 
     /** O brilho mínimo das telas e dos controles. */
     const val SCREENS_MIN = 10
