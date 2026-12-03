@@ -38,7 +38,7 @@ class ShelfVideosTest {
 
     @Test
     fun stopsAtTheMaximum() {
-        val mixed = ShelfVideos.mix("now", ids("r", 40), ids("m", 40), emptyList(), ContentFilters())
+        val mixed = ShelfVideos.mix("now", ids("r", 100), ids("m", 100), emptyList(), ContentFilters())
         assertEquals(ShelfVideos.MAX, mixed.size)
         assertEquals(listOf("r1", "r2", "m1", "r3"), mixed.take(4).map { it.id })
     }

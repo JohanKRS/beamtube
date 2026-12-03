@@ -18,8 +18,13 @@ import kotlinx.coroutines.withContext
  * sem a conta, a página do vídeo): o resto já está no aparelho.
  */
 object ShelfVideos {
-    /** Quantos vídeos entram na fileira (três telas e meia de cards na TV). */
-    const val MAX = 18
+    /**
+     * Quantos vídeos entram na fileira. Eram 18 (três telas e meia de cards); o Johan pediu que ela
+     * fosse trazendo mais (2026-12-02), e os relacionados com os recomendados guardados dão bem mais
+     * que isso sem pedido novo. A fileira só monta os cards em volta do foco ([ytslim.player.PlayerShelf]),
+     * então o tamanho da lista não pesa.
+     */
+    const val MAX = 120
 
     /** Visto até aqui (%) já conta como assistido, como na tela do fim ([UpNext]). */
     private const val WATCHED = 90

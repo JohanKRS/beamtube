@@ -247,8 +247,8 @@ class PlayerRemoteTest {
         settle()
     }
 
-    private fun openShelf() {
-        showShelf()
+    private fun openShelf(count: Int = 8) {
+        showShelf(count)
         focus(R.id.exo_play_pause)
         // Os cards só pegam o foco com a fileira aberta: no modo de toque do Robolectric, à mão.
         shelf.focusInTouchMode = true
@@ -279,6 +279,26 @@ class PlayerRemoteTest {
         assertFalse(view(R.id.player_top).isShown)
         assertTrue(timeBar.isShown)
         assertTrue(controlsShowing())
+    }
+
+    /**
+     * A lista é longa, mas só existem os cards em volta do foco: andando 40 para a direita, os da
+     * frente foram montados (o foco está num deles) e os de trás saíram. Voltando, os do começo voltam.
+     */
+    @Test
+    fun aLongRowOnlyKeepsTheCardsAroundTheFocus() {
+        openShelf(count = 100)
+        val atFirst = shelf.mounted
+        assertTrue("$atFirst cards for 100 videos", atFirst in 7..20)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, repeats = 39)
+        assertEquals(40, shelf.index)
+        assertEquals("v41", shelf.current?.id)
+        assertEquals("Next video 41", playerView.findFocus()?.contentDescription)
+        assertTrue("${shelf.mounted} cards after walking", shelf.mounted <= 22)
+        press(KeyEvent.KEYCODE_DPAD_LEFT, repeats = 39)
+        assertEquals(0, shelf.index)
+        assertEquals("Next video 1", playerView.findFocus()?.contentDescription)
+        assertTrue("${shelf.mounted} cards back at the start", shelf.mounted <= 22)
     }
 
     @Test

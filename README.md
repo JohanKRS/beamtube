@@ -205,7 +205,8 @@ Subscribed playlists lists them, and you can unsubscribe from there.
   into the box, where Left and Right change each line, and Down comes back.
 
 <p align="center">
-  <img src="docs/screenshots/tv-side-menu.jpg" alt="BeamTube on a TV with the side menu" width="80%">
+  <img src="docs/screenshots/player-tv-up-next.jpg" alt="The Up next row in the TV player" width="49%">
+  <img src="docs/screenshots/tv-side-menu.jpg" alt="BeamTube on a TV with the side menu" width="49%">
 </p>
 
 ## On phones and tablets

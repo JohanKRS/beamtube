@@ -34,8 +34,13 @@ import ytslim.ui.spacedDotsForViews
  * das teclas, de esconder os botões e do tempo para tudo sumir.
  *
  * São Views, como o resto dos controles, e não o Compose da tela do fim: a fileira aparece com o
- * vídeo tocando, e subir o Compose ali custaria quadros numa TV fraca. Os cards são poucos
- * ([ytslim.data.ShelfVideos.MAX]) e ficam todos montados; só as miniaturas perto do foco são pedidas.
+ * vídeo tocando, e subir o Compose ali custaria quadros numa TV fraca.
+ *
+ * A lista é longa ([ytslim.data.ShelfVideos.MAX]; pedido do Johan: "ir carregando mais e mais
+ * vídeos", "com lazy load"), mas só existem os cards em volta do foco ([mountAround]): andando, os
+ * da frente são montados e os que ficaram para trás saem, com a miniatura e o pedido dela. Cada
+ * card tem o lugar fixo na faixa (a margem esquerda), então montar e desmontar não mexe nos outros,
+ * e a fileira pesa o mesmo com 18 vídeos ou com 120.
  */
 internal class PlayerShelf(private val context: Context) {
     private val res = context.resources
@@ -56,13 +61,16 @@ internal class PlayerShelf(private val context: Context) {
         var asked = false
     }
 
-    private val cards = ArrayList<Card>()
+    private var videos: List<Video> = emptyList()
 
-    private val strip = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        clipChildren = false
-        setPadding(side, 0, side, 0)
-    }
+    /** Os cards montados, pela posição na lista. */
+    private val cards = HashMap<Int, Card>()
+
+    /** Miniaturas postas à mão ([setThumbnail]). */
+    private val fixed = HashMap<Int, Bitmap>()
+
+    /** A faixa com os cards, da largura da lista inteira; anda de lado com o foco ([scrollTo]). */
+    private val strip = FrameLayout(context).apply { clipChildren = false }
 
     private val label = TextView(context).apply {
         setText(R.string.end_title)
@@ -116,9 +124,12 @@ internal class PlayerShelf(private val context: Context) {
     var focusInTouchMode = false
 
     /** Há vídeos para mostrar. */
-    val available: Boolean get() = cards.isNotEmpty()
+    val available: Boolean get() = videos.isNotEmpty()
 
-    val current: Video? get() = cards.getOrNull(index)?.video
+    val current: Video? get() = videos.getOrNull(index)
+
+    /** Quantos cards existem agora (os em volta do foco, e não a lista inteira). */
+    val mounted: Int get() = cards.size
 
     /**
      * Põe a fileira no fim da ilha, de borda a borda da tela: a ilha tem margens dos lados, e sem
@@ -140,12 +151,9 @@ internal class PlayerShelf(private val context: Context) {
     fun show(videos: List<Video>) {
         clear()
         if (videos.isEmpty()) return
-        videos.forEachIndexed { i, video ->
-            val card = card(video)
-            cards += card
-            strip.addView(card.root, LinearLayout.LayoutParams(cardWidth, WRAP_CONTENT).apply { if (i > 0) leftMargin = gap })
-        }
+        this.videos = videos
         strip.layoutParams = strip.layoutParams.apply { width = 2 * side + videos.size * cardWidth + (videos.size - 1) * gap }
+        mountAround(0)
         content.visibility = View.VISIBLE
         if (view.isLaidOut) {
             content.alpha = 0f
@@ -156,8 +164,10 @@ internal class PlayerShelf(private val context: Context) {
 
     /** Sem fileira (o vídeo mudou). */
     fun clear() {
-        cards.forEach { it.request?.dispose() }
+        cards.values.forEach { it.request?.dispose() }
         cards.clear()
+        fixed.clear()
+        videos = emptyList()
         strip.animate().cancel()
         strip.removeAllViews()
         strip.translationX = 0f
@@ -171,15 +181,13 @@ internal class PlayerShelf(private val context: Context) {
 
     /** Abre a fileira com o foco no card de antes (o primeiro, da primeira vez). false sem vídeos. */
     fun enter(): Boolean {
-        val card = cards.getOrNull(index) ?: return false
+        if (index !in videos.indices) return false
         open = true
         setHeight(full)
-        cards.forEach {
-            it.root.isFocusable = true
-            if (focusInTouchMode) it.root.isFocusableInTouchMode = true
-        }
+        mountAround(index)
+        cards.values.forEach { focusable(it, true) }
         scrollTo(index, animate = false)
-        card.root.requestFocus()
+        cards[index]?.root?.requestFocus()
         return true
     }
 
@@ -187,16 +195,18 @@ internal class PlayerShelf(private val context: Context) {
     fun leave() {
         if (!open) return
         open = false
-        cards.forEach { it.root.isFocusable = false }
+        cards.values.forEach { focusable(it, false) }
         setHeight(peek)
     }
 
     /** Anda [delta] cards. false nas pontas. */
     fun move(delta: Int): Boolean {
-        val to = (index + delta).coerceIn(0, cards.lastIndex)
+        val to = (index + delta).coerceIn(0, videos.lastIndex)
         if (to == index || !open) return false
         index = to
-        cards[to].root.requestFocus()
+        // O card que tinha o foco fica montado (está a um passo); só saem os que ficaram longe.
+        mountAround(to)
+        cards[to]?.root?.requestFocus()
         scrollTo(to, animate = true)
         loadAround(to)
         return true
@@ -204,9 +214,43 @@ internal class PlayerShelf(private val context: Context) {
 
     /** Uma miniatura já baixada, no lugar da do YouTube (para as fotos de tela, sem rede). */
     fun setThumbnail(at: Int, bitmap: Bitmap) {
-        val card = cards.getOrNull(at) ?: return
-        card.asked = true
-        card.image.setImageBitmap(bitmap)
+        if (at !in videos.indices) return
+        fixed[at] = bitmap
+        cards[at]?.let {
+            it.asked = true
+            it.image.setImageBitmap(bitmap)
+        }
+    }
+
+    /**
+     * Deixa montados os cards de [BEHIND] antes de [at] até [AHEAD] depois (os que aparecem na tela
+     * e os que entram nela nos próximos toques), e desmonta os que ficaram a mais de [KEEP] disso:
+     * a folga evita montar e desmontar o mesmo card num vai e vem.
+     */
+    private fun mountAround(at: Int) {
+        for (i in (at - BEHIND).coerceAtLeast(0)..(at + AHEAD).coerceAtMost(videos.lastIndex)) {
+            if (cards.containsKey(i)) continue
+            val card = card(videos[i])
+            focusable(card, open)
+            fixed[i]?.let {
+                card.asked = true
+                card.image.setImageBitmap(it)
+            }
+            cards[i] = card
+            strip.addView(card.root, FrameLayout.LayoutParams(cardWidth, WRAP_CONTENT).apply { leftMargin = side + i * (cardWidth + gap) })
+        }
+        val far = cards.keys.filter { it < at - BEHIND - KEEP || it > at + AHEAD + KEEP }
+        for (i in far) {
+            val card = cards.remove(i) ?: continue
+            card.request?.dispose()
+            strip.removeView(card.root)
+        }
+    }
+
+    /** O foco só entra nos cards com a fileira aberta ([enter]): fechada, as setas não caem nela. */
+    private fun focusable(card: Card, on: Boolean) {
+        card.root.isFocusable = on
+        if (focusInTouchMode) card.root.isFocusableInTouchMode = on
     }
 
     private fun setHeight(height: Int) {
@@ -226,7 +270,7 @@ internal class PlayerShelf(private val context: Context) {
 
     /** Pede as miniaturas dos cards à vista a partir de [at] e de um de cada lado. */
     private fun loadAround(at: Int) {
-        for (i in (at - 1).coerceAtLeast(0)..(at + ON_SCREEN).coerceAtMost(cards.lastIndex)) load(cards[i])
+        for (i in (at - 1).coerceAtLeast(0)..(at + ON_SCREEN).coerceAtMost(videos.lastIndex)) cards[i]?.let(::load)
     }
 
     private fun load(card: Card) {
@@ -293,7 +337,6 @@ internal class PlayerShelf(private val context: Context) {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
             contentDescription = video.title
-            // O foco só entra com a fileira aberta ([enter]): fechada, as setas não caem nela.
             isFocusable = false
             addView(thumb, LinearLayout.LayoutParams(MATCH_PARENT, cardHeight))
             addView(title, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
@@ -307,6 +350,11 @@ internal class PlayerShelf(private val context: Context) {
     private companion object {
         /** Cards inteiros à vista na TV, mais o que aparece pela metade. */
         const val ON_SCREEN = 6
+
+        /** Quantos cards ficam montados atrás e à frente do foco, e a folga antes de desmontar. */
+        const val BEHIND = 3
+        const val AHEAD = 10
+        const val KEEP = 3
         const val SCROLL_MS = 140L
         const val FADE_MS = 150L
     }
