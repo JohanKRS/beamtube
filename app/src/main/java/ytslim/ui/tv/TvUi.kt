@@ -13,6 +13,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.focusGroup
@@ -77,6 +78,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
@@ -109,6 +111,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
@@ -117,6 +120,8 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -203,6 +208,7 @@ import ytslim.ui.HomeTab
 import ytslim.ui.LightSlit
 import ytslim.ui.LocalAddAccount
 import ytslim.ui.LocalOpenRelated
+import ytslim.ui.LocalOpenSettings
 import ytslim.ui.LocalOpenSubscribedChannels
 import ytslim.ui.SubscribedChannelsViewModel
 import ytslim.ui.channelPhoto
@@ -500,7 +506,8 @@ object TvUi : Screens {
     /**
      * As abas da TV, na ordem da fileira. A Busca é a lupa à esquerda das Inscrições (pedido do Johan,
      * 2026-11-29; até a 1.0.14 era a aba "Search", em quarto), mas o app continua abrindo nas
-     * Inscrições ([homeTabOf]).
+     * Inscrições ([homeTabOf]). Os Ajustes saíram da fileira na 1.0.23 (pedido do Johan: itens demais)
+     * e abrem pelo menu da foto ([UserMenu]), como uma página.
      */
     private val allTabs = listOf(
         HomeTab.SEARCH to R.string.tab_search,
@@ -511,13 +518,12 @@ object TvUi : Screens {
         HomeTab.MUSIC to R.string.tab_music,
         HomeTab.PLAYLISTS to R.string.tab_playlists,
         HomeTab.HISTORY to R.string.tab_history,
-        HomeTab.SETTINGS to R.string.tab_settings,
     )
 
     /**
      * O menu lateral ([TvLayout.SIDE_MENU]): os ícones do trilho do tablet deitado, na ordem das abas
      * de cima, com a lupa da Busca acima das Inscrições (até a 1.0.14, no meio, como no tablet). Os
-     * Ajustes ficam no pé do trilho.
+     * Ajustes ficavam no pé do trilho até a 1.0.22; desde a 1.0.23 abrem pelo menu da foto.
      */
     private val sideTabs = listOf(
         HomeTab.SEARCH to Icons.Outlined.Search,
@@ -558,6 +564,11 @@ object TvUi : Screens {
         // as Inscrições, com o foco na aba delas (que troca a página, como andar pelas abas); só
         // nelas o voltar passa adiante e fecha o app. Até a 1.0.14 qualquer aba fechava.
         val homeTab = remember(tabIds) { homeTabOf(tabIds) }
+        // Os Ajustes não são mais uma aba na TV (viraram página na 1.0.23): o início abre.
+        if (tab == HomeTab.SETTINGS) {
+            SideEffect { onTab(homeTab) }
+            return
+        }
         val homeFocus = remember { FocusRequester() }
         BackHandler(enabled = !tabsFocused || tab != homeTab) {
             if (tabsFocused) {
@@ -744,11 +755,11 @@ object TvUi : Screens {
     private val sideScreenPadding = PaddingValues(start = 40.dp, end = 48.dp, top = SideTop)
 
     /**
-     * O menu lateral, como o trilho do tablet deitado: a fresta com o facho em cima, os ícones das abas
-     * e os Ajustes no pé, com um fio separando do conteúdo. Como nas abas de cima, a aba muda com o
+     * O menu lateral, como o trilho do tablet deitado: a fresta com o facho em cima e os ícones das
+     * abas, com um fio separando do conteúdo. Como nas abas de cima, a aba muda com o
      * foco, e a aberta tem a fresta de luz ao lado. O foco é um círculo na cor de destaque.
      * [itemModifier] vai em cada item (o foco da aba aberta e o OK que recarrega). [tabs] são as
-     * abas do usuário aberto, na ordem de [labels] (o convidado não tem os Ajustes nem as outras abas).
+     * abas do usuário aberto, na ordem de [labels] (o convidado só tem a Busca).
      */
     @Composable
     private fun SideMenu(
@@ -769,10 +780,6 @@ object TvUi : Screens {
                 Spacer(Modifier.height(SideFirstItemGap))
                 shownSideTabs.forEach { (item, icon) ->
                     SideItem(item, icon, labels[tabs.indexOf(item)], item == tab, onTab, itemModifier(item))
-                }
-                Spacer(Modifier.weight(1f))
-                if (HomeTab.SETTINGS in tabs) {
-                    SideItem(HomeTab.SETTINGS, Icons.Outlined.Tune, labels[tabs.indexOf(HomeTab.SETTINGS)], tab == HomeTab.SETTINGS, onTab, itemModifier(HomeTab.SETTINGS))
                 }
             }
             Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(1.dp).background(Look.Hairline))
@@ -1011,8 +1018,9 @@ object TvUi : Screens {
     private val UserPhotoSize = 34.dp
 
     /**
-     * O menu da foto: o usuário aberto em cima (a foto e o nome), as outras contas, o convidado e
-     * "Add account". OK num usuário troca na hora; Voltar fecha.
+     * O menu da foto: o usuário aberto em cima (a foto e o nome), as outras contas, o convidado,
+     * "Add account" e, por último, os Ajustes (1.0.23, pedido do Johan: saíram da fileira de abas).
+     * OK num usuário troca na hora; Voltar fecha.
      */
     @Composable
     private fun UserMenu(user: User?, onDismiss: () -> Unit) {
@@ -1071,6 +1079,18 @@ object TvUi : Screens {
                         headlineContent = { Text("+ " + stringResource(R.string.user_add), color = Look.Fill) },
                         modifier = if (others.isEmpty() && !withChannels) Modifier.focusRequester(first) else Modifier,
                     )
+                    // O convidado não tem os Ajustes ([homeTabs]).
+                    if (withChannels) {
+                        val openSettings = LocalOpenSettings.current
+                        SettingsRow(
+                            onClick = {
+                                onDismiss()
+                                openSettings()
+                            },
+                            headlineContent = { Text(stringResource(R.string.tab_settings)) },
+                            leadingContent = { Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(32.dp).padding(3.dp)) },
+                        )
+                    }
                 }
             }
             // Dentro do diálogo: a janela dele já existe quando o foco é pedido.
@@ -1221,21 +1241,24 @@ object TvUi : Screens {
         }
 
         Column(Modifier.fillMaxSize()) {
-            // OK no campo abre o teclado; a tecla de busca do teclado faz a busca.
-            TvTextField(
-                value = text,
-                onValueChange = {
-                    text = it
-                    vm.onQueryChange(it)
-                },
-                placeholder = stringResource(R.string.search_hint),
-                imeAction = ImeAction.Search,
-                onAction = { submit(text) },
-                // A largura toda do conteúdo (1.0.8, pedido do Johan; até a 1.0.7, 60%).
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(12.dp))
-            FilterButtons(choices, onChange = vm::setFilters)
+            // O campo e, na mesma linha, os filtros à direita, como na Explore e nos Relacionados
+            // (1.0.23, pedido do Johan; até a 1.0.22 os filtros ficavam embaixo, à esquerda). O campo
+            // fica com o que sobra da largura. OK no campo abre o teclado; a tecla de busca dele busca.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TvTextField(
+                    value = text,
+                    onValueChange = {
+                        text = it
+                        vm.onQueryChange(it)
+                    },
+                    placeholder = stringResource(R.string.search_hint),
+                    imeAction = ImeAction.Search,
+                    onAction = { submit(text) },
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(20.dp))
+                FilterButtons(choices, onChange = vm::setFilters)
+            }
             if (suggestions.isNotEmpty() && text.trim() != searched) {
                 Spacer(Modifier.height(12.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1578,14 +1601,31 @@ object TvUi : Screens {
             onPauseOrDispose { }
         }
 
+        // Uma página aberta pelo menu da foto, com o nome em cima como as outras subtelas (1.0.23,
+        // pedido do Johan: até a 1.0.22 era a última aba de cima, e a fileira tinha itens demais).
+        val first = remember { FocusRequester() }
+        LaunchedEffect(Unit) {
+            repeat(FOCUS_TRIES) {
+                withFrameNanos { }
+                if (runCatching { first.requestFocus() }.getOrElse { false } != false) return@LaunchedEffect
+            }
+        }
         // Em cartões, como no celular (2026-11-03): o nome do grupo em cima, as linhas num cartão e a
         // explicação embaixo. O foco continua o do ListItem (a linha fica creme). Os cartões ocupam a
         // largura toda, como a grade dos vídeos (1.0, pedido do Johan: com 70% da largura, à
         // esquerda, sobrava um buraco no lado direito).
         LazyColumn(
-            modifier = Modifier.fillMaxWidth().focusRestorer(),
+            modifier = Modifier.fillMaxSize().padding(listScreenPadding).focusRequester(first).focusRestorer(),
             contentPadding = PaddingValues(bottom = 48.dp),
         ) {
+            item(key = "title") {
+                Text(
+                    stringResource(R.string.tab_settings),
+                    style = MaterialTheme.typography.headlineMedium,
+                    maxLines = 1,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+            }
             // Os usuários (pedido do Johan, 2026-11-14): o aberto primeiro; OK em outro troca na hora.
             // O Sign out continua no fim dos Ajustes, longe do foco que chega aqui em cima.
             group(
@@ -1926,7 +1966,6 @@ object TvUi : Screens {
                 ),
             )
         }
-
     }
 
     @Composable
@@ -3325,8 +3364,14 @@ object TvUi : Screens {
     }
 
     /**
-     * Campo de texto para o D-pad. O teclado só abre com OK (não ao passar o foco), e as setas
-     * saem do campo; isso vem do próprio Compose para o controle remoto.
+     * Campo de texto para o D-pad. Com o foco passando, ele é só uma caixa: o campo de texto de
+     * verdade nem pode ter o foco, então as setas passam direto e o teclado não abre. OK abre o
+     * campo e o teclado; a tecla de ação do teclado, cima, baixo ou "voltar" (com o teclado fechado)
+     * fecham o teclado e devolvem o foco à caixa, e cima e baixo já seguem para o vizinho.
+     *
+     * Até a 1.0.22 o foco ia direto para o campo de texto, e o Compose só passa as setas adiante
+     * quando o controle se apresenta como D-pad; nas TVs do Johan, o foco parava no campo, o
+     * teclado abria e baixo não descia para a lista, na Busca e na Music (1.0.23).
      */
     @Composable
     private fun TvTextField(
@@ -3337,31 +3382,81 @@ object TvUi : Screens {
         imeAction: ImeAction = ImeAction.Done,
         onAction: () -> Unit = {},
     ) {
+        var editing by remember { mutableStateOf(false) }
         var focused by remember { mutableStateOf(false) }
+        val box = remember { FocusRequester() }
+        val field = remember { FocusRequester() }
+        val keyboard = LocalSoftwareKeyboardController.current
+        val focusManager = LocalFocusManager.current
+        val stop = {
+            keyboard?.hide()
+            editing = false
+            box.requestFocus()
+        }
+        LaunchedEffect(editing) { if (editing) field.requestFocus() }
         val colors = MaterialTheme.colorScheme
         val textStyle = remember(colors.onSurface) { TypeScale.titleMedium.copy(color = colors.onSurface) }
         val cursorBrush = remember(colors.onSurface) { SolidColor(colors.onSurface) }
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            textStyle = textStyle,
-            cursorBrush = cursorBrush,
-            keyboardOptions = KeyboardOptions(imeAction = imeAction, showKeyboardOnFocus = false),
-            keyboardActions = KeyboardActions(onAny = { onAction() }),
-            modifier = modifier.onFocusChanged { focused = it.isFocused },
-            decorationBox = { inner ->
-                Box(
-                    Modifier.fillMaxWidth()
-                        .background(if (focused) colors.surfaceVariant else colors.surface, FieldShape)
-                        .border(2.dp, if (focused) colors.border else colors.surfaceVariant, FieldShape)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                ) {
-                    if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant)
-                    inner()
+        Box(
+            modifier
+                .focusRequester(box)
+                .onFocusChanged { focused = it.hasFocus }
+                .onKeyEvent { event ->
+                    val ok = event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter
+                    if (!ok || editing) return@onKeyEvent false
+                    if (event.type == KeyEventType.KeyUp) editing = true
+                    true
                 }
-            },
-        )
+                .focusable(),
+        ) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = textStyle,
+                cursorBrush = cursorBrush,
+                keyboardOptions = KeyboardOptions(imeAction = imeAction),
+                keyboardActions = KeyboardActions(onAny = {
+                    onAction()
+                    stop()
+                }),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(field)
+                    .focusProperties { canFocus = editing }
+                    .onFocusChanged { if (!it.isFocused && editing) editing = false }
+                    .onPreviewKeyEvent { event ->
+                        val direction = when (event.key) {
+                            Key.DirectionUp -> FocusDirection.Up
+                            Key.DirectionDown -> FocusDirection.Down
+                            Key.Back -> null
+                            Key.DirectionCenter -> {
+                                // Com o teclado fechado (pelo "voltar" dele), OK o abre de novo.
+                                if (event.type == KeyEventType.KeyUp) keyboard?.show()
+                                return@onPreviewKeyEvent true
+                            }
+                            else -> return@onPreviewKeyEvent false
+                        }
+                        // Sai no "soltar" do voltar, para a tecla não chegar inteira ao app.
+                        if (direction == null && event.type != KeyEventType.KeyUp) return@onPreviewKeyEvent true
+                        if (direction != null && event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent true
+                        stop()
+                        direction?.let(focusManager::moveFocus)
+                        true
+                    },
+                decorationBox = { inner ->
+                    Box(
+                        Modifier.fillMaxWidth()
+                            .background(if (focused) colors.surfaceVariant else colors.surface, FieldShape)
+                            .border(2.dp, if (focused) colors.border else colors.surfaceVariant, FieldShape)
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant)
+                        inner()
+                    }
+                },
+            )
+        }
     }
 
     @Composable
