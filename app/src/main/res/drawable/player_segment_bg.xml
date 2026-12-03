@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Uma opção do painel: na cor de destaque quando escolhida; contorno na cor de destaque com o foco (TV). -->
+<!-- Uma opção do painel: no fundo de destaque quando escolhida (no vermelho, o rosa claro, 1.0.23); contorno na cor de destaque com o foco (TV). -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_activated="true" android:state_focused="true">
         <shape android:shape="rectangle">
             <corners android:radius="9dp" />
-            <solid android:color="@color/player_accent" />
+            <solid android:color="@color/player_accent_fill" />
             <stroke android:width="2dp" android:color="@color/player_accent_soft" />
         </shape>
     </item>
@@ -18,7 +18,7 @@
     <item android:state_activated="true">
         <shape android:shape="rectangle">
             <corners android:radius="9dp" />
-            <solid android:color="@color/player_accent" />
+            <solid android:color="@color/player_accent_fill" />
         </shape>
     </item>
     <item android:state_pressed="true">

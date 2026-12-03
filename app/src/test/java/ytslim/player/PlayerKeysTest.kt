@@ -138,12 +138,104 @@ class PlayerKeysTest {
 
     @Test
     fun withAPanelOpenTheArrowsStayWithIt() {
+        focus(R.id.player_sleep)
         playerView.findViewById<View>(R.id.player_sleep).performClick()
         settle()
         focusablesIn(playerView).forEach { it.isFocusableInTouchMode = true; it.isEnabled = true }
-        focus(R.id.exo_play_pause)
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         assertTrue(playerView.isControllerFullyVisible)
+        assertTrue(playerView.findViewById<View>(R.id.player_sleep_panel).isShown)
+    }
+
+    /** 1.0.23, pedido do Johan: o foco sair da lua para outro botão fecha a caixa dela. */
+    @Test
+    fun leavingTheMoonClosesItsBox() {
+        val panel = playerView.findViewById<View>(R.id.player_sleep_panel)
+        focus(R.id.player_sleep)
+        playerView.findViewById<View>(R.id.player_sleep).performClick()
+        settle()
+        assertEquals(View.VISIBLE, panel.visibility)
+        focus(R.id.exo_play_pause)
+        assertEquals(View.GONE, panel.visibility)
+    }
+
+    /**
+     * 1.0.23, pedidos do Johan: na caixa da resolução, baixo volta direto para o botão de resolução
+     * (cima, dali, entra de novo na opção marcada), os lados não saem da linha, e o foco sair do
+     * botão para outro lugar fecha a caixa.
+     */
+    @Test
+    fun theQualityBoxComesBackDownToItsButtonAndClosesWhenLeft() {
+        val button = playerView.findViewById<View>(R.id.player_quality_button)
+        val panel = playerView.findViewById<View>(R.id.player_quality_panel)
+        val row = playerView.findViewById<ViewGroup>(R.id.player_quality_options)
+        button.visibility = View.VISIBLE
+        val chips = listOf(0, 720, 1080).map { height ->
+            android.widget.TextView(activity).apply {
+                text = if (height == 0) "Auto" else "${height}p"
+                tag = height
+                isFocusable = true
+                isFocusableInTouchMode = true
+                row.addView(this)
+            }
+        }
+        settle()
+        focus(R.id.player_quality_button)
+        button.performClick()
+        settle()
+        assertEquals(View.VISIBLE, panel.visibility)
+        assertTrue(chips[0].isFocused)
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertTrue(chips[0].isFocused)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(chips[2].isFocused)
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        assertTrue(chips[2].isFocused)
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertTrue(button.isFocused)
+        assertEquals(View.VISIBLE, panel.visibility)
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        assertTrue(chips[0].isFocused)
+        focus(R.id.exo_play_pause)
+        assertEquals(View.GONE, panel.visibility)
+    }
+
+    /** 1.0.23, pedido do Johan: OK na barra de tempo, sem um ponto escolhido, pausa e continua. */
+    @Test
+    fun okOnTheTimelinePausesAndPlays() {
+        val video = PausableVideo()
+        playerView.player = video
+        settle()
+        playerView.showController()
+        focusablesIn(playerView).forEach { it.isFocusableInTouchMode = true; it.isEnabled = true }
+        focus(R.id.exo_progress)
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertFalse(video.playWhenReady)
+        assertEquals("exo_progress", focusedName())
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertTrue(video.playWhenReady)
+        assertEquals("exo_progress", focusedName())
+        assertTrue(playerView.isControllerFullyVisible)
+    }
+
+    /** Um vídeo que toca e pausa. */
+    private class PausableVideo : SimpleBasePlayer(Looper.getMainLooper()) {
+        private var playing = true
+
+        override fun getState(): State = State.Builder()
+            .setAvailableCommands(Player.Commands.Builder().addAllCommands().remove(Player.COMMAND_SET_VIDEO_SURFACE).build())
+            .setPlaylist(listOf(MediaItemData.Builder("video").setDurationUs(600_000_000).setIsSeekable(true).build()))
+            .setContentPositionMs(100_000)
+            .setPlaybackState(Player.STATE_READY)
+            .setPlayWhenReady(playing, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            .build()
+
+        override fun handleSetPlayWhenReady(playWhenReady: Boolean): com.google.common.util.concurrent.ListenableFuture<*> {
+            playing = playWhenReady
+            return com.google.common.util.concurrent.Futures.immediateVoidFuture()
+        }
     }
 
     /** 1.0.8, pedido do Johan: OK na lua só abre e fecha a caixa; o foco fica nela. */
@@ -193,11 +285,12 @@ class PlayerKeysTest {
         focusablesIn(playerView).forEach { it.isFocusableInTouchMode = true; it.isEnabled = true }
         press(KeyEvent.KEYCODE_DPAD_UP)
         try {
-            press(KeyEvent.KEYCODE_DPAD_LEFT)
-            assertEquals(90, SleepBrightness.level.value)
-            press(KeyEvent.KEYCODE_DPAD_LEFT)
-            assertEquals(80, SleepBrightness.level.value)
+            // Desde a 1.0.23 (pedido do Johan), a direita escurece e a esquerda clareia.
             press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            assertEquals(90, SleepBrightness.level.value)
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            assertEquals(80, SleepBrightness.level.value)
+            press(KeyEvent.KEYCODE_DPAD_LEFT)
             assertEquals(90, SleepBrightness.level.value)
             // O foco continua na linha, e o painel aberto.
             assertEquals(playerView.findViewById<View>(R.id.player_sleep_panel), playerView.findFocus().parent)

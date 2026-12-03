@@ -72,7 +72,8 @@
         <!-- Ícone do app (Settings > App icon): um activity-alias por cor, e só um fica ligado
              (ytslim.data.AppIcons). O azul-noite é o padrão. Nunca renomear nem tirar um alias:
              quem estivesse com ele escolhido ficaria sem o app no launcher. Verde, azul e violeta
-             entraram na 1.0.22, com as cores de destaque novas. -->
+             entraram na 1.0.22, com as cores de destaque novas; prata, prata com a
+             fresta vermelha, branco e grafite (com vermelho), na 1.0.23. -->
         <activity-alias
             android:name=".LauncherNight"
             android:banner="@drawable/tv_banner_night"
@@ -206,6 +207,62 @@
             android:exported="true"
             android:icon="@mipmap/ic_launcher_violet"
             android:roundIcon="@mipmap/ic_launcher_violet"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherSilver"
+            android:banner="@drawable/tv_banner_silver"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_silver"
+            android:roundIcon="@mipmap/ic_launcher_silver"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherSilverRed"
+            android:banner="@drawable/tv_banner_silver_red"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_silver_red"
+            android:roundIcon="@mipmap/ic_launcher_silver_red"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherWhite"
+            android:banner="@drawable/tv_banner_white"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_white"
+            android:roundIcon="@mipmap/ic_launcher_white"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherGraphite"
+            android:banner="@drawable/tv_banner_graphite"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_graphite"
+            android:roundIcon="@mipmap/ic_launcher_graphite"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

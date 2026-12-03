@@ -41,4 +41,20 @@
     <color name="launcher_vivid_bottom">#FF7B3FE4</color>
     <color name="launcher_vivid_light">#FFFFFFFF</color>
     <color name="launcher_vivid_glow">#FFFFE6F0</color>
+    <color name="launcher_silver_top">#FFBCC2CC</color>
+    <color name="launcher_silver_bottom">#FF8E97A6</color>
+    <color name="launcher_silver_light">#FFFFFFFF</color>
+    <color name="launcher_silver_glow">#FFFFFFFF</color>
+    <color name="launcher_silver_red_top">#FFBCC2CC</color>
+    <color name="launcher_silver_red_bottom">#FF8E97A6</color>
+    <color name="launcher_silver_red_light">#FFFFFFFF</color>
+    <color name="launcher_silver_red_glow">#FFFFFFFF</color>
+    <color name="launcher_white_top">#FFF8F9FB</color>
+    <color name="launcher_white_bottom">#FFDEE2E8</color>
+    <color name="launcher_white_light">#FF9AA3B3</color>
+    <color name="launcher_white_glow">#FF7C8596</color>
+    <color name="launcher_graphite_top">#FF121316</color>
+    <color name="launcher_graphite_bottom">#FF22252B</color>
+    <color name="launcher_graphite_light">#FFF5F7FA</color>
+    <color name="launcher_graphite_glow">#FFBDC7DB</color>
 </resources>

@@ -238,7 +238,7 @@ Subscribed playlists lists them, and you can unsubscribe from there.
 - **Guest.** Use BeamTube without an account, with Search only (YouTube doesn't recommend anything
   without an account). Nothing goes to any account, and the device doesn't remember where you
   stopped.
-- **Ten icon colors** and **seven highlight colors** in Settings. The highlight color is used for
+- **Fourteen icon colors** and **seven highlight colors** in Settings. The highlight color is used for
   the open tab, progress bars, focus on TV and the player.
 - **Three backgrounds:** graphite (the phone default), near black (the TV default) and pure black
   for OLED screens.

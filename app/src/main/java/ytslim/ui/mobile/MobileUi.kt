@@ -1095,7 +1095,7 @@ object MobileUi : Screens {
         if (showIntro && LocalTabShown.current) {
             AlertDialog(
                 onDismissRequest = vm::dismissIntro,
-                modifier = Modifier.sleepDim(sleepDim(), AlertDialogDefaults.shape),
+                modifier = Modifier.sleepDim(sleepDim(tv = false), AlertDialogDefaults.shape),
                 title = { Text(stringResource(R.string.tab_explore)) },
                 text = { Text(stringResource(R.string.explore_intro)) },
                 confirmButton = { TextButton(onClick = vm::dismissIntro) { Text(stringResource(R.string.got_it)) } },
@@ -2105,7 +2105,7 @@ object MobileUi : Screens {
         val valid = name.isNotBlank() && TopicRules.parseKeywords(keywords).isNotEmpty()
         AlertDialog(
             onDismissRequest = onDismiss,
-            modifier = Modifier.sleepDim(sleepDim(), AlertDialogDefaults.shape),
+            modifier = Modifier.sleepDim(sleepDim(tv = false), AlertDialogDefaults.shape),
             title = { Text(stringResource(if (initial == null) R.string.topic_add else R.string.topic_edit)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

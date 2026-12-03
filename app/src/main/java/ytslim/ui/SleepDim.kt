@@ -16,9 +16,9 @@ import ytslim.player.SleepBrightness
  * preta da tela ([SleepBrightness.applyTo]) não cobre. Devolve a opacidade dessa camada agora.
  */
 @Composable
-fun sleepDim(): Float {
+fun sleepDim(tv: Boolean): Float {
     val level by SleepBrightness.level.collectAsStateWithLifecycle()
-    return SleepBrightness.windowDim(level)
+    return SleepBrightness.windowDim(level, tv)
 }
 
 /** Cobre o que vem depois com a camada preta de opacidade [dim], no formato [shape] do menu ou diálogo. */

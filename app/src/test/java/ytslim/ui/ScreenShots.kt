@@ -306,20 +306,24 @@ class ScreenShots {
 
     /** A marca como o Android a desenha: o ícone de cada cor (no recorte redondo) e o banner da TV. */
     @Test
-    @Config(qualifiers = "w1060dp-h1080dp-xhdpi")
+    @Config(qualifiers = "w1060dp-h1200dp-xhdpi")
     fun brand() = shot("brand") {
         val banners = listOf(
             R.drawable.tv_banner_night, R.drawable.tv_banner_green, R.drawable.tv_banner_teal, R.drawable.tv_banner_blue,
             R.drawable.tv_banner_violet, R.drawable.tv_banner_red, R.drawable.tv_banner_black, R.drawable.tv_banner_plum,
-            R.drawable.tv_banner_mustard, R.drawable.tv_banner_vivid,
+            R.drawable.tv_banner_mustard, R.drawable.tv_banner_vivid, R.drawable.tv_banner_silver, R.drawable.tv_banner_silver_red, R.drawable.tv_banner_white,
+            R.drawable.tv_banner_graphite,
         )
         Column(Modifier.fillMaxSize().background(Color(0xFF202124)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                AppIcon.entries.forEach { AppIconPreview(it, 84.dp) }
-            }
-            banners.chunked(3).forEach { row ->
+            // Catorze cores desde a 1.0.23: duas linhas de ícones e quatro banners por linha.
+            AppIcon.entries.chunked(7).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    row.forEach { Image(painterResource(it), contentDescription = null, modifier = Modifier.size(320.dp, 180.dp).clip(RoundedCornerShape(12.dp))) }
+                    row.forEach { AppIconPreview(it, 64.dp) }
+                }
+            }
+            banners.chunked(4).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    row.forEach { Image(painterResource(it), contentDescription = null, modifier = Modifier.size(240.dp, 135.dp).clip(RoundedCornerShape(10.dp))) }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1905,12 +1909,14 @@ class ScreenShots {
         slim: Boolean = false,
         /** Um clipe da rádio da Music (2026-12-03): a fileira "Up next" com os próximos clipes. */
         music: Boolean = false,
+        /** O painel da resolução aberto, com 1080p escolhido à mão. */
+        quality: Boolean = false,
     ) {
         ytslim.player.SleepBrightness.set(brightness)
         // A rádio da Music: o botão de pular aparece no celular (nada vai à rede nas fotos).
         if (music) ytslim.data.PlayQueue.startRadio(clips[1])
         try {
-            playerShotAt(name, tv, jumped, scrub, captions, hidden, live, channelFocused, captionsAtMs, rolling, loading, sleep, swipe, shelf, slim, music)
+            playerShotAt(name, tv, jumped, scrub, captions, hidden, live, channelFocused, captionsAtMs, rolling, loading, sleep, swipe, shelf, slim, music, quality)
         } finally {
             ytslim.player.SleepBrightness.set(100)
             ytslim.data.PlayQueue.clear()
@@ -1934,6 +1940,7 @@ class ScreenShots {
         shelf: String?,
         slim: Boolean,
         music: Boolean,
+        quality: Boolean,
     ) {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
         // O qualificador "television" não chega ao UiModeManager do Robolectric: sem isso o player
@@ -2057,6 +2064,15 @@ class ScreenShots {
         }
         if (sleep) {
             playerView.findViewById<android.view.View>(ytslim.R.id.player_sleep).performClick()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
+        }
+        if (quality) {
+            // As resoluções como chegam do vídeo, com 1080p escolhido à mão (aqui não há vídeo tocando).
+            ytslim.player.PlayerActivity::class.java
+                .getDeclaredMethod("renderQuality", ytslim.player.PlaybackController.Quality::class.java)
+                .apply { isAccessible = true }
+                .invoke(activity, ytslim.player.PlaybackController.Quality(listOf(2160, 1440, 1080, 720, 480, 360), playing = 1080, manual = 1080))
+            playerView.findViewById<android.view.View>(ytslim.R.id.player_quality_button).apply { isFocusableInTouchMode = true }.performClick()
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
         }
         if (hidden) {
@@ -2226,7 +2242,7 @@ class ScreenShots {
     fun tvSubscriptionsDim25() {
         ytslim.player.SleepBrightness.set(25)
         try {
-            shot("tv-subscriptions-dim-25", action = { ytslim.player.SleepBrightness.applyTo(compose.activity.window) }) {
+            shot("tv-subscriptions-dim-25", action = { ytslim.player.SleepBrightness.applyTo(compose.activity.window, 25, tv = true) }) {
                 TvUi.Theme { TvUi.Home(HomeTab.SUBSCRIPTIONS, {}, {}) { TvUi.VideoGrid(feed(), "", {}, {}, {}, takeFocus = false, onFocusTaken = {}) } }
             }
         } finally {
@@ -2237,6 +2253,17 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun playerTvSleep() = playerShot("player-tv-sleep", tv = true, sleep = true)
+
+    /**
+     * A resolução escolhida no vermelho (1.0.23, achado do Johan): no rosa claro da paleta nova, como
+     * os tópicos escolhidos, e não mais no vermelho cheio com texto preto.
+     */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun playerTvQualityRed() {
+        Look.accent = Accent.RED
+        playerShot("player-tv-quality-red", tv = true, quality = true)
+    }
 
     /** O botão de legenda aceso, sem painel: o idioma vem de Settings > Captions. */
     @Test

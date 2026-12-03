@@ -171,7 +171,7 @@ def icons():
         bg = mi.svg_shapes([mi.background(top, bottom, diagonal, 108, 108)], defs, "b")
         # The mark sits where the app icon has it (make_icons.ICON_ZOOM): a little left of center.
         # Its beam is blurred by the browser, like the soft edge of the app's icon.
-        mark = mi.Mark(light, glow)
+        mark = mi.Mark(light, glow, mi.SLIT_COLOR.get(key))
         fg = (f'<g transform="{mi.svg_placed()}">{mi.svg_shapes([mark.bloom], defs, "g")}{mark.beam.svg(defs, "beam")}'
               f'{mi.svg_shapes(mark.top, defs, "f")}</g>')
         defs.append('<clipPath id="m"><rect x="18" y="18" width="72" height="72" rx="20"/></clipPath>')

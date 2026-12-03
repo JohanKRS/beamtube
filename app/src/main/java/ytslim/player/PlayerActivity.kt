@@ -592,6 +592,27 @@ class PlayerActivity : ComponentActivity() {
         )
         captionLift.setOpen(playerView.isControllerFullyVisible)
         hideControlsOnBack.isEnabled = !touch && playerView.isControllerFullyVisible
+        // Na TV, a caixa da lua ou da resolução fecha quando o foco sai do botão dela para outro
+        // lugar que não a própria caixa (1.0.23, pedido do Johan).
+        if (!touch) {
+            playerView.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
+                val panel = openPanel ?: return@addOnGlobalFocusChangeListener
+                if (now == null || now == panelButton(panel) || panel.holds(now)) return@addOnGlobalFocusChangeListener
+                closePanel(focusButton = false)
+            }
+        }
+    }
+
+    private fun panelButton(panel: View): View = if (panel == sleepPanel) sleepButton else qualityButton
+
+    /** Se [view] está dentro desta view. */
+    private fun View.holds(view: View): Boolean {
+        var parent = view.parent
+        while (parent != null) {
+            if (parent === this) return true
+            parent = parent.parent
+        }
+        return false
     }
 
     /**
@@ -806,7 +827,7 @@ class PlayerActivity : ComponentActivity() {
         updateTimeout()
         if (focusButton) {
             playerView.showController()
-            (if (panel == sleepPanel) sleepButton else qualityButton).requestFocus()
+            panelButton(panel).requestFocus()
         }
     }
 
@@ -828,14 +849,14 @@ class PlayerActivity : ComponentActivity() {
 
     /**
      * Escurece o vídeo (a legenda junto), sem mexer no brilho da TV. Desde a 1.0.4 os controles e
-     * as telas do app seguem o mesmo brilho, mas sem ficar abaixo de 10% ([SleepBrightness]): a
+     * as telas do app seguem o mesmo brilho, mas sem ficar abaixo de 10% (na TV, 20%; [SleepBrightness]): a
      * janela inteira ganha uma camada preta, e a do vídeo, por baixo dos controles, escurece o resto.
      */
     private fun setBrightness(level: Int) {
         brightness = level
         SleepBrightness.set(level)
-        SleepBrightness.applyTo(window, level)
-        dimView.alpha = SleepBrightness.videoDim(level)
+        SleepBrightness.applyTo(window, level, tv = !touch)
+        dimView.alpha = SleepBrightness.videoDim(level, tv = !touch)
         // Na tela sempre que há escurecimento, mesmo transparente (de 50% a 10% o vídeo escurece só
         // pela camada da janela). O vídeo fica numa camada por baixo da janela, e o Android só junta
         // a janela por cima dele onde alguma view desenha ([SleepBrightness.coversVideo]).
@@ -1006,7 +1027,8 @@ class PlayerActivity : ComponentActivity() {
      * este quando a fileira "Up next" entrou embaixo dos botões).
      *
      * - Fileira aberta: [shelfKey].
-     * - Painel aberto: o de dormir tem as linhas dele ([SleepRows.key]); o resto anda como sempre.
+     * - Painel aberto: o de dormir tem as linhas dele ([SleepRows.key]), e o da resolução, [qualityKey].
+     *   Do botão do painel, os lados andam pela linha como sempre, e a caixa fecha ([bindButtons]).
      * - Controles escondidos: [hiddenKey].
      * - Só a barra na tela: [slimKey].
      * - Controles inteiros: [openKey].
@@ -1018,11 +1040,36 @@ class PlayerActivity : ComponentActivity() {
         val shelf = shelf
         return when {
             shelf != null && shelf.open -> shelfKey(shelf, key, first)
-            openPanel != null -> openPanel == sleepPanel && sleepRows?.key(key, sleepButton) == true
+            openPanel != null -> panelKey(key) || (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT) && openKey(key, first)
             !playerView.isControllerFullyVisible -> hiddenKey(event)
             slim -> slimKey(key)
             else -> openKey(key, first)
         }
+    }
+
+    /**
+     * A caixa da resolução aberta (1.0.23, pedido do Johan): cima no botão entra na opção marcada,
+     * como na lua; nas opções, os lados andam sem sair da linha, e baixo volta direto para o botão
+     * (antes ia para o botão mais perto, que nem sempre era ele).
+     */
+    private fun panelKey(key: Int): Boolean =
+        if (openPanel == sleepPanel) sleepRows?.key(key, sleepButton) == true else qualityKey(key)
+
+    private fun qualityKey(key: Int): Boolean {
+        if (qualityButton.isFocused) {
+            if (key != KeyEvent.KEYCODE_DPAD_UP) return false
+            qualityRow.findViewWithTag<View>(controller.quality.value.manual ?: AUTO_QUALITY)?.requestFocus()
+            return true
+        }
+        val at = (0 until qualityRow.childCount).firstOrNull { qualityRow.getChildAt(it).isFocused } ?: return false
+        when (key) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> qualityRow.getChildAt(at - 1)?.requestFocus()
+            KeyEvent.KEYCODE_DPAD_RIGHT -> qualityRow.getChildAt(at + 1)?.requestFocus()
+            KeyEvent.KEYCODE_DPAD_DOWN -> qualityButton.requestFocus()
+            KeyEvent.KEYCODE_DPAD_UP -> Unit
+            else -> return false
+        }
+        return true
     }
 
     /**
@@ -1122,6 +1169,15 @@ class PlayerActivity : ComponentActivity() {
      * controles, segurada, não vai parar na fileira). Subir da primeira linha não faz nada.
      */
     private fun openKey(key: Int, first: Boolean): Boolean {
+        // OK na barra de tempo sem um ponto escolhido pausa e continua, como o botão de tocar, e o
+        // foco fica na barra (1.0.23, pedido do Johan). Com um ponto escolhido, OK vai para ele.
+        if (key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER || key == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+            if (!::timeBar.isInitialized || !timeBar.isFocused || timeBar.keyScrubbing) return false
+            swallowedKey = key
+            Util.handlePlayPauseButtonAction(screenPlayer)
+            playerView.showController()
+            return true
+        }
         val direction = when (key) {
             KeyEvent.KEYCODE_DPAD_LEFT -> View.FOCUS_LEFT
             KeyEvent.KEYCODE_DPAD_RIGHT -> View.FOCUS_RIGHT
