@@ -1030,7 +1030,7 @@ object TvUi : Screens {
             accounts.filter { it.slot != user?.slot } + listOfNotNull(Users.guestUser.takeIf { user?.guest != true })
         }
         val first = remember { FocusRequester() }
-        val dim = sleepDim()
+        val dim = sleepDim(tv = true)
         Dialog(onDismissRequest = onDismiss) {
             Surface(shape = DialogShape, modifier = Modifier.width(440.dp).sleepDim(dim, DialogShape)) {
                 Column(Modifier.padding(vertical = 20.dp, horizontal = 16.dp)) {
@@ -1184,7 +1184,7 @@ object TvUi : Screens {
     @Composable
     private fun ExploreIntro(onDismiss: () -> Unit) {
         val button = remember { FocusRequester() }
-        val dim = sleepDim()
+        val dim = sleepDim(tv = true)
         Dialog(onDismissRequest = onDismiss) {
             Surface(shape = DialogShape, modifier = Modifier.width(560.dp).sleepDim(dim, DialogShape)) {
                 Column(Modifier.padding(32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -1447,7 +1447,7 @@ object TvUi : Screens {
         val selected = choice.options.indexOfFirst { it.selected }.coerceAtLeast(0)
         val focus = remember { FocusRequester() }
         val list = rememberLazyListState(initialFirstVisibleItemIndex = (selected - 2).coerceAtLeast(0))
-        val dim = sleepDim()
+        val dim = sleepDim(tv = true)
         Popup(
             popupPositionProvider = remember(gap) { BelowAnchor(gap) },
             onDismissRequest = onDismiss,
@@ -2206,7 +2206,7 @@ object TvUi : Screens {
         var keywords by rememberSaveable { mutableStateOf(initial?.keywords?.joinToString(", ").orEmpty()) }
         val valid = name.isNotBlank() && TopicRules.parseKeywords(keywords).isNotEmpty()
         val first = remember { FocusRequester() }
-        val dim = sleepDim()
+        val dim = sleepDim(tv = true)
         Dialog(onDismissRequest = onDismiss) {
             Surface(shape = DialogShape, modifier = Modifier.width(640.dp).sleepDim(dim, DialogShape)) {
                 Column(Modifier.padding(32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -2955,7 +2955,7 @@ object TvUi : Screens {
         val target by SavedVideos.target.collectAsStateWithLifecycle()
         val playlist = target.title ?: stringResource(R.string.watch_later)
         val first = remember { FocusRequester() }
-        val dim = sleepDim()
+        val dim = sleepDim(tv = true)
         Popup(
             popupPositionProvider = remember(gap) { BesideAnchor(gap) },
             onDismissRequest = onDismiss,

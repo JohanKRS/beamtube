@@ -16,6 +16,8 @@ import ytslim.R
  * Primeiro as sete das cores de destaque, na mesma ordem (1.0.22, pedido do Johan, 2026-12-02):
  * âmbar no azul-noite, verde, verde-azulado, azul, violeta, vermelho e prata no preto. Depois as três
  * antigas que saíram das cores de destaque, mas continuam à escolha no ícone ("as antigas e as novas").
+ * Por último, as prateadas com vermelho (1.0.23, pedido do Johan): prata, prata com a fresta vermelha,
+ * quase branco e grafite, com o "tube" vermelho no banner da TV.
  */
 enum class AppIcon(
     val alias: String,
@@ -36,6 +38,10 @@ enum class AppIcon(
     PLUM("ytslim.LauncherPlum", R.string.icon_plum, R.drawable.ic_launcher_plum_foreground, R.color.launcher_plum_top, R.color.launcher_plum_bottom),
     MUSTARD("ytslim.LauncherMustard", R.string.icon_mustard, R.drawable.ic_launcher_mustard_foreground, R.color.launcher_mustard_top, R.color.launcher_mustard_bottom),
     VIVID("ytslim.LauncherVivid", R.string.icon_vivid, R.drawable.ic_launcher_vivid_foreground, R.color.launcher_vivid_top, R.color.launcher_vivid_bottom, diagonal = true),
+    SILVER("ytslim.LauncherSilver", R.string.icon_silver, R.drawable.ic_launcher_silver_foreground, R.color.launcher_silver_top, R.color.launcher_silver_bottom),
+    SILVER_RED("ytslim.LauncherSilverRed", R.string.icon_silver_red, R.drawable.ic_launcher_silver_red_foreground, R.color.launcher_silver_red_top, R.color.launcher_silver_red_bottom),
+    WHITE("ytslim.LauncherWhite", R.string.icon_white, R.drawable.ic_launcher_white_foreground, R.color.launcher_white_top, R.color.launcher_white_bottom),
+    GRAPHITE("ytslim.LauncherGraphite", R.string.icon_graphite, R.drawable.ic_launcher_graphite_foreground, R.color.launcher_graphite_top, R.color.launcher_graphite_bottom),
     ;
 
     companion object {

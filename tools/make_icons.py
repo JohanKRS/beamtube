@@ -54,7 +54,16 @@ PALETTE = {
     "plum": ("#2B1638", "#4A2350", False, "#FFE0CC", "#FF9E7A", ("#FFE6D6", "#FFF1E8", "#CDB6D6")),  # ameixa
     "mustard": ("#B7791F", "#8A5A12", False, "#FFF6DF", "#FFF6DF", ("#FFFFFF", "#FFF9E8", "#FFE9B8")),  # mostarda
     "vivid": ("#FF6A5C", "#7B3FE4", True, "#FFFFFF", "#FFE6F0", ("#FFFFFF", "#FFFFFF", "#F3DDFF")),  # vivo
+    # Prateadas com vermelho (1.0.23, pedido do Johan, 2026-12-02; ele ficou com as quatro):
+    # "beam" e "tube" em cores diferentes, com o "tube" no vermelho do YouTube.
+    "silver": ("#BCC2CC", "#8E97A6", False, "#FFFFFF", "#FFFFFF", ("#FFFFFF", "#FFFFFF", "#E3170E", "#C4120A")),  # prata, luz branca
+    "silver_red": ("#BCC2CC", "#8E97A6", False, "#FFFFFF", "#FFFFFF", ("#FFFFFF", "#FFFFFF", "#E3170E", "#C4120A")),  # prata, fresta vermelha
+    "white": ("#F8F9FB", "#DEE2E8", False, "#9AA3B3", "#7C8596", ("#3A3F49", "#2B2F36", "#E62117", "#D3190F")),  # quase branco, fresta vermelha e facho prata
+    "graphite": ("#121316", "#22252B", False, "#F5F7FA", "#BDC7DB", ("#FFFFFF", "#F5F7FA", "#FF1F1F", "#E0140C")),  # grafite, luz prata
 }
+
+# A fresta numa cor diferente da luz que sai dela (o padrão é a própria luz).
+SLIT_COLOR = {"silver_red": "#E62117", "white": "#E62117"}
 
 # A marca, na grade de 108 do ícone adaptativo. O launcher mostra os 72 do meio e corta com a
 # máscara (círculo, gota, quadrado arredondado). A fresta é desenhada no centro, e o facho passa da
@@ -260,8 +269,8 @@ class Mark:
     """A marca do ícone, nas medidas da grade de 108 com a fresta no centro: o brilho, o facho, e por
     cima a poeira, a fresta e o miolo dela (top). O ícone aplica a posição (placement) por fora."""
 
-    def __init__(self, light, glow):
-        core = mix(light, "#FFFFFF", 0.6)
+    def __init__(self, light, glow, slit=None):
+        core = mix(slit or light, "#FFFFFF", 0.6)
         cone = mix(light, glow, 0.5)
         dust = mix(light, "#FFFFFF", 0.5)
         cx, cy, rx, ry = BLOOM
@@ -279,7 +288,7 @@ class Mark:
                           (ICON_EDGE, BEAM_FAR), (BEAM_END, BEAM_FAR * 0.45)])
         self.top = [
             *speck_shapes(icon_specks(), dust),
-            Shape(rounded(*SLIT), ("solid", light, 1.0)),
+            Shape(rounded(*SLIT), ("solid", slit or light, 1.0)),
             Shape(rounded(*CORE), ("linear", 54, CORE[1], 54, CORE[3], [(0, core, 0.0), (0.25, core, 0.8), (0.75, core, 0.8), (1, core, 0.0)])),
         ]
 
@@ -575,14 +584,20 @@ class Lockup:
     """O logotipo, nas medidas do estudo: o brilho, o facho, a poeira, a fresta com o miolo (slit) e
     o nome (word, "beam" e "tube"), e onde o nome termina (text_end)."""
 
-    def __init__(self, light, glow, letters):
-        core = mix(light, "#FFFFFF", 0.6)
+    def __init__(self, light, glow, letters, slit=None):
+        core = mix(slit or light, "#FFFFFF", 0.6)
         cone = mix(light, glow, 0.5)
         dust = mix(light, "#FFFFFF", 0.5)
-        first, middle, last = letters
+        # Três cores: um degradê só, do começo de "beam" ao fim de "tube". Quatro: cada parte com o
+        # seu (o começo e o fim de "beam", depois os de "tube"), para as duas partes em cores diferentes.
+        if len(letters) == 4:
+            parts = ((letters[0], letters[1]), (letters[2], letters[3]))
+        else:
+            first, middle, last = letters
+            parts = ((first, middle), (middle, last))
         spacing = -0.02 * LOCKUP_TEXT_SIZE
         self.word, x = [], LOCKUP_TEXT_X
-        for (text, font), (start, end) in zip(NAME, ((first, middle), (middle, last))):
+        for (text, font), (start, end) in zip(NAME, parts):
             d, width = text_run(text, font, LOCKUP_TEXT_SIZE, x, LOCKUP_BASELINE, spacing)
             self.word.append(Shape(d, ("linear", x, 0, x + width, 0, [(0, start, 1.0), (1, end, 1.0)])))
             x += width
@@ -597,7 +612,7 @@ class Lockup:
                           (lockup_edge(self.text_end), far), (bx1, far * 0.6)])
         self.specks = speck_shapes(lockup_specks(), dust)
         self.slit = [
-            Shape(rounded(*LOCKUP_SLIT), ("solid", light, 1.0)),
+            Shape(rounded(*LOCKUP_SLIT), ("solid", slit or light, 1.0)),
             Shape(rounded(*LOCKUP_CORE), ("linear", 158, LOCKUP_CORE[1], 158, LOCKUP_CORE[3], [(0, core, 0.0), (0.25, core, 0.8), (0.75, core, 0.8), (1, core, 0.0)])),
         ]
 
@@ -690,7 +705,7 @@ def icon_float(key, size=ICON_PX):
     tx, ty, zoom = placement()
     MX, MY = (X - tx) / zoom, (Y - ty) / zoom
     img = np.zeros((size, size, 4))
-    mark = Mark(light, glow)
+    mark = Mark(light, glow, SLIT_COLOR.get(key))
     radial(img, mark.bloom, MX, MY)
     paint(img, mark.beam.color, mark.beam.alpha(MX, MY))
     defs = []
@@ -723,7 +738,7 @@ def banner_float(key, size=BANNER_PX):
     top, bottom, diagonal, light, glow, letters = PALETTE[key]
     w, h = size
     img = background_float(key, w, h)
-    lockup = Lockup(light, glow, letters)
+    lockup = Lockup(light, glow, letters, SLIT_COLOR.get(key))
     tx, ty = banner_offset(lockup.text_end)
     X, Y = np.meshgrid((np.arange(w) + 0.5) * BANNER_W / w, (np.arange(h) + 0.5) * BANNER_H / h)
     LX, LY = (X - tx) / LOCKUP_SCALE, (Y - ty) / LOCKUP_SCALE

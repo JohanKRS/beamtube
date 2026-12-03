@@ -17,8 +17,8 @@ import kotlin.math.roundToInt
  *
  * Desde a 1.0.4 (pedido do Johan, vendo vídeos de noite com o brilho em 10%: voltar para a lista
  * ofuscava) o brilho vale também para as telas do app e para os controles do player, numa camada
- * preta por cima da janela inteira. As telas nunca ficam abaixo de [SCREENS_MIN]: com o vídeo em 0%,
- * o resto fica em 10%, para continuar dando para ler e navegar.
+ * preta por cima da janela inteira. As telas nunca ficam abaixo de [screensMin]: com o vídeo em 0%,
+ * o resto fica em 10% (na TV, 20%), para continuar dando para ler e navegar.
  */
 object SleepBrightness {
     /** As opções do painel de dormir no celular e no tablet, em %. */
@@ -27,12 +27,21 @@ object SleepBrightness {
     /**
      * As da TV, de 10 em 10 (1.0.21, pedido do Johan, 2026-12-02): lá o brilho é uma linha em que
      * esquerda e direita mudam o valor ([SleepRows]), e cabem quantos degraus forem; nos trilhos do
-     * toque, onze opções não caberiam.
+     * toque, onze opções não caberiam. Do mais claro ao mais escuro (1.0.23, pedido do Johan): a
+     * direita escurece e a esquerda clareia.
      */
-    val TV_LEVELS = (0..100 step 10).toList()
+    val TV_LEVELS = (100 downTo 0 step 10).toList()
 
-    /** O brilho mínimo das telas e dos controles. */
+    /** O brilho mínimo das telas e dos controles no celular e no tablet. */
     const val SCREENS_MIN = 10
+
+    /**
+     * O mínimo na TV (1.0.23, pedido do Johan): com o vídeo em 10% ou 0%, as telas e os controles
+     * ficam em 20%, porque de longe 10% mal dava para ler.
+     */
+    const val TV_SCREENS_MIN = 20
+
+    fun screensMin(tv: Boolean): Int = if (tv) TV_SCREENS_MIN else SCREENS_MIN
 
     private val _level = MutableStateFlow(100)
     val level: StateFlow<Int> = _level.asStateFlow()
@@ -42,16 +51,16 @@ object SleepBrightness {
     }
 
     /** O brilho das telas e dos controles do player quando o vídeo está em [level]. */
-    fun screens(level: Int): Int = if (level >= 100) 100 else level.coerceAtLeast(SCREENS_MIN)
+    fun screens(level: Int, tv: Boolean): Int = if (level >= 100) 100 else level.coerceAtLeast(screensMin(tv))
 
     /** A opacidade da camada preta por cima da janela inteira (telas e controles). */
-    fun windowDim(level: Int): Float = 1f - screens(level) / 100f
+    fun windowDim(level: Int, tv: Boolean): Float = 1f - screens(level, tv) / 100f
 
     /**
      * A opacidade da camada que escurece só o vídeo, por baixo dos controles: o que falta, depois
      * da camada da janela, para o vídeo ficar em [level]. Com 0%, ela é preta e o vídeo some.
      */
-    fun videoDim(level: Int): Float = 1f - level.coerceIn(0, 100).toFloat() / screens(level)
+    fun videoDim(level: Int, tv: Boolean): Float = 1f - level.coerceIn(0, 100).toFloat() / screens(level, tv)
 
     /**
      * A camada só do vídeo fica na tela em todo brilho abaixo de 100%, mesmo quando não escurece nada
@@ -67,8 +76,8 @@ object SleepBrightness {
     fun coversVideo(level: Int): Boolean = level < 100
 
     /** Põe a camada preta da janela, por cima de tudo o que ela desenha (sem pegar toques nem teclas). */
-    fun applyTo(window: Window, level: Int = this.level.value) {
-        val alpha = windowDim(level)
+    fun applyTo(window: Window, level: Int, tv: Boolean) {
+        val alpha = windowDim(level, tv)
         window.decorView.foreground = if (alpha > 0f) Dim(Color.argb((alpha * 255).roundToInt(), 0, 0, 0)) else null
     }
 

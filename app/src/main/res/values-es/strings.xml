@@ -177,6 +177,10 @@
     <string name="icon_plum">Ciruela</string>
     <string name="icon_mustard">Mostaza</string>
     <string name="icon_vivid">Vivo</string>
+    <string name="icon_silver">Plata</string>
+    <string name="icon_silver_red">Plata y rojo</string>
+    <string name="icon_white">Blanco</string>
+    <string name="icon_graphite">Grafito</string>
     <string name="settings_account">Cuenta</string>
     <string name="settings_signed_in_as">Sesión iniciada como %1$s</string>
     <string name="users_title">Usuarios</string>

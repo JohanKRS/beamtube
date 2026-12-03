@@ -50,10 +50,11 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             snapshotFlow { Look.Ground.toArgb() }.collect { window.setBackgroundDrawable(ColorDrawable(it)) }
         }
-        // O brilho do modo dormir também nas telas (1.0.4, pedido do Johan), nunca abaixo de 10%.
+        // O brilho do modo dormir também nas telas (1.0.4, pedido do Johan), nunca abaixo de 10%
+        // (na TV, 20%, desde a 1.0.23).
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                SleepBrightness.level.collect { SleepBrightness.applyTo(window, it) }
+                SleepBrightness.level.collect { SleepBrightness.applyTo(window, it, tv) }
             }
         }
     }
