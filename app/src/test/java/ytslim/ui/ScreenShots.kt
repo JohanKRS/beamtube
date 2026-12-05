@@ -696,6 +696,15 @@ class ScreenShots {
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun tvExplore() = tvExploreShot("tv-explore")
 
+    /** A Explore com a linha antiga do YouTube ("1,8 mil visualizações"): desde a 1.0.27, só o número, como nas outras abas. */
+    @Test
+    @Config(qualifiers = "pt-w960dp-h540dp-land-television-xhdpi")
+    fun tvExplorePortuguese() = tvExploreShot("tv-explore-pt")
+
+    @Test
+    @Config(qualifiers = "pt-w411dp-h891dp-xxhdpi")
+    fun phoneExplorePortuguese() = phoneExploreShot("phone-explore-pt")
+
     /** A foto de um canal da linha de cima com o foco: o nome aparece ao lado (1.0.24). */
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
