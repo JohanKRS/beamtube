@@ -2043,6 +2043,20 @@ class ScreenShots {
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun tvUsersSideMenu() = tvUsersShot("tv-users-side-menu", 0, HomeTab.SUBSCRIPTIONS, side = true, action = { focusPhoto(open = false) })
 
+    /** O menu da foto aberto com o menu lateral: a foto fica no canto da barra do título. */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvUsersSideMenuOpen() = tvUsersShot("tv-users-side-menu-open", 0, HomeTab.SUBSCRIPTIONS, side = true, action = { focusPhoto(open = true) })
+
+    /** O foco numa conta do menu da foto: a linha enche como nos outros menus da TV. */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvUsersMenuAccountFocused() = tvUsersShot("tv-users-menu-account-focused", 0, HomeTab.SUBSCRIPTIONS, action = {
+        focusPhoto(open = true)
+        compose.waitForIdle()
+        compose.onNode(hasText("Maria")).requestFocus()
+    })
+
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun tvUsersSettings() {

@@ -91,7 +91,7 @@ class SubscribedChannelsFocusTest {
         compose.onNodeWithContentDescription(PHOTO).requestFocus()
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         compose.onNodeWithText("Subscribed channels").assertIsFocused()
-        // O menu é um diálogo (outra janela): o OK vai direto à linha.
+        // O menu é um popup (outra janela): o OK vai direto à linha.
         compose.onNodeWithText("Subscribed channels").performKeyInput { pressKey(Key.DirectionCenter) }
         compose.waitForIdle()
         assertEquals(1, opened)
@@ -126,7 +126,7 @@ class SubscribedChannelsFocusTest {
         compose.onNodeWithText("Settings").assertDoesNotExist()
         compose.onNodeWithContentDescription(PHOTO).requestFocus()
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        val add = compose.onNodeWithText("+ Add account").fetchSemanticsNode().boundsInRoot
+        val add = compose.onNodeWithText("Add account").fetchSemanticsNode().boundsInRoot
         val settings = compose.onNodeWithText("Settings").fetchSemanticsNode().boundsInRoot
         assertTrue(settings.top >= add.bottom)
         compose.onNodeWithText("Settings").requestFocus()
