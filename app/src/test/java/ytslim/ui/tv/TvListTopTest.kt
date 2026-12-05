@@ -226,11 +226,12 @@ class TvListTopTest {
         )
         open()
         val ch1 = compose.onNodeWithText("Veritasium").fetchSemanticsNode().boundsInRoot
-        val meta1 = compose.onNodeWithText("16.1M views · 9 hours ago").fetchSemanticsNode().boundsInRoot
+        // Só o número das visualizações (1.0.27).
+        val meta1 = compose.onNodeWithText("16.1M · 9 hours ago").fetchSemanticsNode().boundsInRoot
         assertTrue("expected views line below channel line: ch=$ch1 meta=$meta1", meta1.top >= ch1.bottom - 1f)
 
         val ch2 = compose.onNodeWithText("3Blue1Brown").fetchSemanticsNode().boundsInRoot
-        val meta2 = compose.onNodeWithText("500K views · 2 days ago").fetchSemanticsNode().boundsInRoot
+        val meta2 = compose.onNodeWithText("500K · 2 days ago").fetchSemanticsNode().boundsInRoot
         assertTrue("expected views line below channel line: ch=$ch2 meta=$meta2", meta2.top >= ch2.bottom - 1f)
     }
 }

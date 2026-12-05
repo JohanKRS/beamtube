@@ -142,6 +142,22 @@ object ViewCount {
     /** Só o número ("18K", "1,8 mil"), como a TV escreve as visualizações desde dezembro de 2026. */
     private val BARE = Regex("""\d+(?:[.,]\d+)*[\s\u00A0\u202F]*(mil|mi|bi|mln|mld|bn|k|m|b)?""")
 
+    /** "1,8 mil visualizações", "1.2M views", "1,2 M de visualizaciones": o número e a palavra, numa parte da linha. */
+    private val WITH_WORD = Regex(
+        """(?<=^|[•·][ \u00A0]{0,2})(\d+(?:[.,]\d+)*(?:[ \u00A0\u202F]*(?:mil|mi|bi|mln|mld|bn|k|m|b))?)[ \u00A0\u202F]+""" +
+            """(?:de[ \u00A0\u202F]+)?(?:views?|visualiza(?:ção|ções|ción|ciones)|exibi(?:ção|ções)|vistas?)(?=[ \u00A0]*(?:[•·]|$))""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * Só o número das visualizações ("1,8 mil visualizações" vira "1,8 mil"), como a TV escreve
+     * desde dezembro de 2026 (pedido do Johan, 1.0.27): as listas que ainda recebem a linha antiga
+     * (Explore, páginas de canal, Busca) ficam iguais às outras. Para mostrar; a leitura ([parse])
+     * entende as duas formas.
+     */
+    fun numberOnly(line: String): String =
+        if (VIEWS_WORDS.none { line.contains(it, ignoreCase = true) }) line else WITH_WORD.replace(line, "$1")
+
     fun parse(text: String?): Long? {
         if (text.isNullOrBlank()) return null
         val parts = Handles.parts(text.lowercase())

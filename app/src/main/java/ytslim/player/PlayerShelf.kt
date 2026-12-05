@@ -326,7 +326,7 @@ internal class PlayerShelf(private val context: Context) {
             ellipsize = TextUtils.TruncateAt.END
         }
         val channel = TextView(context).apply {
-            text = spacedDotsForViews(video.channelName?.takeIf { it.isNotBlank() } ?: video.info?.takeIf { it.isNotBlank() } ?: "")
+            text = spacedDotsForViews(video.channelName?.takeIf { it.isNotBlank() } ?: video.info?.takeIf { it.isNotBlank() }?.let(ytslim.data.ViewCount::numberOnly) ?: "")
             setTextColor(ContextCompat.getColor(context, R.color.player_text_secondary))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = medium

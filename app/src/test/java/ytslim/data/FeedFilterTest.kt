@@ -87,4 +87,24 @@ class FeedFilterTest {
         assertEquals(18_000L, ViewCount.parse("4K • Channel • 18K • 4d ago"))
         assertEquals(827L, ViewCount.parse("1899 • 827 • há 11 meses"))
     }
+
+    @Test
+    fun viewsAreShownAsTheNumberOnly() {
+        // A linha antiga (Explore, páginas de canal) fica como a nova da TV: só o número (1.0.27).
+        assertEquals("Canal • 1,8 mil • há 2 anos", ViewCount.numberOnly("Canal • 1,8 mil visualizações • há 2 anos"))
+        assertEquals("Channel • 1.2M • 3 days ago", ViewCount.numberOnly("Channel • 1.2M views • 3 days ago"))
+        assertEquals("1,2 mi · há 3 dias", ViewCount.numberOnly("1,2 mi de visualizações · há 3 dias"))
+        assertEquals("Canal • 1,2 M • hace 2 años", ViewCount.numberOnly("Canal • 1,2 M de visualizaciones • hace 2 años"))
+        assertEquals("Canal • 12 mil • hace 1 día", ViewCount.numberOnly("Canal • 12 mil vistas • hace 1 día"))
+        assertEquals("1.234", ViewCount.numberOnly("1.234 visualizações"))
+        assertEquals("1 • 2 hours ago", ViewCount.numberOnly("1 view • 2 hours ago"))
+        assertEquals("3.1B", ViewCount.numberOnly("3.1B views"))
+        assertEquals("1,2\u00A0mi", ViewCount.numberOnly("1,2\u00A0mi de visualizações"))
+        // O resto fica: nome de canal com "views", ao vivo, sem visualizações, inscritos, a linha nova.
+        assertEquals("100 Views Club • 12K • 2 days ago", ViewCount.numberOnly("100 Views Club • 12K views • 2 days ago"))
+        assertEquals("Canal • 1.2K watching", ViewCount.numberOnly("Canal • 1.2K watching"))
+        assertEquals("No views", ViewCount.numberOnly("No views"))
+        assertEquals("21.4M subscribers", ViewCount.numberOnly("21.4M subscribers"))
+        assertEquals("Canal • 18K • 4d ago", ViewCount.numberOnly("Canal • 18K • 4d ago"))
+    }
 }

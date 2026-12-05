@@ -59,6 +59,8 @@ class VideoMetaTest {
         // Recomendados: o canal vem só na linha; sem achá-lo, o celular ficava sem o ícone.
         assertEquals("Veritasium", channelNameOf(video(null, "Veritasium  \u00A0  16M  \u00A0  9h ago")))
         assertEquals("Veritasium · 16M · 9h ago", spacedDots("Veritasium  \u00A0  16M  \u00A0  9h ago").text)
+        // A linha antiga com a palavra fica igual à nova (1.0.27).
+        assertEquals("1,8 mil · há 2 anos", spacedDots(metaAfterChannel("TensorFlow • 1,8 mil visualizações • há 2 anos", "TensorFlow", null)!!).text)
     }
 
     @Test

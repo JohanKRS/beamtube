@@ -19,6 +19,7 @@ import ytslim.data.SavedVideos
 import ytslim.data.TopicRules
 import ytslim.data.Video
 import ytslim.data.VideoActions
+import ytslim.data.ViewCount
 
 /**
  * Um aviso curto em cima da tela (a pílula de vidro), como "Saved to Watch later". Com [action], a
@@ -139,7 +140,8 @@ fun metaAfterChannel(info: String?, channelName: String?, published: String?): S
  */
 fun spacedDots(raw: String): AnnotatedString = buildAnnotatedString {
     // O YouTube separa com "•" (as playlists chegam assim), às vezes cercado por marcas bidi: um ponto só no app inteiro.
-    val text = Handles.bullets(Handles.clean(raw)).replace(" • ", DOT)
+    // As visualizações só com o número em toda lista (1.0.27), como a TV escreve desde dezembro de 2026.
+    val text = ViewCount.numberOnly(Handles.bullets(Handles.clean(raw))).replace(" • ", DOT)
     append(text)
     var at = text.indexOf(DOT)
     while (at >= 0) {
