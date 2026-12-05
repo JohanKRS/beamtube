@@ -80,5 +80,11 @@ class FeedFilterTest {
         assertEquals(0L, ViewCount.parse("Sin visualizaciones"))
         assertEquals(0L, ViewCount.parse("Sin vistas"))
         assertNull(ViewCount.parse("Channel • 3 days ago"))
+        // A TV desde dezembro de 2026: só o número, sem a palavra.
+        assertEquals(18_000L, ViewCount.parse("Channel • 18K • 4d ago"))
+        assertEquals(1_800L, ViewCount.parse("TensorFlow  \u00A0  1,8 mil  \u00A0  há 2 anos"))
+        assertEquals(18_000L, ViewCount.parse("18K • 4d ago"))
+        assertEquals(18_000L, ViewCount.parse("4K • Channel • 18K • 4d ago"))
+        assertEquals(827L, ViewCount.parse("1899 • 827 • há 11 meses"))
     }
 }

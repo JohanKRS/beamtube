@@ -139,7 +139,7 @@ fun metaAfterChannel(info: String?, channelName: String?, published: String?): S
  */
 fun spacedDots(raw: String): AnnotatedString = buildAnnotatedString {
     // O YouTube separa com "•" (as playlists chegam assim), às vezes cercado por marcas bidi: um ponto só no app inteiro.
-    val text = Handles.clean(raw).replace(" • ", DOT)
+    val text = Handles.bullets(Handles.clean(raw)).replace(" • ", DOT)
     append(text)
     var at = text.indexOf(DOT)
     while (at >= 0) {

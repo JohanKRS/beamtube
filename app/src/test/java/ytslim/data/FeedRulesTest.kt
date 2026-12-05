@@ -44,6 +44,14 @@ class FeedRulesTest {
         assertEquals(4 * 7 * 24 * hour, RelativeTime.agoMs("Canal • 12 mil visualizações • há 4 semanas"))
         assertEquals(hour, RelativeTime.agoMs("Channel • 1.2M views • 1 hour ago"))
         assertNull(RelativeTime.agoMs("Channel • 12K views"))
+        // A forma curta da TV em inglês (dezembro de 2026); "1.2M" não é tempo.
+        assertEquals(4 * 24 * hour, RelativeTime.agoMs("4d ago"))
+        assertEquals(30 * 24 * hour, RelativeTime.agoMs("1mo ago"))
+        assertEquals(3 * 7 * 24 * hour, RelativeTime.agoMs("Siraj Raval • 118K • 3w ago"))
+        assertEquals(4 * 365 * 24 * hour, RelativeTime.agoMs("Fireship • 1.2M • 4y ago"))
+        assertEquals(2 * hour, RelativeTime.agoMs("Channel • 1.2M • 2h ago"))
+        assertEquals(5 * 60_000L, RelativeTime.agoMs("5m ago"))
+        assertNull(RelativeTime.agoMs("Channel • 1.2M"))
         assertNull(RelativeTime.agoMs(null))
     }
 

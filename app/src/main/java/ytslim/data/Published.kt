@@ -16,8 +16,7 @@ object Published {
      */
     fun of(video: Video): String? {
         video.published?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
-        return video.info.orEmpty().split('•', '·').map { it.trim() }
-            .firstOrNull { it.isNotEmpty() && RelativeTime.agoMs(it) != null }
+        return Handles.parts(video.info).firstOrNull { RelativeTime.agoMs(it) != null }
     }
 
     private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
