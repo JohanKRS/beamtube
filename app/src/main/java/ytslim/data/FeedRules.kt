@@ -40,10 +40,19 @@ object RelativeTime {
     )
     private val NUMBER_AND_WORD = Regex("""(\d+)[\s\u00A0\u202F]*([^\d\s\u00A0\u202F•·,.]+)""")
 
+    /** A forma curta da TV em inglês desde dezembro de 2026: "4d ago", "3w ago", "1mo ago", "2y ago". */
+    private val SHORT = Regex("""(?<![\d.,])(\d+)[\s\u00A0\u202F]*(s|m|min|h|hr|d|w|wk|mo|y|yr)[\s\u00A0\u202F]+ago(?!\p{L})""")
+    private val SHORT_UNITS = mapOf(
+        "s" to 1_000L, "m" to 60_000L, "min" to 60_000L, "h" to 3_600_000L, "hr" to 3_600_000L,
+        "d" to DAY, "w" to 7 * DAY, "wk" to 7 * DAY, "mo" to 30 * DAY, "y" to 365 * DAY, "yr" to 365 * DAY,
+    )
+
     /** Quantos milissegundos atrás, ou null se o texto não tiver um tempo relativo. */
     fun agoMs(text: String?): Long? {
         if (text.isNullOrBlank()) return null
-        for (match in NUMBER_AND_WORD.findAll(text.lowercase())) {
+        val lower = text.lowercase()
+        SHORT.find(lower)?.destructured?.let { (number, unit) -> return number.toLong() * SHORT_UNITS.getValue(unit) }
+        for (match in NUMBER_AND_WORD.findAll(lower)) {
             val (number, word) = match.destructured
             val unit = UNITS.firstOrNull { (keys, _) -> keys.any { word.startsWith(it) } } ?: continue
             return number.toLong() * unit.second
@@ -130,12 +139,18 @@ object ViewCount {
     private val VIEWS_WORDS = listOf("view", "visualiza", "exibi", "vista")
     private val NUMBER = Regex("""(\d+(?:[.,]\d+)*)[\s\u00A0\u202F]*(mil|mi|bi|mln|mld|bn|k|m|b)?(?![a-z])""")
 
+    /** Só o número ("18K", "1,8 mil"), como a TV escreve as visualizações desde dezembro de 2026. */
+    private val BARE = Regex("""\d+(?:[.,]\d+)*[\s\u00A0\u202F]*(mil|mi|bi|mln|mld|bn|k|m|b)?""")
+
     fun parse(text: String?): Long? {
         if (text.isNullOrBlank()) return null
+        val parts = Handles.parts(text.lowercase())
         // A parte com "views" e um número (o nome do canal também pode ter "view": "Review Lab").
-        return Handles.parts(text.lowercase())
-            .filter { part -> VIEWS_WORDS.any { part.contains(it) } }
-            .firstNotNullOfOrNull(::parsePart)
+        parts.filter { part -> VIEWS_WORDS.any { part.contains(it) } }.firstNotNullOfOrNull(::parsePart)?.let { return it }
+        // Sem a palavra, a parte que é só um número; a primeira de três ou mais é o canal ou um selo ("4K • Canal • 18K • 4d ago").
+        return parts.withIndex()
+            .firstOrNull { (i, part) -> (i > 0 || parts.size < 3) && BARE.matches(part) }
+            ?.let { parsePart(it.value) }
     }
 
     private fun parsePart(part: String): Long? {

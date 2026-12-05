@@ -201,7 +201,7 @@ object Handles {
      */
     fun strip(info: String?): String? {
         if (info == null) return null
-        val cleaned = clean(info)
+        val cleaned = bullets(clean(info))
         if (cleaned.isEmpty()) return null
         if ('@' !in cleaned) return cleaned.trim('•', '·', ' ', '\t', '\n', '\r').ifEmpty { null }
         val parts = parts(cleaned)
@@ -275,8 +275,19 @@ object Handles {
     private fun isBidi(c: Char): Boolean =
         c == '\u200E' || c == '\u200F' || c in '\u202A'..'\u202E' || c in '\u2066'..'\u2069'
 
-    internal fun parts(text: String?): List<String> {
-        if (text.isNullOrEmpty()) return emptyList()
+    /**
+     * Desde dezembro de 2026 a TV manda o canal, as visualizações e a data numa linha só, separados
+     * por um espaço duro entre espaços ("Canal  \u00A0  18K  \u00A0  4d ago"), em vez do "•". Sem
+     * isso o canal saía repetido na linha de baixo dos cards e, sem achar o canal, o celular ficava
+     * sem o ícone dele. O espaço duro colado nas palavras ("1,8\u00A0mil") continua como veio.
+     */
+    fun bullets(text: String): String = if ('\u00A0' in text) SPACER.replace(text, " • ") else text
+
+    private val SPACER = Regex("""[ \t]+\u00A0[ \t\u00A0]*|\u00A0[ \t]+""")
+
+    internal fun parts(raw: String?): List<String> {
+        if (raw.isNullOrEmpty()) return emptyList()
+        val text = bullets(raw)
         val out = ArrayList<String>(3)
         var start = 0
         val len = text.length

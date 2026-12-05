@@ -78,4 +78,18 @@ class HandlesTest {
         assertNull(Handles.resolveChannelName("4K", "16.1M views • 9 hours ago"))
         assertNull(Handles.resolveChannelName(null, "16.1M views • 9 hours ago"))
     }
+
+    @Test
+    fun tvSpacerSplitsLikeTheBullet() {
+        // Desde dezembro de 2026 a TV separa o canal, as visualizações e a data com um espaço duro entre espaços.
+        assertEquals("Siraj Raval • 18K • 4d ago", Handles.strip("Siraj Raval  \u00A0  18K  \u00A0  4d ago"))
+        assertEquals(
+            listOf("TensorFlow", "1,8\u00A0mil", "há 2 anos"),
+            Handles.parts("TensorFlow  \u00A0  1,8\u00A0mil  \u00A0  há 2 anos"),
+        )
+        assertEquals("Amor Sciendi", Handles.resolveChannelName(null, "Amor Sciendi  \u00A0  827  \u00A0  há 11 meses"))
+        assertEquals("Kim Justice", Handles.resolveChannelName("Kim Justice • @KimJustice", "Kim Justice  \u00A0  21K  \u00A0  1y ago"))
+        // Página de canal: a linha começa nas visualizações, sem o canal.
+        assertNull(Handles.resolveChannelName(null, "18K  \u00A0  4d ago"))
+    }
 }

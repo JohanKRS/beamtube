@@ -26,6 +26,13 @@ class PublishedTest {
     }
 
     @Test
+    fun theNewTvLineGivesOnlyTheTime() {
+        // A linha nova da TV (dezembro de 2026), sem o "•": o player mostrava o canal duas vezes.
+        assertEquals("há 2 anos", Published.of(video(null, "TensorFlow  \u00A0  1,8 mil  \u00A0  há 2 anos")))
+        assertEquals("4d ago", Published.of(video(null, "Veritasium  \u00A0  18K  \u00A0  4d ago")))
+    }
+
+    @Test
     fun viewsAndLivesAreNotATime() {
         assertNull(Published.of(video(null, "Veritasium • 1.2M views")))
         assertNull(Published.of(video(null, "Veritasium • 1.2K watching")))

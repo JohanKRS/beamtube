@@ -165,6 +165,90 @@ class ScreenShots {
         else -> n.toString()
     }
 
+    /**
+     * A linha nova da TV (dezembro de 2026, ver [ytslim.data.Handles.bullets]): o canal, só o número
+     * das visualizações e a data, separados por um espaço duro entre espaços, sem o "•". Com um nome
+     * comprido (o do Kurzgesagt inteiro) e uma colaboração ("3Blue1Brown and Stand-up Maths"). O nome
+     * do canal sai como o app o acha ao ler o card: com o autor (Explore, Inscrições) ou só pela linha
+     * (Recomendados, onde o autor vem nulo).
+     */
+    private fun tvLine(author: Boolean): List<Video> {
+        val pt = org.robolectric.RuntimeEnvironment.getApplication().resources.configuration.locales[0].language == "pt"
+        val ages = if (pt) listOf("há 2 horas", "há 9 horas", "há 1 dia", "há 2 dias", "há 4 dias", "há 6 dias", "há 1 semana", "há 2 semanas")
+        else listOf("2h ago", "9h ago", "1d ago", "2d ago", "4d ago", "6d ago", "1w ago", "2w ago")
+        val views = Json.parseToJsonElement(File(dir, "videos.json").readText()).jsonArray
+            .associate { it.jsonObject["id"]!!.jsonPrimitive.content to (it.jsonObject["views"]?.jsonPrimitive?.content?.toLongOrNull() ?: 0L) }
+        return videos.mapIndexed { i, v ->
+            val name = when (v.channelName) {
+                "Kurzgesagt" -> "Kurzgesagt – In a Nutshell"
+                "3Blue1Brown" -> "3Blue1Brown and Stand-up Maths"
+                else -> v.channelName.orEmpty()
+            }
+            val n = views[v.id] ?: 0L
+            val count = if (!pt) compact(n) else when {
+                n >= 1_000_000 -> "%.1f mi".format(java.util.Locale.US, n / 1_000_000.0).replace(".0 mi", " mi").replace('.', ',')
+                n >= 1_000 -> "${n / 1_000} mil"
+                else -> n.toString()
+            }
+            val info = "$name  \u00A0  $count  \u00A0  ${ages[i % ages.size]}"
+            val first = if (author) name.substringBefore(" and ") + " • @" + name.filter { it.isLetterOrDigit() }.lowercase() else null
+            v.copy(channelName = ytslim.data.Handles.resolveChannelName(first, ytslim.data.Handles.strip(info)), info = ytslim.data.Handles.strip(info), published = null)
+        }
+    }
+
+    /** Antes e depois da linha nova: Explore da TV (como na foto do Johan), Recomendados do celular e o player da TV. */
+    @Test
+    @Config(qualifiers = "pt-w960dp-h540dp-land-television-xhdpi")
+    fun tvLineExplorePortuguese() = shot("linha-tv-explore-pt") {
+        TvUi.Theme {
+            TvUi.Home(HomeTab.EXPLORE, {}, {}) {
+                Column {
+                    TvUi.ExploreHeader(exploreChannels, exploreFilterChoices(SearchFilters()), onFilters = {}, onOpenChannel = {})
+                    Spacer(Modifier.height(14.dp))
+                    TvUi.VideoGrid(feed(tvLine(author = true).drop(6)), "", {}, {}, {}, takeFocus = false, onFocusTaken = {})
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvLineSubscriptions() = shot("linha-tv-subscriptions") {
+        TvUi.Theme {
+            TvUi.Home(HomeTab.SUBSCRIPTIONS, {}, {}) {
+                TvUi.VideoGrid(feed(tvLine(author = true)), "", {}, {}, {}, takeFocus = false, onFocusTaken = {})
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "pt-w411dp-h891dp-xxhdpi")
+    fun tvLinePhoneRecommendedPortuguese() = shot("linha-celular-recomendados-pt") {
+        MobileUi.Theme {
+            MobileUi.Home(HomeTab.RECOMMENDED, {}, {}) { MobileUi.VideoGrid(feed(tvLine(author = false)), "", {}, {}, {}) }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun tvLinePhoneRecommended() = shot("linha-celular-recomendados") {
+        MobileUi.Theme {
+            MobileUi.Home(HomeTab.RECOMMENDED, {}, {}) { MobileUi.VideoGrid(feed(tvLine(author = false)), "", {}, {}, {}) }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1480dp-h924dp-xhdpi")
+    fun tvLineTabletRecommended() = shot("linha-tablet-recomendados") {
+        MobileUi.Theme {
+            MobileUi.Home(HomeTab.RECOMMENDED, {}, {}) { MobileUi.VideoGrid(feed(tvLine(author = false)), "", {}, {}, {}) }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "pt-w960dp-h540dp-land-television-xhdpi")
+    fun tvLinePlayerPortuguese() = playerShot("linha-player-tv-pt", tv = true, tvLine = true)
+
     private val playlists: List<Playlist> by lazy {
         val v = videos
         listOf(
@@ -2020,12 +2104,14 @@ class ScreenShots {
         quality: Boolean = false,
         /** O botão da barra de baixo com o foco do controle (TV), pelo id. */
         focus: Int? = null,
+        /** O vídeo aberto de um card com a linha nova da TV ([tvLine]): a idade vem do card ([ytslim.data.Published.of]). */
+        tvLine: Boolean = false,
     ) {
         ytslim.player.SleepBrightness.set(brightness)
         // A rádio da Music: o botão de pular aparece no celular (nada vai à rede nas fotos).
         if (music) ytslim.data.PlayQueue.startRadio(clips[1])
         try {
-            playerShotAt(name, tv, jumped, scrub, captions, hidden, live, channelFocused, captionsAtMs, rolling, loading, sleep, swipe, shelf, slim, music, quality, focus)
+            playerShotAt(name, tv, jumped, scrub, captions, hidden, live, channelFocused, captionsAtMs, rolling, loading, sleep, swipe, shelf, slim, music, quality, focus, tvLine)
         } finally {
             ytslim.player.SleepBrightness.set(100)
             ytslim.data.PlayQueue.clear()
@@ -2051,13 +2137,14 @@ class ScreenShots {
         music: Boolean,
         quality: Boolean,
         focus: Int?,
+        tvLine: Boolean = false,
     ) {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
         // O qualificador "television" não chega ao UiModeManager do Robolectric: sem isso o player
         // da TV sairia como o de toque (uma linha, botão de girar).
         if (tv) org.robolectric.Shadows.shadowOf(context.packageManager)
             .setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true)
-        val v = if (music) clips[1] else videos[1]
+        val v = if (music) clips[1] else if (tvLine) tvLine(author = true)[1].let { it.copy(published = ytslim.data.Published.of(it)) } else videos[1]
         val intent = ytslim.player.PlayerActivity.intent(context, v.id, v.title, published = v.published)
         val activity = org.robolectric.Robolectric.buildActivity(ytslim.player.PlayerActivity::class.java, intent).setup().get()
         val playerView = activity.findViewById<androidx.media3.ui.PlayerView>(ytslim.R.id.player_view)

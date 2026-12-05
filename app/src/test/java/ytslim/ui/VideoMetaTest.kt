@@ -49,6 +49,19 @@ class VideoMetaTest {
     }
 
     @Test
+    fun tvLineWithoutBulletsLosesTheChannel() {
+        // A linha nova da TV (dezembro de 2026): o canal saía de novo na linha de baixo.
+        assertEquals("1,8 mil · há 2 anos", metaAfterChannel("TensorFlow  \u00A0  1,8 mil  \u00A0  há 2 anos", "TensorFlow", null))
+        assertEquals(
+            "500K · 1d ago",
+            metaAfterChannel("3Blue1Brown and PolyaMath  \u00A0  500K  \u00A0  1d ago", "3Blue1Brown and PolyaMath", null),
+        )
+        // Recomendados: o canal vem só na linha; sem achá-lo, o celular ficava sem o ícone.
+        assertEquals("Veritasium", channelNameOf(video(null, "Veritasium  \u00A0  16M  \u00A0  9h ago")))
+        assertEquals("Veritasium · 16M · 9h ago", spacedDots("Veritasium  \u00A0  16M  \u00A0  9h ago").text)
+    }
+
+    @Test
     fun monogramIsTheFirstLetterOrDigit() {
         assertEquals("B", monogramOf("bench notes"))
         assertEquals("3", monogramOf("  3Blue1Brown"))
