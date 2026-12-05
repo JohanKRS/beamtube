@@ -13,6 +13,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -70,6 +72,7 @@ import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Subscriptions
 import androidx.compose.material.icons.outlined.Tune
@@ -120,6 +123,7 @@ import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -1016,104 +1020,164 @@ object TvUi : Screens {
             ) {
                 UserPhoto(user, UserPhotoSize)
             }
+            // Dentro da caixa da foto: o menu abre embaixo dela ([UnderPhoto]).
+            if (open) UserMenu(user, onDismiss = { open = false })
         }
-        if (open) UserMenu(user, onDismiss = { open = false })
     }
 
     /** O tamanho da foto do usuário na linha das abas. */
     private val UserPhotoSize = 34.dp
 
     /**
-     * O menu da foto: o usuário aberto em cima (a foto e o nome), as outras contas, o convidado,
-     * "Add account" e, por último, os Ajustes (1.0.23, pedido do Johan: saíram da fileira de abas).
-     * OK num usuário troca na hora; Voltar fecha.
+     * O menu da foto, embaixo dela e alinhado pela direita, como o do celular (2026-12-05, pedido do
+     * Johan: cada linha tinha um jeito, e o do celular ficou bom). O usuário aberto em cima (a foto e
+     * o nome), um traço, e as linhas todas iguais, as mesmas dos outros menus da TV ([MenuItem]):
+     * a foto ou o ícone do mesmo tamanho e o mesmo texto. Traços separam os canais inscritos (só na
+     * TV, a primeira linha), as outras contas com o convidado e "Add account" e, por último, os
+     * Ajustes (1.0.23). OK num usuário troca na hora; Voltar fecha.
      */
     @Composable
     private fun UserMenu(user: User?, onDismiss: () -> Unit) {
         val accounts by Users.accounts.collectAsStateWithLifecycle()
         val addAccount = LocalAddAccount.current
+        val openChannels = LocalOpenSubscribedChannels.current
+        val openSettings = LocalOpenSettings.current
         val others = remember(accounts, user?.slot, user?.guest) {
             accounts.filter { it.slot != user?.slot } + listOfNotNull(Users.guestUser.takeIf { user?.guest != true })
         }
+        // O convidado não tem os canais inscritos nem os Ajustes ([homeTabs]).
+        val signedIn = user != null && !user.guest
         val first = remember { FocusRequester() }
+        val gap = with(LocalDensity.current) { UserMenuGap.roundToPx() }
+        val maxHeight = LocalConfiguration.current.screenHeightDp.dp - UserMenuRoom
         val dim = sleepDim(tv = true)
-        Dialog(onDismissRequest = onDismiss) {
-            Surface(shape = DialogShape, modifier = Modifier.width(440.dp).sleepDim(dim, DialogShape)) {
-                Column(Modifier.padding(vertical = 20.dp, horizontal = 16.dp)) {
-                    Row(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        UserPhoto(user, 48.dp)
-                        Text(
-                            userName(user),
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(start = 16.dp),
-                        )
-                    }
-                    // Os canais inscritos (pedido do Johan, 2026-11-29): na TV, a primeira linha do menu
-                    // da foto, porque as abas de cima não têm a barra com o nome onde o celular põe o ícone.
-                    val withChannels = user != null && !user.guest
-                    if (withChannels) {
-                        val openChannels = LocalOpenSubscribedChannels.current
-                        SettingsRow(
-                            onClick = {
-                                onDismiss()
-                                openChannels()
-                            },
-                            headlineContent = { Text(stringResource(R.string.subscribed_channels)) },
-                            leadingContent = { Icon(Icons.Outlined.Groups, contentDescription = null, modifier = Modifier.size(32.dp).padding(3.dp)) },
-                            modifier = Modifier.focusRequester(first),
-                        )
-                    }
-                    others.forEachIndexed { index, other ->
-                        SettingsRow(
-                            onClick = {
-                                onDismiss()
-                                AppScope.launch { Users.switchTo(other) }
-                            },
-                            headlineContent = { Text(userName(other), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            supportingContent = if (other.guest) ({ Text(stringResource(R.string.user_guest_desc)) }) else null,
-                            leadingContent = { UserPhoto(other, 32.dp) },
-                            modifier = if (index == 0 && !withChannels) Modifier.focusRequester(first) else Modifier,
-                        )
-                    }
-                    SettingsRow(
-                        onClick = {
-                            onDismiss()
-                            addAccount()
-                        },
-                        headlineContent = { Text("+ " + stringResource(R.string.user_add), color = Look.Fill) },
-                        modifier = if (others.isEmpty() && !withChannels) Modifier.focusRequester(first) else Modifier,
+        Popup(
+            popupPositionProvider = remember(gap) { UnderPhoto(gap) },
+            onDismissRequest = onDismiss,
+            properties = PopupProperties(focusable = true),
+        ) {
+            Column(
+                Modifier.width(UserMenuWidth)
+                    .heightIn(max = maxHeight)
+                    .sleepDim(dim, MenuShape)
+                    // Sem nada passando por baixo: o menu é maior que os outros e fica sobre a grade.
+                    .background(Floating.copy(alpha = 1f), MenuShape)
+                    .border(1.dp, Look.Hairline, MenuShape)
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                // O usuário aberto, em cima, maior; o meio da foto alinhado com o das fotos da lista.
+                Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    UserPhoto(user, UserMenuPhotoSize)
+                    Text(
+                        userName(user),
+                        style = UserMenuNameStyle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 14.dp),
                     )
-                    // O convidado não tem os Ajustes ([homeTabs]).
-                    if (withChannels) {
-                        val openSettings = LocalOpenSettings.current
-                        SettingsRow(
-                            onClick = {
-                                onDismiss()
-                                openSettings()
-                            },
-                            headlineContent = { Text(stringResource(R.string.tab_settings)) },
-                            leadingContent = { Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(32.dp).padding(3.dp)) },
-                        )
+                }
+                UserMenuLine()
+                if (signedIn) {
+                    // Os canais inscritos (pedido do Johan, 2026-11-29): na TV, a primeira linha do
+                    // menu, porque as abas de cima não têm a barra com o nome onde o celular põe o ícone.
+                    UserMenuRow(stringResource(R.string.subscribed_channels), Modifier.focusRequester(first), leading = { UserMenuIcon(Icons.Outlined.Groups) }) {
+                        onDismiss()
+                        openChannels()
+                    }
+                    UserMenuLine()
+                }
+                others.forEachIndexed { index, other ->
+                    UserMenuRow(
+                        userName(other),
+                        if (index == 0 && !signedIn) Modifier.focusRequester(first) else Modifier,
+                        leading = { UserPhoto(other, UserMenuLeadingSize) },
+                    ) {
+                        onDismiss()
+                        AppScope.launch { Users.switchTo(other) }
+                    }
+                }
+                UserMenuRow(
+                    stringResource(R.string.user_add),
+                    if (others.isEmpty() && !signedIn) Modifier.focusRequester(first) else Modifier,
+                    leading = { UserMenuIcon(Icons.Outlined.PersonAdd) },
+                ) {
+                    onDismiss()
+                    addAccount()
+                }
+                if (signedIn) {
+                    UserMenuLine()
+                    UserMenuRow(stringResource(R.string.tab_settings), leading = { UserMenuIcon(Icons.Outlined.Tune) }) {
+                        onDismiss()
+                        openSettings()
                     }
                 }
             }
-            // Dentro do diálogo: a janela dele já existe quando o foco é pedido.
+            // Dentro do popup: a janela dele já existe quando o foco é pedido.
             LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
         }
     }
+
+    /** Uma linha do menu da foto: a de todos os menus da TV, com a foto ou o ícone num lugar de 28 dp. */
+    @Composable
+    private fun UserMenuRow(text: String, modifier: Modifier = Modifier, leading: @Composable () -> Unit, onClick: () -> Unit) {
+        MenuItem(
+            text = text,
+            supporting = null,
+            leading = { Box(Modifier.size(UserMenuLeadingSize), contentAlignment = Alignment.Center) { leading() } },
+            // Mais baixa que o padrão com ícone (56 dp), como as linhas do menu do celular.
+            modifier = modifier.padding(horizontal = 8.dp).height(UserMenuRowHeight),
+            onClick = onClick,
+        )
+    }
+
+    /** Um ícone do menu da foto, na cor do texto mais apagada (escuro com o foco, como o texto). */
+    @Composable
+    private fun UserMenuIcon(icon: ImageVector) {
+        Icon(icon, contentDescription = null, tint = LocalContentColor.current.copy(alpha = 0.75f), modifier = Modifier.size(24.dp))
+    }
+
+    /** O traço entre os grupos do menu da foto, de uma borda à outra, como no celular. */
+    @Composable
+    private fun UserMenuLine() {
+        Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(Look.Outline))
+    }
+
+    /** Põe o menu da foto embaixo dela, alinhado pela direita da foto (no canto da tela, como no celular). */
+    private class UnderPhoto(private val gap: Int) : PopupPositionProvider {
+        override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+            val x = (anchorBounds.right - popupContentSize.width).coerceAtMost(windowSize.width - popupContentSize.width).coerceAtLeast(0)
+            val y = (anchorBounds.bottom + gap).coerceAtMost(windowSize.height - popupContentSize.height).coerceAtLeast(0)
+            return IntOffset(x, y)
+        }
+    }
+
+    private val UserMenuWidth = 300.dp
+    private val UserMenuGap = 12.dp
+
+    /** O que fica de fora da altura do menu: a linha das abas em cima e um respiro embaixo. */
+    private val UserMenuRoom = 96.dp
+    private val UserMenuPhotoSize = 40.dp
+    private val UserMenuLeadingSize = 28.dp
+    private val UserMenuRowHeight = 52.dp
+    private val UserMenuNameStyle = TypeScale.titleLarge.copy(fontSize = 18.sp, lineHeight = 24.sp)
 
     /** O nome de um usuário no menu e nos Ajustes ("Guest" no convidado). */
     @Composable
     private fun userName(user: User?): String =
         if (user == null || user.guest) stringResource(R.string.user_guest) else user.name.orEmpty().ifBlank { "?" }
 
-    /** A foto de um usuário: a da conta (sem foto, a inicial num círculo), ou um boneco no convidado. */
+    /**
+     * A foto de um usuário: a da conta (sem foto, a inicial num círculo), ou um boneco num círculo
+     * contornado no convidado (como no celular; sem o contorno, o círculo sumia no fundo do menu).
+     */
     @Composable
     private fun UserPhoto(user: User?, size: Dp) {
         val name = user?.name.orEmpty()
-        Box(Modifier.size(size).clip(CircleShape).background(if (user == null || user.guest) Look.SurfaceHigh else Look.monogramTone(name)), contentAlignment = Alignment.Center) {
+        val guest = user == null || user.guest
+        val circle = Modifier.size(size).clip(CircleShape)
+        Box(if (guest) circle.background(Look.SurfaceHigh).border(1.dp, Look.Outline, CircleShape) else circle.background(Look.monogramTone(name)), contentAlignment = Alignment.Center) {
             when {
                 user == null || user.guest -> Icon(Icons.Outlined.Person, contentDescription = null, tint = Look.Sub, modifier = Modifier.size(size * 0.62f))
                 user.photo != null -> AsyncImage(model = user.photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
