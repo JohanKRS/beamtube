@@ -212,6 +212,7 @@ import ytslim.ui.Backgrounds
 import ytslim.ui.FeedViewModel
 import ytslim.ui.HistoryViewModel
 import ytslim.ui.MusicViewModel
+import ytslim.ui.rememberFullRows
 import ytslim.ui.HomeTab
 import ytslim.ui.LightSlit
 import ytslim.ui.LocalAddAccount
@@ -1523,23 +1524,29 @@ object TvUi : Screens {
                     }
                 }
             } else {
-                // Antes de buscar, os clipes do Histórico, sem título nem texto (pedido do Johan, 2026-12-03).
-                MusicGrid(shelf.fromHistory.orEmpty(), onNearEnd = {}, onPlay, onOpenChannel)
+                // Antes de buscar, os clipes do histórico, sem título nem texto (pedido do Johan, 2026-12-03),
+                // até fechar a última linha inteira (2026-12-11).
+                MusicGrid(shelf.fromHistory.orEmpty(), onNearEnd = {}, onPlay, onOpenChannel, fullRows = true)
             }
         }
     }
 
-    /** Os clipes da Music em quatro colunas, com o [header] em cima. */
+    /**
+     * Os clipes da Music em quatro colunas, com o [header] em cima. [fullRows]: o histórico, que
+     * vai até a última linha inteira ([MusicShelf.fullRows], 48 na TV).
+     */
     @Composable
     private fun MusicGrid(
         videos: List<Video>,
         onNearEnd: () -> Unit,
         onPlay: (Video) -> Unit,
         onOpenChannel: (Channel) -> Unit,
+        fullRows: Boolean = false,
         header: LazyGridScope.() -> Unit = {},
     ) {
         val grid = rememberLazyGridState()
-        NearEnd(grid, videos.size, onNearEnd)
+        val shown = if (fullRows) rememberFullRows(grid, videos) else videos
+        NearEnd(grid, shown.size, onNearEnd)
         val savedIds = SavedVideos.ids.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
         LazyVerticalGrid(
@@ -1551,7 +1558,7 @@ object TvUi : Screens {
             modifier = Modifier.focusRestorer(),
         ) {
             header()
-            items(videos, key = { it.id }, contentType = { "video" }) { video ->
+            items(shown, key = { it.id }, contentType = { "video" }) { video ->
                 VideoCard(video, savedIds = savedIds, scope = scope, onOpenChannel = onOpenChannel) { onPlay(video) }
             }
         }
