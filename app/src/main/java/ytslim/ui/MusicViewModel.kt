@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -68,12 +69,14 @@ class MusicViewModel private constructor(preset: Pair<Shelf, UiState<Results>?>?
     private val _results = MutableStateFlow<UiState<Results>?>(null)
     val results: StateFlow<UiState<Results>?> = _results.asStateFlow()
 
+    /** A última busca pedida pela pessoa (tecla de busca ou sugestão), e não a que veio sozinha ([type]). */
+    private var asked: String? = null
+
     val suggestions: StateFlow<List<String>> = _query
         .debounce(250)
         .distinctUntilChanged()
         .mapLatest { text ->
-            val done = (_results.value as? UiState.Ready)?.data?.query
-            if (text.isBlank() || text == done) emptyList() else runCatching { SearchRepository.suggestions(text) }.getOrDefault(emptyList())
+            if (text.isBlank() || text == asked) emptyList() else runCatching { SearchRepository.suggestions(text) }.getOrDefault(emptyList())
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -86,11 +89,20 @@ class MusicViewModel private constructor(preset: Pair<Shelf, UiState<Results>?>?
     private var blocked = ContentFilters()
     private var job: Job? = null
 
+    /** A busca que espera a pausa depois da última tecla ([type]). */
+    private var liveJob: Job? = null
+
+    /** A busca em curso é a que veio sozinha. */
+    private var live = false
+
     init {
         if (preset != null) {
             _shelf.value = preset.first
             _results.value = preset.second
-            (preset.second as? UiState.Ready)?.let { _query.value = it.data.query }
+            (preset.second as? UiState.Ready)?.let {
+                asked = it.data.query
+                _query.value = it.data.query
+            }
         } else {
             viewModelScope.launch { MusicHistory.load() }
             // Os clipes da rádio mudam enquanto o player está na frente: a lista volta já com eles.
@@ -147,16 +159,54 @@ class MusicViewModel private constructor(preset: Pair<Shelf, UiState<Results>?>?
 
     fun clear() {
         job?.cancel()
+        liveJob?.cancel()
         lastPage = null
         _results.value = null
+    }
+
+    /**
+     * O texto mudou no teclado da TV: os clipes vêm sozinhos, uma pausa depois da última tecla, como
+     * na Busca ([SearchViewModel.type]). Os que estão na tela ficam até os novos chegarem.
+     */
+    fun type(text: String) {
+        _query.value = text
+        liveJob?.cancel()
+        val query = text.trim()
+        if (query.isEmpty()) {
+            clear()
+            return
+        }
+        if (query.length < LiveSearch.MIN_CHARS) return
+        liveJob = viewModelScope.launch {
+            delay(LiveSearch.PAUSE_MS)
+            if ((_results.value as? UiState.Ready)?.data?.query == query) return@launch
+            run(query, live = true)
+        }
+    }
+
+    /** O foco entrou nos clipes: o que está na tela não troca mais por baixo do foco. */
+    fun settle() {
+        liveJob?.cancel()
+        if (live && _results.value is UiState.Ready) {
+            job?.cancel()
+            live = false
+        }
     }
 
     fun search(text: String = _query.value) {
         val query = text.trim()
         if (query.isEmpty()) return
         _query.value = query
+        asked = query
+        liveJob?.cancel()
+        run(query, live = false)
+    }
+
+    private fun run(query: String, live: Boolean) {
         job?.cancel()
-        _results.value = UiState.Loading
+        this.live = live
+        val before = _results.value as? UiState.Ready
+        if (!live || before == null) _results.value = UiState.Loading
         job = viewModelScope.launch {
             _results.value = runCatching { SearchRepository.search(query, FILTERS) to SettingsRepository.settings.first().filters }.fold(
                 { (page, filters) ->
@@ -164,8 +214,9 @@ class MusicViewModel private constructor(preset: Pair<Shelf, UiState<Results>?>?
                     blocked = filters
                     UiState.Ready(Results(query, videosOf(page, emptySet()), page.hasMore, loadingMore = false))
                 },
-                { UiState.Error(it.toMessage()) },
+                { if (live && before != null) before else UiState.Error(it.toMessage()) },
             )
+            this@MusicViewModel.live = false
         }
     }
 

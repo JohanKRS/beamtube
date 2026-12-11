@@ -51,6 +51,10 @@
     <string name="search_clear">Limpar</string>
     <string name="search_recent">Buscas recentes</string>
     <string name="search_recent_clear">Apagar buscas recentes</string>
+    <!-- O teclado da Busca na TV (2026-12-11). -->
+    <string name="keyboard_space">Espaço</string>
+    <string name="keyboard_delete">Apagar</string>
+    <string name="keyboard_clear">Limpar</string>
     <string name="search_empty">Nenhum resultado.</string>
     <string name="search_live">AO VIVO</string>
     <string name="search_filter_date">Data de envio</string>
