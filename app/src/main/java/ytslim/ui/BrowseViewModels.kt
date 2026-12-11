@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -261,7 +262,14 @@ class HistoryViewModel : VideoListViewModel("history", { LibraryRepository.histo
 
 /** Busca com filtros. Shorts e canais bloqueados ficam de fora; lives aparecem (só aqui). */
 @OptIn(FlowPreview::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class SearchViewModel : ViewModel() {
+class SearchViewModel private constructor(private val preset: Preset?) : ViewModel() {
+    constructor() : this(null)
+
+    /** Para as fotos de tela: o texto, as sugestões e os resultados já prontos, sem rede. */
+    internal constructor(query: String, suggestions: List<String>, results: Results) : this(Preset(query, suggestions, results))
+
+    internal class Preset(val query: String, val suggestions: List<String>, val results: Results)
+
     @Immutable
     data class Results(val query: String, val items: List<SearchItem>, val hasMore: Boolean, val loadingMore: Boolean)
 
@@ -287,17 +295,32 @@ class SearchViewModel : ViewModel() {
     private fun shown(items: List<SearchItem>, content: ContentFilters, filters: SearchFilters) =
         items.filter { it.isAllowed(content, filters.duration) }
 
-    /** Sugestões do YouTube para o texto digitado (somem quando a busca é feita). */
-    val suggestions: StateFlow<List<String>> = _query
+    /**
+     * A última busca pedida pela pessoa (a tecla de busca, uma sugestão, uma busca recente), e não a
+     * que o app fez sozinho enquanto ela digitava na TV ([type]).
+     */
+    private var asked: String? = null
+
+    /** Sugestões do YouTube para o texto digitado (somem quando a busca é pedida). */
+    val suggestions: StateFlow<List<String>> = if (preset != null) MutableStateFlow(preset.suggestions) else _query
         .debounce(250)
         .distinctUntilChanged()
         .mapLatest { text ->
-            val done = (raw.value as? UiState.Ready)?.data?.query
-            if (text.isBlank() || text == done) emptyList() else SearchRepository.suggestions(text)
+            if (text.isBlank() || text == asked) emptyList() else SearchRepository.suggestions(text)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    init {
+        if (preset != null) {
+            _query.value = preset.query
+            raw.value = UiState.Ready(preset.results)
+        }
+    }
+
     private var job: Job? = null
+
+    /** A busca que o app faz sozinho enquanto a pessoa digita na TV ([type]), esperando a pausa. */
+    private var liveJob: Job? = null
 
     /** O usuário desta busca (os ViewModels são de cada usuário, [UserStores]). */
     private val slot = Users.slot
@@ -332,27 +355,97 @@ class SearchViewModel : ViewModel() {
         _query.value = text
     }
 
-    fun search(text: String = _query.value) {
+    /**
+     * O texto mudou no teclado da TV: os resultados vêm sozinhos, uma pausa depois da última tecla
+     * (pedido do Johan, 2026-12-11: "no momento que aparecer ali ... eu já posso clicar direto no
+     * vídeo"). Os resultados que estão na tela ficam até os novos chegarem, sem piscar o carregando,
+     * e a busca só entra nas recentes quando a pessoa abre um resultado ([keep]). Sem texto, a tela
+     * volta para as buscas recentes.
+     */
+    fun type(text: String) {
+        _query.value = text
+        liveJob?.cancel()
         val query = text.trim()
-        if (query.isEmpty()) return
-        _query.value = query
+        if (query.isEmpty()) {
+            job?.cancel()
+            lastPage = null
+            raw.value = null
+            return
+        }
+        if (query.length < LiveSearch.MIN_CHARS) return
+        liveJob = viewModelScope.launch {
+            delay(LiveSearch.PAUSE_MS)
+            if ((raw.value as? UiState.Ready)?.data?.query == query) return@launch
+            run(query, live = true)
+        }
+    }
+
+    /**
+     * O foco entrou nos resultados: o que está na tela não troca mais por baixo do foco (a busca que
+     * esperava a pausa, ou estava a caminho, fica para a próxima tecla).
+     */
+    fun settle() {
+        liveJob?.cancel()
+        if (live && raw.value is UiState.Ready) {
+            job?.cancel()
+            live = false
+        }
+    }
+
+    /** A pessoa abriu um resultado da busca que o app fez sozinho: ela entra nas buscas recentes. */
+    fun keep() {
+        val query = (raw.value as? UiState.Ready)?.data?.query ?: return
+        remember(query)
+    }
+
+    private fun remember(query: String) {
         if (recentStep != 0 && !Users.isGuest) {
             val recent = RecentSearches.added(_recent.value, query)
             _recent.value = recent
             if (recentStep == 2) AppScope.launch { RecentSearches.save(slot, recent) }
         }
+    }
+
+    /** A busca em curso é a que o app fez sozinho ([type]). */
+    private var live = false
+
+    /** Os resultados na tela vieram da busca que o app fez sozinho, com este texto. */
+    private var liveShown: String? = null
+
+    fun search(text: String = _query.value) {
+        val query = text.trim()
+        if (query.isEmpty()) return
+        _query.value = query
+        asked = query
+        remember(query)
+        liveJob?.cancel()
+        // Os resultados deste texto já estão na tela: não busca de novo.
+        if (query == liveShown && !live) return
+        run(query, live = false)
+    }
+
+    /**
+     * Busca [query]. Na busca que o app faz sozinho ([live]), os resultados que estão na tela ficam
+     * até os novos chegarem, e um erro não apaga os que estão lá.
+     */
+    private fun run(query: String, live: Boolean) {
         job?.cancel()
+        this.live = live
+        liveShown = null
         autoPages = 0
-        raw.value = UiState.Loading
+        val before = raw.value as? UiState.Ready
+        if (!live || before == null) raw.value = UiState.Loading
         val filters = _filters.value
         job = viewModelScope.launch {
             raw.value = runCatching { SearchRepository.search(query, filters) }.fold(
                 { page ->
                     lastPage = page
+                    if (live) liveShown = query
                     UiState.Ready(Results(query, SearchOrder.ordered(page.items.distinctBy { it.key }, filters.sort), page.hasMore, loadingMore = false))
                 },
-                { UiState.Error(it.toMessage()) },
+                { if (live && before != null) before else UiState.Error(it.toMessage()) },
             )
+            this@SearchViewModel.live = false
             fillScreen()
         }
     }
@@ -360,6 +453,7 @@ class SearchViewModel : ViewModel() {
     fun setFilters(filters: SearchFilters) {
         if (filters == _filters.value) return
         _filters.value = filters
+        liveShown = null
         (raw.value as? UiState.Ready)?.data?.query?.let { search(it) }
     }
 
@@ -409,6 +503,15 @@ class SearchViewModel : ViewModel() {
         const val MIN_ON_SCREEN = 12
         const val MAX_AUTO_PAGES = 5
     }
+}
+
+/** A busca que vem sozinha enquanto a pessoa digita no teclado da TV (Busca e Music, 2026-12-11). */
+internal object LiveSearch {
+    /** A pausa depois da última tecla antes de buscar: a seta até a próxima letra costuma levar mais que isso. */
+    const val PAUSE_MS = 700L
+
+    /** Com uma letra só, os resultados não dizem nada: busca a partir da segunda. */
+    const val MIN_CHARS = 2
 }
 
 /** Página do canal: vídeos (paginados), playlists, a inscrição e o bloqueio do canal. */

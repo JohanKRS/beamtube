@@ -54,6 +54,10 @@
     <string name="search_clear">Clear</string>
     <string name="search_recent">Recent searches</string>
     <string name="search_recent_clear">Clear recent searches</string>
+    <!-- O teclado da Busca na TV (2026-12-11). -->
+    <string name="keyboard_space">Space</string>
+    <string name="keyboard_delete">Delete</string>
+    <string name="keyboard_clear">Clear</string>
     <string name="search_empty">No results.</string>
     <string name="search_live">LIVE</string>
     <string name="search_filter_date">Upload date</string>
