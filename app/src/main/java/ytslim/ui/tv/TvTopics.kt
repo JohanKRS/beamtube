@@ -83,6 +83,19 @@ internal fun TvTopics(vm: TopicsViewModel, firstRun: Boolean, onDone: () -> Unit
         Spacer(Modifier.height(20.dp - ChipFocusRoom))
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
             if (state.loaded) {
+                val selectedColors = ButtonDefaults.colors(
+                    containerColor = Look.Fill,
+                    contentColor = Look.OnGlow,
+                    focusedContainerColor = Look.Text,
+                    focusedContentColor = Look.Ground,
+                )
+                val unselectedColors = ButtonDefaults.colors(
+                    containerColor = Look.Surface,
+                    contentColor = Look.Text,
+                    focusedContainerColor = Look.Text,
+                    focusedContentColor = Look.Ground,
+                )
+                val toggle = remember(vm) { vm::toggle }
                 // Cada linha vai até a borda direita, menos a última (ver JustifiedFlow).
                 JustifiedFlow(
                     spacing = 10.dp,
@@ -93,29 +106,13 @@ internal fun TvTopics(vm: TopicsViewModel, firstRun: Boolean, onDone: () -> Unit
                 ) {
                     state.shown.forEachIndexed { index, topic ->
                         val selected = topic in state.chosen
-                        // A mesma largura marcado ou não: sem o visto, o espaço dele fica dos dois lados do
-                        // nome. Assim marcar não empurra as outras sugestões para a linha de baixo.
-                        val side = if (selected) ChipPadding else ChipPadding + (CheckSize + CheckGap) / 2
-                        Button(
-                            onClick = { vm.toggle(topic) },
+                        TvTopicChip(
+                            label = stringResource(topic.label),
+                            selected = selected,
+                            colors = if (selected) selectedColors else unselectedColors,
                             modifier = if (index == 0) Modifier.focusRequester(firstChip) else Modifier,
-                            colors = ButtonDefaults.colors(
-                                containerColor = if (selected) Look.Fill else Look.Surface,
-                                contentColor = if (selected) Look.OnGlow else Look.Text,
-                                focusedContainerColor = Look.Text,
-                                focusedContentColor = Look.Ground,
-                            ),
-                            contentPadding = PaddingValues(horizontal = side, vertical = 8.dp),
-                        ) {
-                            // No meio do botão, que pode estar mais largo que o nome (a linha vai até a borda).
-                            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                                if (selected) {
-                                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(CheckSize))
-                                    Spacer(Modifier.width(CheckGap))
-                                }
-                                Text(stringResource(topic.label), style = MaterialTheme.typography.labelLarge)
-                            }
-                        }
+                            onClick = { toggle(topic) },
+                        )
                     }
                 }
             }
@@ -140,6 +137,35 @@ internal fun TvTopics(vm: TopicsViewModel, firstRun: Boolean, onDone: () -> Unit
             ) {
                 Text(stringResource(if (more) R.string.topics_next else R.string.topics_done))
             }
+        }
+    }
+}
+
+private val SelectedChipPadding = PaddingValues(horizontal = ChipPadding, vertical = 8.dp)
+private val UnselectedChipPadding = PaddingValues(horizontal = ChipPadding + (CheckSize + CheckGap) / 2, vertical = 8.dp)
+
+/** A mesma largura marcado ou não: sem o visto, o espaço dele fica dos dois lados do nome. */
+@Composable
+private fun TvTopicChip(
+    label: String,
+    selected: Boolean,
+    colors: androidx.tv.material3.ButtonColors,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+        colors = colors,
+        contentPadding = if (selected) SelectedChipPadding else UnselectedChipPadding,
+    ) {
+        // No meio do botão, que pode estar mais largo que o nome (a linha vai até a borda).
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            if (selected) {
+                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(CheckSize))
+                Spacer(Modifier.width(CheckGap))
+            }
+            Text(label, style = MaterialTheme.typography.labelLarge)
         }
     }
 }

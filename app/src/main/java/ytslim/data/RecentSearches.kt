@@ -33,7 +33,12 @@ object RecentSearches {
         if (Users.isGuest) return@withContext
         runCatching {
             val target = file(slot)
-            if (searches.isEmpty()) target.delete() else target.writeText(searches.joinToString("\n"))
+            if (searches.isEmpty()) {
+                target.delete()
+            } else {
+                target.parentFile?.let { if (!it.exists()) it.mkdirs() }
+                target.writeText(searches.joinToString("\n"))
+            }
         }
     }
 

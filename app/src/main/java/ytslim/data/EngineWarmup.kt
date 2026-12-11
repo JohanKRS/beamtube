@@ -56,9 +56,9 @@ object EngineWarmup {
         override fun solver(client: Any) = EngineWarm.solver(client)
     }
 
-    /** Prepara o que faltar, por trás, daqui a [delayMs]. Chamado de novo enquanto ainda roda, não faz nada. */
-    fun start(scope: CoroutineScope = AppScope, delayMs: Long = 0L) {
-        if (job?.isActive == true) return
+    /** Prepara o que faltar, por trás, daqui a [delayMs]. Com [force], reinicia se já havia outro em curso (troca de conta). */
+    fun start(scope: CoroutineScope = AppScope, delayMs: Long = 0L, force: Boolean = false) {
+        if (force) job?.cancel() else if (job?.isActive == true) return
         job = scope.launch {
             if (delayMs > 0) delay(delayMs)
             io { Log.i(TAG, "engine warm-up: " + run(EngineParts)) }

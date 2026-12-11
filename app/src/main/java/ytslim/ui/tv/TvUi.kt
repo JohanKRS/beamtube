@@ -83,6 +83,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
@@ -158,6 +159,8 @@ import androidx.tv.material3.Border
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
+import androidx.tv.material3.CardBorder
+import androidx.tv.material3.CardColors
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
@@ -181,6 +184,7 @@ import androidx.tv.material3.Typography
 import androidx.tv.material3.darkColorScheme
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import ytslim.R
 import ytslim.data.AppIcon
@@ -225,7 +229,6 @@ import ytslim.ui.LocalSession
 import ytslim.ui.homeTabs
 import ytslim.ui.monogramOf
 import ytslim.ui.ListTop
-import ytslim.ui.MetaLine
 import ytslim.ui.channelNameOf
 import ytslim.ui.metaAfterChannel
 import ytslim.ui.AppLanguage
@@ -393,12 +396,21 @@ private val GlowCardShape = CardDefaults.shape(ThumbShape)
 private val GlowCardScale = CardDefaults.scale(focusedScale = 1.06f)
 private val CircleCardShape = CardDefaults.shape(CircleShape)
 private val UserCardScale = CardDefaults.scale(focusedScale = 1.12f)
+private val ThumbRatioModifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+
+/** Cores e contorno do [TvUi.GlowCard] cacheados por tema, evitando alocação por card na rolagem. */
+@androidx.compose.runtime.Immutable
+private class GlowCardStyle(val colors: CardColors, val border: CardBorder)
+
+private val LocalGlowCardStyle = compositionLocalOf<GlowCardStyle?> { null }
+
 /** A aba aberta de cima, sem o foco nas abas: o creme do texto um pouco apagado (o foco a clareia). */
 private val OpenTabRest = Color(0xFFC4C1B8)
 private val TitleBarStyle = TypeScale.titleLarge.copy(fontSize = 22.sp, letterSpacing = (-0.2).sp)
 private val ChannelTabLabels = listOf(R.string.channel_videos, R.string.channel_playlists, R.string.channel_channels)
 
 /** Interface da Android TV: D-pad, foco visível e cards maiores (Compose for TV). */
+@Stable
 object TvUi : Screens {
     private const val TAG = "BeamTube"
     private val OkKeys = setOf(android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)
@@ -426,15 +438,21 @@ object TvUi : Screens {
 
     @Composable
     override fun Theme(content: @Composable () -> Unit) {
+        val cardColors = CardDefaults.colors(containerColor = Look.Surface)
+        val focusedBorder = remember(Look.accent) { Border(BorderStroke(3.dp, Look.GlowSoft), shape = ThumbShape) }
+        val cardBorder = CardDefaults.border(focusedBorder = focusedBorder)
+        val cardStyle = remember(cardColors, cardBorder) { GlowCardStyle(cardColors, cardBorder) }
         MaterialTheme(colorScheme = remember(Look.accent, Look.tones) { colors() }, typography = Type) {
-            Surface(modifier = Modifier.fillMaxSize(), shape = RectangleShape) { content() }
+            CompositionLocalProvider(LocalGlowCardStyle provides cardStyle) {
+                Surface(modifier = Modifier.fillMaxSize(), shape = RectangleShape) { content() }
+            }
         }
     }
 
     @Composable
     override fun NoticePill(notice: Notice?) {
-        var shown by remember { mutableStateOf(notice) }
-        if (notice != null) shown = notice
+        val shown = remember { arrayOfNulls<Notice>(1) }
+        if (notice != null) shown[0] = notice
         Box(Modifier.fillMaxSize().padding(bottom = 28.dp), contentAlignment = Alignment.BottomCenter) {
             AnimatedVisibility(
                 visible = notice != null,
@@ -442,7 +460,7 @@ object TvUi : Screens {
                 exit = fadeOut() + slideOutVertically { it / 2 },
             ) {
                 Text(
-                    shown?.text.orEmpty(),
+                    shown[0]?.text.orEmpty(),
                     style = MaterialTheme.typography.titleMedium,
                     color = Look.Text,
                     modifier = Modifier.background(Floating, PillShape)
@@ -556,7 +574,7 @@ object TvUi : Screens {
     @Composable
     override fun Home(tab: HomeTab, onTab: (HomeTab) -> Unit, onReload: (HomeTab) -> Unit, content: @Composable (HomeTab) -> Unit) {
         val initialFocus = rememberSaveable(LocalSession.current) { mutableStateOf(tab == HomeTab.SUBSCRIPTIONS) }
-        var tabsFocused by remember { mutableStateOf(false) }
+        val tabsFocused = remember { mutableStateOf(false) }
         // OK na aba aberta recarrega a lista dela (1.0.6, pedido do Johan: "quando tiver em cima da
         // aba e apertar OK, recarrega"; até a 1.0.5 só segurando o OK). Conta só o OK que desceu
         // nesta aba: a subida de um OK apertado em outro lugar (no launcher, ao abrir o app) não
@@ -568,7 +586,8 @@ object TvUi : Screens {
         val allowed = remember { homeTabs() }
         val tabs = remember(allowed) { allTabs.filter { it.first in allowed } }
         val tabIds = remember(tabs) { tabs.map { it.first } }
-        val labels = tabs.map { stringResource(it.second) }
+        val rawLabels = tabs.map { stringResource(it.second) }
+        val labels = remember(rawLabels) { rawLabels }
         val selectedIndex = tabIds.indexOf(tab)
         // Voltar nunca fecha o app fora do início (pedido do Johan, 2026-11-29): de dentro do
         // conteúdo vai para as abas (ou o menu lateral); numa aba que não é a do início, volta para
@@ -581,14 +600,7 @@ object TvUi : Screens {
             return
         }
         val homeFocus = remember { FocusRequester() }
-        BackHandler(enabled = !tabsFocused || tab != homeTab) {
-            if (tabsFocused) {
-                onTab(homeTab)
-                runCatching { homeFocus.requestFocus() }
-            } else {
-                runCatching { selectedTab.requestFocus() }
-            }
-        }
+        HomeBackHandler(tabsFocused, tab, homeTab, onTab, homeFocus, selectedTab)
         // Cada aba leva o foco da aba aberta e, a do início, o do voltar.
         val tabFocus = { item: HomeTab ->
             (if (item == tab) Modifier.focusRequester(selectedTab) else Modifier)
@@ -607,7 +619,7 @@ object TvUi : Screens {
                     tabs = tabIds,
                     labels = labels,
                     itemModifier = { item -> tabFocus(item).reloadsOnOk(item, pressedTab, onReload) },
-                    modifier = Modifier.onFocusChanged { tabsFocused = it.hasFocus }.sideEntersAt(selectedTab)
+                    modifier = Modifier.onFocusChanged { tabsFocused.value = it.hasFocus }.sideEntersAt(selectedTab)
                         .oneTabPerPress(android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN),
                 )
             }
@@ -622,11 +634,23 @@ object TvUi : Screens {
                   // 22sp grande demais). O logotipo fica à esquerda e as abas, encostadas à direita (pedido dele
                   // do mesmo dia): o nome da última aba termina na linha da borda direita dos cards.
                   // A Busca é só a lupa: fora da conta dos nomes, entra como uma aba de ícone.
-                  val textLabels = labels.filterIndexed { index, _ -> tabIds[index] !in iconTabs }
-                  LogoAndTabs(textLabels, icons = tabIds.count { it in iconTabs }, logo = { Wordmark(LogoSize.toFixedSp()) }, trailing = { UserButton(Modifier.photoFocus(selectedTab, side = false)) }) { labelSize ->
+                  val textLabels = remember(labels, tabIds) { labels.filterIndexed { index, _ -> tabIds[index] !in iconTabs } }
+                  val iconCount = remember(tabIds) { tabIds.count { it in iconTabs } }
+                  // A aba aberta sem foco fica um pouco apagada, e o foco a clareia (2026-12-11,
+                  // conferindo o pedido do Johan do foco com um tom diferente): no branco com
+                  // vermelho, no vermelho e no prata com vermelho, o creme da aba aberta e o
+                  // claro do foco eram quase o mesmo, e não se via o foco chegar às abas.
+                  val tabColors = TabDefaults.underlinedIndicatorTabColors(
+                      contentColor = Look.Sub,
+                      inactiveContentColor = Look.Sub,
+                      selectedContentColor = OpenTabRest,
+                      focusedContentColor = Look.GlowSoft,
+                      focusedSelectedContentColor = Look.GlowSoft,
+                  )
+                  LogoAndTabs(textLabels, icons = iconCount, logo = { Wordmark(LogoSize.toFixedSp()) }, trailing = { UserButton(Modifier.photoFocus(selectedTab, side = false)) }) { labelSize ->
                     TabRow(
                         selectedTabIndex = selectedIndex,
-                        modifier = Modifier.onFocusChanged { tabsFocused = it.hasFocus }.entersAt(selectedTab)
+                        modifier = Modifier.onFocusChanged { tabsFocused.value = it.hasFocus }.entersAt(selectedTab)
                             .oneTabPerPress(android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT),
                         separator = { Spacer(Modifier.width(TabSeparator)) },
                         // A lupa não ganha a fresta embaixo (pedido do Johan: nela, a fresta fica do tamanho
@@ -640,17 +664,7 @@ object TvUi : Screens {
                                 selected = item == tab,
                                 onFocus = { onTab(item) },
                                 onClick = { onTab(item) },
-                                // A aba aberta sem foco fica um pouco apagada, e o foco a clareia (2026-12-11,
-                                // conferindo o pedido do Johan do foco com um tom diferente): no branco com
-                                // vermelho, no vermelho e no prata com vermelho, o creme da aba aberta e o
-                                // claro do foco eram quase o mesmo, e não se via o foco chegar às abas.
-                                colors = TabDefaults.underlinedIndicatorTabColors(
-                                    contentColor = Look.Sub,
-                                    inactiveContentColor = Look.Sub,
-                                    selectedContentColor = OpenTabRest,
-                                    focusedContentColor = Look.GlowSoft,
-                                    focusedSelectedContentColor = Look.GlowSoft,
-                                ),
+                                colors = tabColors,
                                 modifier = tabFocus(item).reloadsOnOk(item, pressedTab, onReload),
                             ) {
                                 if (item in iconTabs) {
@@ -672,6 +686,27 @@ object TvUi : Screens {
                     // listas das abas), que também segura o card composto enquanto o foco está fora.
                     Box(Modifier.fillMaxSize().focusRestorer().focusGroup()) { content(tab) }
                 }
+            }
+        }
+    }
+
+    /** Isola a leitura de [tabsFocused] para mudar foco entre abas e grade não recompor [Home] nem [LogoAndTabs]. */
+    @Composable
+    private fun HomeBackHandler(
+        tabsFocused: State<Boolean>,
+        tab: HomeTab,
+        homeTab: HomeTab,
+        onTab: (HomeTab) -> Unit,
+        homeFocus: FocusRequester,
+        selectedTab: FocusRequester,
+    ) {
+        val focused = tabsFocused.value
+        BackHandler(enabled = !focused || tab != homeTab) {
+            if (focused) {
+                onTab(homeTab)
+                runCatching { homeFocus.requestFocus() }
+            } else {
+                runCatching { selectedTab.requestFocus() }
             }
         }
     }
@@ -1280,11 +1315,11 @@ object TvUi : Screens {
 
     @Composable
     private fun ExploreChannels(channels: List<Channel>, onOpen: (Channel) -> Unit, modifier: Modifier) {
-        var focused by remember { mutableStateOf<String?>(null) }
+        val focused = remember { mutableStateOf<String?>(null) }
         BoxWithConstraints(modifier.height(ExploreAvatarSize)) {
             // Sobra espaço para o nome do canal com foco depois da última foto.
             val fit = ((maxWidth - ExploreNameRoom + ExploreAvatarGap) / (ExploreAvatarSize + ExploreAvatarGap)).toInt().coerceAtLeast(0)
-            val shown = if (channels.size > fit) channels.subList(0, fit) else channels
+            val shown = remember(channels, fit) { if (channels.size > fit) channels.subList(0, fit) else channels }
             Row(
                 Modifier.fillMaxHeight(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1293,21 +1328,28 @@ object TvUi : Screens {
                 shown.forEach { channel ->
                     key(channel.id) {
                         ExploreAvatar(channel, onClick = { onOpen(channel) }) { has ->
-                            if (has) focused = channel.id else if (focused == channel.id) focused = null
+                            if (has) focused.value = channel.id else if (focused.value == channel.id) focused.value = null
                         }
                     }
                 }
-                shown.firstOrNull { it.id == focused }?.let { channel ->
-                    Text(
-                        channel.title,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Look.Text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 4.dp),
-                    )
-                }
+                FocusedChannelName(shown, focused)
             }
+        }
+    }
+
+    /** Isola o nome do canal com foco para mover o D-pad entre avatares não recompor todas as fotos. */
+    @Composable
+    private fun FocusedChannelName(channels: List<Channel>, focused: State<String?>) {
+        val id = focused.value ?: return
+        channels.firstOrNull { it.id == id }?.let { channel ->
+            Text(
+                channel.title,
+                style = MaterialTheme.typography.labelLarge,
+                color = Look.Text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 4.dp),
+            )
         }
     }
 
@@ -1386,46 +1428,61 @@ object TvUi : Screens {
         onOpenChannel: (Channel) -> Unit,
         onOpenPlaylist: (Playlist) -> Unit,
     ) {
-        val filters by vm.filters.collectAsStateWithLifecycle()
-        val results by vm.results.collectAsStateWithLifecycle()
-        val suggestions by vm.suggestions.collectAsStateWithLifecycle()
-        val recent by vm.recent.collectAsStateWithLifecycle()
         LaunchedEffect(vm) { vm.loadRecent() }
-        val choices = remember(filters) { searchFilterChoices(filters) }
-        var text by rememberSaveable { mutableStateOf(vm.query.value) }
-        val type = { value: String ->
-            text = value
-            vm.type(value)
+        val text = rememberSaveable { mutableStateOf(vm.query.value) }
+        val onKey = remember(vm) {
+            { cap: TvKeyboard.Cap ->
+                val next = TvKeyboard.apply(text.value, cap)
+                text.value = next
+                vm.type(next)
+            }
         }
-        val submit = { query: String ->
-            text = query
-            vm.search(query)
+        val submit = remember(vm) {
+            { query: String ->
+                text.value = query
+                vm.search(query)
+            }
         }
         val keys = remember { FocusRequester() }
         // Abrir um resultado da busca que veio sozinha a guarda nas buscas recentes.
-        val play = { video: Video -> vm.keep(); onPlay(video) }
-        val channel = { c: Channel -> vm.keep(); onOpenChannel(c) }
-        val playlist = { p: Playlist -> vm.keep(); onOpenPlaylist(p) }
-        val shown = results
-        val found: @Composable (Int) -> Unit = { columns ->
-            if (shown != null) {
-                Loadable(shown, onRetry = { vm.search(text) }) { data ->
-                    SearchResults(data, vm::loadMore, play, channel, playlist, columns)
-                }
-            } else if (text.isBlank() && recent.isNotEmpty()) {
-                RecentSearchList(recent, onSearch = submit, onClear = vm::clearRecent)
-            }
-        }
+        val play = remember(vm, onPlay) { { video: Video -> vm.keep(); onPlay(video) } }
+        val channel = remember(vm, onOpenChannel) { { c: Channel -> vm.keep(); onOpenChannel(c) } }
+        val playlist = remember(vm, onOpenPlaylist) { { p: Playlist -> vm.keep(); onOpenPlaylist(p) } }
 
         // O teclado à esquerda, as sugestões embaixo dele e os resultados à direita (opção A, escolhida
         // pelo Johan em 2026-12-11; a B era o teclado do celular numa faixa em cima).
         Row(Modifier.fillMaxSize().downEntersKeys(keys)) {
-            SearchKeyboard(text, stringResource(R.string.search_hint), suggestions, keys, onType = type, onSuggestion = submit)
+            SearchKeyboard(text, stringResource(R.string.search_hint), vm.suggestions, keys, onKey = onKey, onSuggestion = submit)
             Spacer(Modifier.width(32.dp))
-            Column(Modifier.weight(1f).onFocusChanged { if (it.hasFocus) vm.settle() }) {
-                FilterButtons(choices, onChange = vm::setFilters)
-                Spacer(Modifier.height(14.dp))
-                found(3)
+            SearchResultsPane(vm, text, play, channel, playlist, submit, Modifier.weight(1f))
+        }
+    }
+
+    /** Isola filtros, recentes e resultados da Busca para digitar no teclado não recompor a grade (nem vice-versa). */
+    @Composable
+    private fun SearchResultsPane(
+        vm: SearchViewModel,
+        text: State<String>,
+        onPlay: (Video) -> Unit,
+        onOpenChannel: (Channel) -> Unit,
+        onOpenPlaylist: (Playlist) -> Unit,
+        onSearch: (String) -> Unit,
+        modifier: Modifier,
+    ) {
+        val filters by vm.filters.collectAsStateWithLifecycle()
+        val results by vm.results.collectAsStateWithLifecycle()
+        val recent by vm.recent.collectAsStateWithLifecycle()
+        val choices = remember(filters) { searchFilterChoices(filters) }
+        Column(modifier.onFocusChanged { if (it.hasFocus) vm.settle() }) {
+            FilterButtons(choices, onChange = vm::setFilters)
+            Spacer(Modifier.height(14.dp))
+            val shown = results
+            if (shown != null) {
+                Loadable(shown, onRetry = { vm.search(text.value) }) { data ->
+                    SearchResults(data, vm::loadMore, onPlay, onOpenChannel, onOpenPlaylist, columns = 3)
+                }
+            } else if (recent.isNotEmpty() && text.value.isBlank()) {
+                RecentSearchList(recent, onSearch = onSearch, onClear = vm::clearRecent)
             }
         }
     }
@@ -1439,24 +1496,31 @@ object TvUi : Screens {
      */
     @Composable
     private fun SearchKeyboard(
-        text: String,
+        text: State<String>,
         placeholder: String,
-        suggestions: List<String>,
+        suggestions: StateFlow<List<String>>,
         keys: FocusRequester,
-        onType: (String) -> Unit,
+        onKey: (TvKeyboard.Cap) -> Unit,
         onSuggestion: (String) -> Unit,
     ) {
         Column(Modifier.width(KeyboardWidth)) {
             QueryLine(text, placeholder, Modifier.fillMaxWidth())
             Spacer(Modifier.height(10.dp))
             // Voltando dos resultados (ou das abas), o foco volta para a última tecla.
-            TvKeyboard.Keys(TvKeyboard.Alphabet, text, onChange = onType, modifier = Modifier.focusRequester(keys).focusRestorer().focusGroup())
+            TvKeyboard.Keys(TvKeyboard.Alphabet, onKey = onKey, modifier = Modifier.focusRequester(keys).focusRestorer().focusGroup())
             Spacer(Modifier.height(10.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                suggestions.take(MAX_SUGGESTIONS).forEach { suggestion ->
-                    key(suggestion) {
-                        TvKeyboard.Suggestion(suggestion, Modifier.fillMaxWidth()) { onSuggestion(suggestion) }
-                    }
+            SuggestionsColumn(suggestions, onSuggestion)
+        }
+    }
+
+    /** Isola as sugestões para atualizações de rede recomporem só as 4 linhas, sem tocar nas 39 teclas. */
+    @Composable
+    private fun SuggestionsColumn(suggestionsFlow: StateFlow<List<String>>, onSuggestion: (String) -> Unit) {
+        val suggestions by suggestionsFlow.collectAsStateWithLifecycle()
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            suggestions.take(MAX_SUGGESTIONS).forEach { suggestion ->
+                key(suggestion) {
+                    TvKeyboard.Suggestion(suggestion, Modifier.fillMaxWidth()) { onSuggestion(suggestion) }
                 }
             }
         }
@@ -1479,7 +1543,8 @@ object TvUi : Screens {
      * Não recebe o foco: as setas vão do teclado direto para as abas.
      */
     @Composable
-    private fun QueryLine(text: String, placeholder: String, modifier: Modifier = Modifier) {
+    private fun QueryLine(textState: State<String>, placeholder: String, modifier: Modifier = Modifier) {
+        val text = textState.value
         val colors = MaterialTheme.colorScheme
         Row(
             modifier
@@ -1551,40 +1616,56 @@ object TvUi : Screens {
      */
     @Composable
     override fun Music(vm: MusicViewModel, onPlay: (Video) -> Unit, onOpenChannel: (Channel) -> Unit) {
-        val shelf by vm.shelf.collectAsStateWithLifecycle()
-        val results by vm.results.collectAsStateWithLifecycle()
-        val suggestions by vm.suggestions.collectAsStateWithLifecycle()
-        var text by rememberSaveable { mutableStateOf(vm.query.value) }
-        val type = { value: String ->
-            text = value
-            vm.type(value)
+        val text = rememberSaveable { mutableStateOf(vm.query.value) }
+        val onKey = remember(vm) {
+            { cap: TvKeyboard.Cap ->
+                val next = TvKeyboard.apply(text.value, cap)
+                text.value = next
+                vm.type(next)
+            }
         }
-        val submit = { query: String ->
-            text = query
-            vm.search(query)
+        val submit = remember(vm) {
+            { query: String ->
+                text.value = query
+                vm.search(query)
+            }
         }
         val keys = remember { FocusRequester() }
         // O mesmo teclado da Busca (2026-12-11): os clipes vêm sozinhos enquanto digita.
         Row(Modifier.fillMaxSize().downEntersKeys(keys)) {
-            SearchKeyboard(text, stringResource(R.string.music_search_hint), suggestions, keys, onType = type, onSuggestion = submit)
+            SearchKeyboard(text, stringResource(R.string.music_search_hint), vm.suggestions, keys, onKey = onKey, onSuggestion = submit)
             Spacer(Modifier.width(32.dp))
-            Box(Modifier.weight(1f).onFocusChanged { if (it.hasFocus) vm.settle() }) {
-                val found = results
-                if (found != null) {
-                    Loadable(found, onRetry = { vm.search(text) }) { data ->
-                        MusicGrid(data.videos, vm::loadMore, onPlay, onOpenChannel, columns = 3) {
-                            if (data.videos.isEmpty() && !data.hasMore) {
-                                item(span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
-                                    Text(stringResource(R.string.search_empty), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(24.dp))
-                                }
+            MusicResultsPane(vm, text, onPlay, onOpenChannel, Modifier.weight(1f))
+        }
+    }
+
+    /** Isola o histórico e os resultados da Music para digitar no teclado não recompor a grade (nem vice-versa). */
+    @Composable
+    private fun MusicResultsPane(
+        vm: MusicViewModel,
+        text: State<String>,
+        onPlay: (Video) -> Unit,
+        onOpenChannel: (Channel) -> Unit,
+        modifier: Modifier,
+    ) {
+        val shelf by vm.shelf.collectAsStateWithLifecycle()
+        val results by vm.results.collectAsStateWithLifecycle()
+        Box(modifier.onFocusChanged { if (it.hasFocus) vm.settle() }) {
+            val found = results
+            if (found != null) {
+                Loadable(found, onRetry = { vm.search(text.value) }) { data ->
+                    MusicGrid(data.videos, vm::loadMore, onPlay, onOpenChannel, columns = 3) {
+                        if (data.videos.isEmpty() && !data.hasMore) {
+                            item(span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
+                                Text(stringResource(R.string.search_empty), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(24.dp))
                             }
                         }
                     }
-                } else {
-                    // Antes de buscar, os clipes do histórico, sem título nem texto (pedido do Johan, 2026-12-03),
-                    // até fechar a última linha inteira (2026-12-11; com três colunas ao lado do teclado, 48 clipes).
-                    MusicGrid(shelf.fromHistory.orEmpty(), onNearEnd = {}, onPlay, onOpenChannel, columns = 3, fullRows = true)
                 }
+            } else {
+                // Antes de buscar, os clipes do histórico, sem título nem texto (pedido do Johan, 2026-12-03),
+                // até fechar a última linha inteira (2026-12-11; com três colunas ao lado do teclado, 48 clipes).
+                MusicGrid(shelf.fromHistory.orEmpty(), onNearEnd = {}, onPlay, onOpenChannel, columns = 3, fullRows = true)
             }
         }
     }
@@ -1606,6 +1687,7 @@ object TvUi : Screens {
         val grid = rememberLazyGridState()
         val shown = if (fullRows) rememberFullRows(grid, videos) else videos
         NearEnd(grid, shown.size, onNearEnd)
+        PrefetchThumbnails(shown, grid)
         val savedIds = SavedVideos.ids.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
         LazyVerticalGrid(
@@ -1618,7 +1700,7 @@ object TvUi : Screens {
         ) {
             header()
             items(shown, key = { it.id }, contentType = { "video" }) { video ->
-                VideoCard(video, savedIds = savedIds, scope = scope, onOpenChannel = onOpenChannel) { onPlay(video) }
+                VideoCard(video, savedIds = savedIds, scope = scope, onOpenChannel = onOpenChannel, onPlay = onPlay)
             }
         }
     }
@@ -1728,6 +1810,8 @@ object TvUi : Screens {
     ) {
         val grid = rememberLazyGridState()
         NearEnd(grid, data.items.size, onNearEnd)
+        val videos = remember(data.items) { data.items.mapNotNull { (it as? SearchItem.VideoItem)?.video } }
+        PrefetchThumbnails(videos, grid)
         val savedIds = SavedVideos.ids.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
         LazyVerticalGrid(
@@ -1755,7 +1839,7 @@ object TvUi : Screens {
                 },
             ) { _, item ->
                 when (item) {
-                    is SearchItem.VideoItem -> VideoCard(item.video, savedIds = savedIds, scope = scope, onOpenChannel = onOpenChannel) { onPlay(item.video) }
+                    is SearchItem.VideoItem -> VideoCard(item.video, savedIds = savedIds, scope = scope, onOpenChannel = onOpenChannel, onPlay = onPlay)
                     is SearchItem.ChannelItem -> ChannelCard(item.channel) { onOpenChannel(item.channel) }
                     is SearchItem.PlaylistItem -> MediaCard(
                         title = item.playlist.title,
@@ -3008,6 +3092,8 @@ object TvUi : Screens {
             }
             resetFocus = true
         }
+        val firstKey = content.videos.firstOrNull()?.cardKey
+        val playVideo = remember(onPlay) { { video: Video -> UpNext.opened(currentVideos, video); onPlay(video) } }
         LazyVerticalGrid(
             state = grid,
             columns = GridCells.Fixed(4),
@@ -3036,11 +3122,18 @@ object TvUi : Screens {
                     Text(emptyText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(24.dp))
                 }
             }
-            itemsIndexed(
+            items(
                 content.videos,
-                key = { _, v -> v.cardKey },
-                contentType = { _, _ -> "video" },
-            ) { index, video ->
+                key = { it.cardKey },
+                contentType = { "video" },
+            ) { video ->
+                val key = video.cardKey
+                val itemModifier = when {
+                    key == firstKey && refocus?.second == key -> Modifier.focusRequester(firstFocus).focusRequester(refocusRequester)
+                    key == firstKey -> Modifier.focusRequester(firstFocus)
+                    refocus?.second == key -> Modifier.focusRequester(refocusRequester)
+                    else -> Modifier
+                }
                 VideoCard(
                     video,
                     savedIds = savedIds,
@@ -3048,10 +3141,9 @@ object TvUi : Screens {
                     showSaved = showSaved,
                     onOpenChannel = onOpenChannel,
                     onRemove = removeAction,
-                    modifier = Modifier
-                        .then(if (index == 0) Modifier.focusRequester(firstFocus) else Modifier)
-                        .then(if (refocus?.second == video.cardKey) Modifier.focusRequester(refocusRequester) else Modifier),
-                ) { UpNext.opened(currentVideos, video); onPlay(video) }
+                    modifier = itemModifier,
+                    onPlay = playVideo,
+                )
             }
             // Parou com mais páginas (os filtros esvaziaram várias seguidas): um botão para continuar.
             if (content.hasMore && !content.loadingMore) {
@@ -3094,7 +3186,7 @@ object TvUi : Screens {
         modifier: Modifier = Modifier,
         showSaved: Boolean = true,
         onRemove: Pair<String, (Video) -> Unit>? = null,
-        onClick: () -> Unit,
+        onPlay: (Video) -> Unit,
     ) {
         // O convidado não tem conta: nem playlist do Save, nem marcador.
         @Suppress("NAME_SHADOWING")
@@ -3112,13 +3204,27 @@ object TvUi : Screens {
         // Com o foco parado no card, o vídeo é pedido ao YouTube antes do OK ([PlaybackRepository.focused]).
         // Uma live ou uma estreia marcada, não: o que o YouTube entrega para elas muda a cada instante.
         val ahead = !video.isLive && !video.isUpcoming
-        if (ahead) DisposableEffect(video.id) { onDispose { PlaybackRepository.unfocused(video.id) } }
+        val hadFocus = remember(video.id) { booleanArrayOf(false) }
+        if (ahead) {
+            DisposableEffect(video.id) {
+                onDispose {
+                    if (hadFocus[0]) {
+                        hadFocus[0] = false
+                        PlaybackRepository.unfocused(video.id)
+                    }
+                }
+            }
+        }
         val duration = remember(video.durationMs) { video.durationMs.takeIf { it > 0 }?.let(::formatDuration) }
+        val click = remember(onPlay, video) { { onPlay(video) } }
         Column(modifier) {
             Box(
                 Modifier.onFocusChanged { focus ->
                     if (!ahead) return@onFocusChanged
-                    if (focus.hasFocus) PlaybackRepository.focused(video.id) else PlaybackRepository.unfocused(video.id)
+                    val now = focus.hasFocus
+                    if (now == hadFocus[0]) return@onFocusChanged
+                    hadFocus[0] = now
+                    if (now) PlaybackRepository.focused(video.id) else PlaybackRepository.unfocused(video.id)
                 }.onPreviewKeyEvent { event ->
                     if (menu && !menuFocusable && event.type == KeyEventType.KeyUp && event.nativeKeyEvent.keyCode in OkKeys) {
                         menuFocusable = true
@@ -3127,7 +3233,8 @@ object TvUi : Screens {
                 },
             ) {
                 GlowCard(
-                    onClick = onClick,
+                    onClick = click,
+                    scope = scope,
                     onLongClick = {
                         menuFocusable = false
                         menu = true
@@ -3141,7 +3248,7 @@ object TvUi : Screens {
                             model = video.thumbnailUrl,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize().background(Look.Surface),
+                            modifier = Modifier.fillMaxSize(),
                         )
                         val badge = if (video.isLive) stringResource(R.string.search_live) else duration
                         if (badge != null) Badge(badge, if (video.isLive) Look.Live else Look.Badge, Modifier.align(Alignment.BottomEnd))
@@ -3341,26 +3448,39 @@ object TvUi : Screens {
      * bits). Com [onLongClick], o OK curto e o longo são medidos pelo app ([OkHold]), e não pelo Card.
      */
     @Composable
-    private fun GlowCard(onClick: () -> Unit, onLongClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    private fun GlowCard(
+        onClick: () -> Unit,
+        scope: CoroutineScope? = null,
+        onLongClick: (() -> Unit)? = null,
+        content: @Composable () -> Unit,
+    ) {
         val interaction = remember { MutableInteractionSource() }
-        val hold = onLongClick?.let { rememberOkHold(interaction, onClick, it) }
-        val focusedBorder = remember(Look.accent) { Border(BorderStroke(3.dp, Look.GlowSoft), shape = ThumbShape) }
+        val hold = onLongClick?.let { rememberOkHold(interaction, scope ?: rememberCoroutineScope(), onClick, it) }
+        val style = LocalGlowCardStyle.current
+        val colors = style?.colors ?: CardDefaults.colors(containerColor = Look.Surface)
+        val border = style?.border ?: CardDefaults.border(
+            focusedBorder = remember(Look.accent) { Border(BorderStroke(3.dp, Look.GlowSoft), shape = ThumbShape) },
+        )
         val holdModifier = remember(hold) { if (hold != null) Modifier.okHold(hold) else Modifier }
         Card(
             onClick = onClick,
-            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f).then(holdModifier),
+            modifier = ThumbRatioModifier.then(holdModifier),
             shape = GlowCardShape,
-            colors = CardDefaults.colors(containerColor = Look.Surface),
+            colors = colors,
             scale = GlowCardScale,
-            border = CardDefaults.border(focusedBorder = focusedBorder),
+            border = border,
             interactionSource = interaction,
         ) { content() }
     }
 
     /** O [OkHold] de um card, com o "apertado" passado para o [interaction] dele. */
     @Composable
-    private fun rememberOkHold(interaction: MutableInteractionSource, onClick: () -> Unit, onLongClick: () -> Unit): OkHold {
-        val scope = rememberCoroutineScope()
+    private fun rememberOkHold(
+        interaction: MutableInteractionSource,
+        scope: CoroutineScope,
+        onClick: () -> Unit,
+        onLongClick: () -> Unit,
+    ): OkHold {
         val click by rememberUpdatedState(onClick)
         val longClick by rememberUpdatedState(onLongClick)
         return remember(interaction, scope) {
@@ -3414,13 +3534,24 @@ object TvUi : Screens {
         val rest = remember(video.info, name, video.published) {
             metaAfterChannel(video.info, name, video.published)?.let(::spacedDots)
         }
-        MetaLine(
-            channel = { Text(name, style = CardMeta, color = Look.Sub, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            rest = rest?.let { { Text(it, style = CardMeta, color = Look.Sub, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
-            separator = { Text(" · ", style = CardMeta, color = Look.Sub) },
+        Text(
+            name,
+            style = CardMeta,
+            color = Look.Sub,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = CardMetaGap, start = 2.dp, end = 2.dp),
-            stacked = true,
         )
+        if (rest != null) {
+            Text(
+                rest,
+                style = CardMeta,
+                color = Look.Sub,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 2.dp),
+            )
+        }
     }
 
     /**

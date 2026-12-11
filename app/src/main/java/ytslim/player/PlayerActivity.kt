@@ -19,6 +19,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.os.SystemClock
+import android.text.TextUtils
 import android.util.Log
 import android.util.Rational
 import android.util.TypedValue
@@ -381,15 +382,24 @@ class PlayerActivity : ComponentActivity() {
         val startMs = savedInstanceState?.getLong(KEY_POSITION) ?: target.startMs
         // O tempo do card vale só para o vídeo pedido (recriada no meio da sequência, é outro).
         val resumeMs = if (restored) 0L else target.resumeMs
-        lifecycleScope.launch {
-            turnOffWhenDone = canTurnOff && SettingsRepository.current().turnOffWhenDone
-            renderSleep()
-            if (!target.external) return@launch start(videoId, startMs, saveHistory = true, title, resumeMs)
-            // Link de outro app: o padrão é não ir para o histórico (configurável).
-            when (SettingsRepository.current().externalLinks) {
-                ExternalLinks.NO_HISTORY -> start(videoId, startMs, saveHistory = false, title, resumeMs)
-                ExternalLinks.SAVE_HISTORY -> start(videoId, startMs, saveHistory = true, title, resumeMs)
-                ExternalLinks.ASK -> ask { save -> start(videoId, startMs, save, title, resumeMs) }
+        if (!target.external) {
+            // Não espera a leitura das preferências para pedir o vídeo e montar o player.
+            start(videoId, startMs, saveHistory = true, title, resumeMs)
+            lifecycleScope.launch {
+                turnOffWhenDone = canTurnOff && SettingsRepository.current().turnOffWhenDone
+                renderSleep()
+            }
+        } else {
+            lifecycleScope.launch {
+                val settings = SettingsRepository.current()
+                turnOffWhenDone = canTurnOff && settings.turnOffWhenDone
+                renderSleep()
+                // Link de outro app: o padrão é não ir para o histórico (configurável).
+                when (settings.externalLinks) {
+                    ExternalLinks.NO_HISTORY -> start(videoId, startMs, saveHistory = false, title, resumeMs)
+                    ExternalLinks.SAVE_HISTORY -> start(videoId, startMs, saveHistory = true, title, resumeMs)
+                    ExternalLinks.ASK -> ask { save -> start(videoId, startMs, save, title, resumeMs) }
+                }
             }
         }
 
@@ -499,7 +509,8 @@ class PlayerActivity : ComponentActivity() {
     private fun showTitle() {
         val info = (controller.state.value as? PlaybackController.State.Playing)?.info
         val title = info?.title ?: controller.titleHint ?: controller.controls.value.page?.title
-        if (titleView.text?.toString().orEmpty() != title.orEmpty()) titleView.text = title
+        val want = title ?: ""
+        if (!TextUtils.equals(titleView.text, want)) titleView.text = title
     }
 
     /**
@@ -1276,19 +1287,19 @@ class PlayerActivity : ComponentActivity() {
         shelfJob?.cancel()
         shelfJob = lifecycleScope.launch {
             // Na rádio da Music, a fileira mostra os próximos clipes dela, na ordem em que vão tocar.
-            val videos = PlayQueue.radioUpcoming(RADIO_SHELF) ?: run {
-                val signed = withContext(Dispatchers.IO) { AuthRepository.isSigned() }
-                if (signed && controller.controls.value.page == null) {
-                    withTimeoutOrNull(SHELF_PAGE_WAIT_MS) { controller.controls.first { it.page != null } }
-                }
-                ShelfVideos.load(
-                    videoId = id,
-                    title = title,
-                    beside = controller.controls.value.page?.related,
-                    after = UpNext.after(id),
-                    filters = SettingsRepository.current().filters,
-                )
-            }
+            val videos = PlayQueue.radioUpcoming(RADIO_SHELF) ?: ShelfVideos.load(
+                videoId = id,
+                title = title,
+                besideProvider = {
+                    val signed = withContext(Dispatchers.IO) { AuthRepository.isSigned() }
+                    if (signed && controller.controls.value.page == null) {
+                        withTimeoutOrNull(SHELF_PAGE_WAIT_MS) { controller.controls.first { it.page != null } }
+                    }
+                    controller.controls.value.page?.related
+                },
+                after = UpNext.after(id),
+                filters = SettingsRepository.current().filters,
+            )
             if (controller.videoId == id) shelf.show(videos)
         }
     }
@@ -1378,7 +1389,14 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    private fun View.isInside(group: View) = generateSequence(this) { it.parent as? View }.any { it === group }
+    private fun View.isInside(group: View): Boolean {
+        var current: View? = this
+        while (current != null) {
+            if (current === group) return true
+            current = current.parent as? View
+        }
+        return false
+    }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN && turnOffJob != null) cancelTurnOff(announce = true)
@@ -1680,7 +1698,7 @@ class PlayerActivity : ComponentActivity() {
     /** O nome do capítulo em que [positionMs] está, logo acima da ilha (some sem capítulos). */
     private fun showChapter(positionMs: Long) {
         val title = Chapters.at(chapters, positionMs)?.title
-        if (chapterView.text?.toString() != title) chapterView.text = title
+        if (!TextUtils.equals(chapterView.text, title ?: "")) chapterView.text = title
         chapterView.visibility = if (title != null && !scrubbing) View.VISIBLE else View.GONE
     }
 
@@ -1691,10 +1709,10 @@ class PlayerActivity : ComponentActivity() {
     private fun showPreview(positionMs: Long) {
         chapterView.visibility = View.GONE
         val chapter = Chapters.at(chapters, positionMs)?.title
-        if (previewChapter.text?.toString() != chapter) previewChapter.text = chapter
+        if (!TextUtils.equals(previewChapter.text, chapter ?: "")) previewChapter.text = chapter
         previewChapter.visibility = if (chapter != null) View.VISIBLE else View.GONE
         val formattedTime = previewTimeOf(positionMs)
-        if (previewTime.text?.toString() != formattedTime) previewTime.text = formattedTime
+        if (!TextUtils.equals(previewTime.text, formattedTime)) previewTime.text = formattedTime
         if (positionMs != previewAt) previewStep = if (positionMs < previewAt) -1 else 1
         val board = storyboard
         val shown = board != null && showFrame(board, positionMs)
@@ -1797,12 +1815,13 @@ class PlayerActivity : ComponentActivity() {
      * aparece depois de [OPEN_SHEET_REFRESH_MS]. Uma folha que falhou espera [SHEET_RETRY_MS].
      */
     private fun loadSheet(board: Storyboard, index: Int, open: Boolean) {
-        val now = SystemClock.elapsedRealtime()
         if (index in sheetsLoading) return
-        sheetsFailedAt[index]?.let { if (now - it < SHEET_RETRY_MS) return }
-        if (sheets.containsKey(index)) {
-            val openAt = sheetsOpenAt[index] ?: return
-            if (now - openAt < OPEN_SHEET_REFRESH_MS) return
+        val openAt = if (sheets.containsKey(index)) sheetsOpenAt[index] ?: return else null
+        val failedAt = sheetsFailedAt[index]
+        if (openAt != null || failedAt != null) {
+            val now = SystemClock.elapsedRealtime()
+            if (failedAt != null && now - failedAt < SHEET_RETRY_MS) return
+            if (openAt != null && now - openAt < OPEN_SHEET_REFRESH_MS) return
         }
         sheetsLoading.add(index)
         val request = ImageRequest.Builder(this)

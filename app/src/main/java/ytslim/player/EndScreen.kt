@@ -142,9 +142,9 @@ internal class EndScreen(
         if (!active) return
         val backFocus = remember { FocusRequester() }
         val firstFocus = remember { FocusRequester() }
-        val next = playsNext
         LaunchedEffect(videos) {
             // Na TV, o foco começa no "Back" (ou na primeira sugestão, quando é ela que vai tocar).
+            val next = playsNext
             runCatching { if (next) firstFocus.requestFocus() else backFocus.requestFocus() }
         }
         val side = if (tv) 48.dp else 20.dp
@@ -164,7 +164,7 @@ internal class EndScreen(
                             )
                             Spacer(Modifier.height(4.dp))
                         }
-                        Countdown(next = next, interactions = interactions)
+                        Countdown()
                     }
                     Spacer(Modifier.width(16.dp))
                     BackButton(Modifier.focusRequester(backFocus))
@@ -185,13 +185,15 @@ internal class EndScreen(
         }
     }
 
-    /** A contagem isolada: cada tique de 1 s recompõe só este texto, sem refazer o pôster nem a fileira. */
+    /** A contagem isolada: cada tique de 1 s e cada tecla recompõem só este texto, sem refazer o pôster nem a fileira. */
     @Composable
-    private fun Countdown(next: Boolean, interactions: Int) {
+    private fun Countdown() {
+        val next = playsNext
+        val count = interactions
         val wait = if (next) UpNext.NEXT_AFTER_MS else UpNext.BACK_AFTER_MS
         // Recomeça junto com a contagem, para o texto não mostrar o número antigo por um quadro.
-        var secondsLeft by remember(interactions, next) { mutableIntStateOf(((wait + 999) / 1000).toInt()) }
-        LaunchedEffect(interactions, next) {
+        var secondsLeft by remember(count, next) { mutableIntStateOf(((wait + 999) / 1000).toInt()) }
+        LaunchedEffect(count, next) {
             var left = wait
             while (left > 0) {
                 secondsLeft = ((left + 999) / 1000).toInt()

@@ -50,7 +50,6 @@ internal class QualitySelector(
         params: Parameters,
         selectedAudioLanguage: String?,
     ): Pair<ExoTrackSelection.Definition, Int>? {
-        val media3 = super.selectVideoTrack(mappedTrackInfo, rendererFormatSupports, mixedMimeTypeSupports, params, selectedAudioLanguage)
         for (renderer in 0 until mappedTrackInfo.rendererCount) {
             if (mappedTrackInfo.getRendererType(renderer) != C.TRACK_TYPE_VIDEO) continue
             val groups = mappedTrackInfo.getTrackGroups(renderer)
@@ -63,7 +62,8 @@ internal class QualitySelector(
                     tracks += describe(group.getFormat(i), support).copy(group = g, index = i, selected = false)
                 }
             }
-            val pick = runCatching { choose(tracks) }.getOrNull() ?: return media3
+            val pick = runCatching { choose(tracks) }.getOrNull()
+                ?: return super.selectVideoTrack(mappedTrackInfo, rendererFormatSupports, mixedMimeTypeSupports, params, selectedAudioLanguage)
             val group = groups[pick.target.group]
             val start = pick.start?.takeIf { it.group == pick.target.group && it.index != pick.target.index }
             val definition = if (start == null) {
@@ -73,7 +73,7 @@ internal class QualitySelector(
             }
             return Pair(definition, renderer)
         }
-        return media3
+        return super.selectVideoTrack(mappedTrackInfo, rendererFormatSupports, mixedMimeTypeSupports, params, selectedAudioLanguage)
     }
 }
 

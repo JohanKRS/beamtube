@@ -1,11 +1,12 @@
 package ytslim.data
 
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import java.io.File
 
 /**
  * Inscrição em playlists (o YouTube não tem). Decisão do Johan: a lista de inscrições são as
@@ -19,6 +20,12 @@ object PlaylistSubscriptions {
     /** Páginas lidas por playlist. Playlists muito grandes em ordem "mais antigos primeiro" passam disso. */
     private const val MAX_PAGES = 10
     private const val PARALLEL = 4
+    private const val OWN_MAX_AGE_MS = 60_000L
+
+    private val ownLock = Any()
+    private var lastOwn: Pair<Long, Set<String>>? = null
+    private var ownInFlight: Pair<Int, Deferred<Set<String>?>>? = null
+    private var ownGeneration = 0
 
     /** O que já estava em cada playlist inscrita, de cada usuário ([Users]). */
     private val ledgers = HashMap<String, LedgerStore>()
@@ -28,10 +35,42 @@ object PlaylistSubscriptions {
             return synchronized(ledgers) { ledgers.getOrPut(file.absolutePath) { LedgerStore(file) } }
         }
 
+    /** Outro usuário abriu: os IDs das playlists próprias eram da conta anterior. */
+    fun forgetOwn() = synchronized(ownLock) {
+        ownGeneration++
+        lastOwn = null
+        ownInFlight = null
+    }
+
     /** IDs das playlists do próprio usuário (com Assistir mais tarde). null se não deu para saber. */
-    suspend fun ownPlaylistIds(): Set<String>? = runCatching {
-        io { Engine.mediaItems.getPlaylistsInfo(PROBE_VIDEO).orEmpty().mapNotNullTo(HashSet()) { it.playlistId } }
-    }.getOrNull()?.takeIf { it.isNotEmpty() }
+    suspend fun ownPlaylistIds(maxAgeMs: Long = OWN_MAX_AGE_MS): Set<String>? {
+        val now = System.currentTimeMillis()
+        val deferred = synchronized(ownLock) {
+            if (maxAgeMs > 0) {
+                lastOwn?.let { (at, ids) -> if (now - at < maxAgeMs) return ids }
+                ownInFlight?.second?.takeIf { !it.isCompleted }?.let { return@synchronized it }
+            }
+            val gen = ownGeneration
+            AppScope.async(Dispatchers.IO) {
+                try {
+                    val ids = runCatching {
+                        Engine.mediaItems.getPlaylistsInfo(PROBE_VIDEO).orEmpty().mapNotNullTo(HashSet()) { it.playlistId }
+                    }.getOrNull()?.takeIf { it.isNotEmpty() }
+                    if (ids != null) {
+                        synchronized(ownLock) {
+                            if (ownGeneration == gen) lastOwn = System.currentTimeMillis() to ids
+                        }
+                    }
+                    ids
+                } finally {
+                    synchronized(ownLock) {
+                        if (ownInFlight?.first == gen) ownInFlight = null
+                    }
+                }
+            }.also { ownInFlight = gen to it }
+        }
+        return deferred.await()
+    }
 
     /** Playlist de outro canal? Mixes ("RD…") e listas embutidas (WL, LL) ficam de fora. */
     fun isForeign(playlistId: String?, own: Set<String>): Boolean =
@@ -62,7 +101,7 @@ object PlaylistSubscriptions {
 
     suspend fun subscribe(playlist: Playlist) {
         val id = requireNotNull(playlist.playlistId)
-        Engine.mediaItems.savePlaylistObserve(id).complete()
+        io { EngineDirect.savePlaylist(id) }
         LibraryRepository.forgetPlaylists()
         // O que já está na playlist agora não é "novo".
         fetchAll(playlist)?.let { videos -> ledger.record(id, videos.map { it.id }, System.currentTimeMillis()) }
@@ -73,7 +112,7 @@ object PlaylistSubscriptions {
         // como se fosse do usuário. Por isso só seguimos com a lista de playlists próprias em mãos.
         val own = checkNotNull(ownPlaylistIds()) { "Couldn't check your playlists" }
         check(isForeign(playlistId, own)) { "This is your own playlist" }
-        Engine.mediaItems.removePlaylistObserve(playlistId).complete()
+        io { Engine.mediaItems.removePlaylist(playlistId) }
         LibraryRepository.forgetPlaylists()
     }
 

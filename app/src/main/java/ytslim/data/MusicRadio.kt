@@ -1,7 +1,9 @@
 package ytslim.data
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.text.Normalizer
 
 /**
@@ -35,12 +37,15 @@ class MusicRadio internal constructor(
     private val pool = ArrayList<Video>()
     private val ready = ArrayDeque<Video>()
     private val played = ArrayList<Video>()
-    private val seeds = ArrayList<String>()
+    private val seeds = HashSet<String>()
+    private val artistCache = HashMap<String, Set<String>>()
+    private val officialCache = HashMap<String, Boolean>()
     private var anchor: List<String> = emptyList()
     private var nextAnchor = ArrayList<String>()
     private var continuation: String? = null
     private var started = false
     private val lock = Mutex()
+    private val queueLock = Any()
 
     init {
         ids += seed.id
@@ -50,37 +55,42 @@ class MusicRadio internal constructor(
     }
 
     /** Os próximos já escolhidos e conferidos, na ordem em que vão tocar (sem ir à rede). */
-    val upcoming: List<Video> get() = ready.toList()
+    val upcoming: List<Video> get() = synchronized(queueLock) { ready.toList() }
 
     /** O próximo clipe (null se a rádio secou ou a rede falhou de vez). */
     suspend fun next(): Video? {
+        popReady()?.let { return it }
         prepare(1)
+        return popReady()
+    }
+
+    private fun popReady(): Video? = synchronized(queueLock) {
         val video = ready.removeFirstOrNull() ?: return null
         played += video
-        return video
+        video
     }
 
     /**
      * Pula para [video], que está em [upcoming] (escolhido na fileira "Up next"): os de antes dele
      * saem da fila, e a rádio segue a partir dele.
      */
-    fun jumpTo(video: Video): Boolean {
+    fun jumpTo(video: Video): Boolean = synchronized(queueLock) {
         val index = ready.indexOfFirst { it.id == video.id }
         if (index < 0) return false
         repeat(index + 1) { ready.removeFirst() }
         played += video
-        return true
+        true
     }
 
     /** [videoId], se ele é o clipe escolhido ou um dos que a rádio já mandou tocar. */
-    fun playedClip(videoId: String): Video? = played.lastOrNull { it.id == videoId }
+    fun playedClip(videoId: String): Video? = synchronized(queueLock) { played.lastOrNull { it.id == videoId } }
 
     /** Deixa pelo menos [count] clipes escolhidos e conferidos na fila. */
     suspend fun prepare(count: Int) = lock.withLock {
         var tries = 0
-        while (ready.size < count && tries++ < MAX_PICKS) {
+        while (synchronized(queueLock) { ready.size } < count && tries++ < MAX_PICKS) {
             val video = pick() ?: break
-            ready += video
+            synchronized(queueLock) { ready += video }
         }
     }
 
@@ -88,11 +98,15 @@ class MusicRadio internal constructor(
     private suspend fun pick(): Video? {
         repeat(MAX_STILL_CHECKS) {
             if (pool.size < LOW_POOL) refill()
-            val video = choose() ?: return null
+            val video = withContext(Dispatchers.Default) { choose() } ?: return null
             if (!source.isStill(video.id)) return video
         }
         return null
     }
+
+    private fun cachedArtists(video: Video): Set<String> = artistCache.getOrPut(video.id) { artists(video) }
+
+    private fun cachedOfficial(video: Video): Boolean = officialCache.getOrPut(video.id) { isOfficial(video) }
 
     /**
      * Tira do [pool] o próximo a tocar: o primeiro cujo artista não tocou nos últimos [SPACING];
@@ -101,12 +115,29 @@ class MusicRadio internal constructor(
      */
     internal fun choose(): Video? {
         if (pool.isEmpty()) return null
-        val recent = (played + ready).takeLast(SPACING).flatMapTo(HashSet()) { artists(it) }
-        val free = pool.withIndex().filter { (_, video) -> artists(video).none { it in recent } }
-        val index = free.take(LOOK_AHEAD).firstOrNull { (_, video) -> isOfficial(video) }?.index
-            ?: free.firstOrNull()?.index
-            ?: 0
-        return pool.removeAt(index)
+        val recent = HashSet<String>()
+        synchronized(queueLock) {
+            var remaining = SPACING
+            for (i in ready.lastIndex downTo 0) {
+                if (remaining-- <= 0) break
+                recent.addAll(cachedArtists(ready[i]))
+            }
+            for (i in played.lastIndex downTo 0) {
+                if (remaining-- <= 0) break
+                recent.addAll(cachedArtists(played[i]))
+            }
+        }
+        var firstFree = -1
+        var freeSeen = 0
+        for (i in pool.indices) {
+            val video = pool[i]
+            if (cachedArtists(video).any { it in recent }) continue
+            if (firstFree < 0) firstFree = i
+            if (freeSeen < LOOK_AHEAD && cachedOfficial(video)) return pool.removeAt(i)
+            freeSeen++
+            if (freeSeen >= LOOK_AHEAD) break
+        }
+        return pool.removeAt(if (firstFree >= 0) firstFree else 0)
     }
 
     /**
@@ -121,17 +152,17 @@ class MusicRadio internal constructor(
             val page = load { source.radio(seed.id) }
             continuation = page.continuation
             anchor = page.videos.map { it.id }.filter { it != seed.id }
-            add(page.videos)
+            withContext(Dispatchers.Default) { add(page.videos) }
             return
         }
         var added = 0
         continuation?.let { token ->
             val page = load { source.more(token) }
             continuation = page.continuation
-            added = add(page.videos)
+            added = withContext(Dispatchers.Default) { add(page.videos) }
         }
         if (added >= ENOUGH_NEW) return
-        val playedIds = played.mapTo(HashSet()) { it.id }
+        val playedIds = synchronized(queueLock) { played.mapTo(HashSet()) { it.id } }
         var candidates = anchor.filter { it !in seeds }.sortedBy { if (it in playedIds) 0 else 1 }
         if (candidates.isEmpty()) {
             anchor = nextAnchor
@@ -143,7 +174,7 @@ class MusicRadio internal constructor(
         val page = load { source.radio(from) }
         continuation = page.continuation
         page.videos.mapTo(nextAnchor) { it.id }
-        add(page.videos)
+        withContext(Dispatchers.Default) { add(page.videos) }
     }
 
     private suspend fun load(request: suspend () -> RadioPage): RadioPage =

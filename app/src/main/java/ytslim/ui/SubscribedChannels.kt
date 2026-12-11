@@ -15,8 +15,9 @@ val LocalOpenSettings = staticCompositionLocalOf<() -> Unit> { {} }
 
 /** Os canais em ordem alfabética, sem diferença de maiúsculas nem de acentos. */
 fun sortedChannels(channels: List<Channel>): List<Channel> {
+    if (channels.size < 2) return channels
     val collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
-    return channels.sortedWith { a, b -> collator.compare(a.title, b.title) }
+    return channels.map { it to collator.getCollationKey(it.title) }.sortedBy { it.second }.map { it.first }
 }
 
 private val PhotoSize = Regex("=s\\d+(?=-|$)")

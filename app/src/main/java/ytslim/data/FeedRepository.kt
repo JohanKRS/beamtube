@@ -2,7 +2,9 @@ package ytslim.data
 
 import android.util.Log
 import com.liskovsoft.youtubeapi.common.helpers.PostDataHelper
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -18,7 +20,7 @@ object FeedRepository {
     private const val SUBSCRIPTIONS = "\"browseId\":\"FEsubscriptions\""
 
     /** Primeira página do feed dos canais inscritos, do mais novo para o mais antigo. */
-    suspend fun subscriptions(): VideoPage = Engine.content.subscriptionsObserve.firstOrNullMapped { it.toPage() }
+    suspend fun subscriptions(): VideoPage = io { Engine.content.subscriptions.toPage() }
 
     /** IDs dos canais inscritos, para a regra de não duplicar vídeos de playlists (e as fotos, em [ChannelPhotos]). null se falhar. */
     suspend fun subscribedChannelIds(maxAgeMs: Long = 0): Set<String>? =
@@ -26,25 +28,45 @@ object FeedRepository {
 
     /**
      * Os canais inscritos (id, nome e foto). Uma lista lida há menos de [maxAgeMs] serve de novo
-     * (a Explore aproveita a que o feed acabou de ler). null se falhar.
+     * (a Explore aproveita a que o feed acabou de ler), e chamadas simultâneas compartilham o mesmo
+     * pedido. null se falhar.
      *
      * O motor entrega essa lista sem o id dos canais (o TabMediaItem dele não lê o browseId), então
      * o app lê a mesma página da TV ("FEsubscriptions", uma aba por canal) direto no Innertube.
      */
     suspend fun subscribedChannels(maxAgeMs: Long = CHANNELS_MAX_AGE_MS): List<Channel>? {
-        lastChannels?.let { (at, channels) -> if (System.currentTimeMillis() - at < maxAgeMs) return channels }
-        return runCatching {
-            val root = Innertube.post("browse", PostDataHelper.createQueryTV(SUBSCRIPTIONS), Innertube.TV_HEADERS)
-            val channels = io { SubscribedChannels.parse(root) }
-            check(channels.isNotEmpty()) { "no channels in the subscriptions page" }
-            // De quebra, a foto de cada canal, para o avatar nos cards dos vídeos.
-            ChannelPhotos.putAll(channels.mapNotNull { c -> c.thumbnailUrl?.let { c.id to it } }.toMap())
-            channels
-        }.onFailure { Log.w(TAG, "couldn't read the subscribed channels", it) }
-            .getOrNull()?.also {
-                lastChannels = System.currentTimeMillis() to it
-                saveChannels(it)
+        val now = System.currentTimeMillis()
+        val deferred = synchronized(lock) {
+            if (maxAgeMs > 0) {
+                lastChannels?.let { (at, channels) -> if (now - at < maxAgeMs) return channels }
+                inFlight?.second?.takeIf { !it.isCompleted }?.let { return@synchronized it }
             }
+            val gen = generation
+            AppScope.async(Dispatchers.IO) {
+                try {
+                    val fetched = runCatching {
+                        val root = Innertube.post("browse", PostDataHelper.createQueryTV(SUBSCRIPTIONS), Innertube.TV_HEADERS)
+                        val channels = SubscribedChannels.parse(root)
+                        check(channels.isNotEmpty()) { "no channels in the subscriptions page" }
+                        // De quebra, a foto de cada canal, para o avatar nos cards dos vídeos.
+                        ChannelPhotos.putAll(channels.mapNotNull { c -> c.thumbnailUrl?.let { c.id to it } }.toMap())
+                        channels
+                    }.onFailure { Log.w(TAG, "couldn't read the subscribed channels", it) }.getOrNull()
+                    if (fetched != null) {
+                        synchronized(lock) {
+                            if (generation == gen) lastChannels = System.currentTimeMillis() to fetched
+                        }
+                        saveChannels(fetched)
+                    }
+                    fetched
+                } finally {
+                    synchronized(lock) {
+                        if (inFlight?.first == gen) inFlight = null
+                    }
+                }
+            }.also { inFlight = gen to it }
+        }
+        return deferred.await()
     }
 
     /**
@@ -53,14 +75,21 @@ object FeedRepository {
      */
     suspend fun savedChannels(): List<Channel>? = io {
         runCatching { channelsFile().readJson(SavedChannels.serializer()) }.getOrNull()
-    }?.channels?.map { Channel(it.id, it.name, null, it.photo) }?.takeIf { it.isNotEmpty() }
+    }?.channels?.map { Channel(it.id, it.name, null, it.photo) }?.takeIf { it.isNotEmpty() }?.also { saved ->
+        val existing = ChannelPhotos.photos.value
+        val missing = HashMap<String, String>()
+        for (c in saved) {
+            val url = c.thumbnailUrl ?: continue
+            if (c.id !in existing) missing[c.id] = url
+        }
+        if (missing.isNotEmpty()) ChannelPhotos.putAll(missing)
+    }
 
     private fun saveChannels(channels: List<Channel>) {
         val target = channelsFile()
         val saved = SavedChannels(channels.map { SavedChannel(it.id, it.title, it.thumbnailUrl) })
         AppScope.launch(Dispatchers.IO) {
             runCatching {
-                target.parentFile?.mkdirs()
                 target.writeJson(SavedChannels.serializer(), saved)
             }
         }
@@ -77,12 +106,16 @@ object FeedRepository {
     private const val CHANNELS_FILE = "subscribed-channels.json"
 
     /** A inscrição num canal mudou: a próxima leitura da lista vai à conta. */
-    fun forgetChannels() {
+    fun forgetChannels() = synchronized(lock) {
+        generation++
         lastChannels = null
+        inFlight = null
     }
 
-    @Volatile
+    private val lock = Any()
     private var lastChannels: Pair<Long, List<Channel>>? = null
+    private var inFlight: Pair<Int, Deferred<List<Channel>?>>? = null
+    private var generation = 0
 
     internal const val CHANNELS_MAX_AGE_MS = 30 * 60 * 1000L
 }

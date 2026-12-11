@@ -70,6 +70,15 @@ internal class EarlyRequests<T : Any>(
         synchronized(this) {
             cancelDwell()
             lastAsked = id
+            // Um palpite em curso de outro vídeo ocupa o motor (um por vez): cancela para o OK não esperar.
+            val it = early.entries.iterator()
+            while (it.hasNext()) {
+                val (key, entry) = it.next()
+                if (key != id && entry.guess && entry.result.isActive) {
+                    entry.result.cancel()
+                    it.remove()
+                }
+            }
             if (valid(id) == null) put(id, guess = false)
         }
     }

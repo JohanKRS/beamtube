@@ -284,7 +284,7 @@ class SearchViewModel private constructor(private val preset: Preset?) : ViewMod
     private var lastPage: SearchPage? = null
     private val contentFilters = SettingsRepository.settings
         .map { it.filters }
-        .distinctUntilChanged()
+        .distinctUntilChanged { a, b -> a.blocked == b.blocked }
         .stateIn(viewModelScope, SharingStarted.Eagerly, ContentFilters())
 
     val results: StateFlow<UiState<Results>?> = combine(raw, contentFilters, _filters) { state, content, filters ->
@@ -303,10 +303,11 @@ class SearchViewModel private constructor(private val preset: Preset?) : ViewMod
 
     /** Sugestões do YouTube para o texto digitado (somem quando a busca é pedida). */
     val suggestions: StateFlow<List<String>> = if (preset != null) MutableStateFlow(preset.suggestions) else _query
+        .map { it.trim() }
         .debounce(250)
         .distinctUntilChanged()
         .mapLatest { text ->
-            if (text.isBlank() || text == asked) emptyList() else SearchRepository.suggestions(text)
+            if (text.isEmpty() || text == asked) emptyList() else SearchRepository.suggestions(text)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -441,7 +442,10 @@ class SearchViewModel private constructor(private val preset: Preset?) : ViewMod
                 { page ->
                     lastPage = page
                     if (live) liveShown = query
-                    UiState.Ready(Results(query, SearchOrder.ordered(page.items.distinctBy { it.key }, filters.sort), page.hasMore, loadingMore = false))
+                    val ordered = withContext(Dispatchers.Default) {
+                        SearchOrder.ordered(page.items.distinctBy { it.key }, filters.sort)
+                    }
+                    UiState.Ready(Results(query, ordered, page.hasMore, loadingMore = false))
                 },
                 { if (live && before != null) before else UiState.Error(it.toMessage()) },
             )
@@ -471,9 +475,11 @@ class SearchViewModel private constructor(private val preset: Preset?) : ViewMod
         job = viewModelScope.launch {
             val next = runCatching { SearchRepository.more(page) }.getOrNull()
             lastPage = next ?: SearchPage(emptyList(), null)
-            val known = current.items.mapTo(HashSet()) { it.key }
             // Cada página na ordem pedida, abaixo das que já estão na tela ([SearchOrder]).
-            val added = SearchOrder.ordered(next?.items.orEmpty().filter { known.add(it.key) }, sort)
+            val added = withContext(Dispatchers.Default) {
+                val known = current.items.mapTo(HashSet(current.items.size * 2)) { it.key }
+                SearchOrder.ordered(next?.items.orEmpty().filter { known.add(it.key) }, sort)
+            }
             raw.value = UiState.Ready(current.copy(items = current.items + added, hasMore = next?.hasMore == true, loadingMore = false))
             fillScreen()
         }
@@ -540,7 +546,7 @@ class ChannelViewModel(private val channelId: String, private val name: String) 
         // A página do canal que o motor lê não diz se a conta está inscrita: a lista de canais
         // inscritos (a mesma das Inscrições e da Explore) diz. Sem ela, o botão não aparece.
         viewModelScope.launch {
-            if (!AuthRepository.isSigned()) return@launch
+            if (!withContext(Dispatchers.IO) { AuthRepository.isSigned() }) return@launch
             val ids = FeedRepository.subscribedChannelIds(maxAgeMs = FeedRepository.CHANNELS_MAX_AGE_MS) ?: return@launch
             _subscription.value = Subscription.Shown(subscribed = channelId in ids)
         }
@@ -588,8 +594,10 @@ class ChannelViewModel(private val channelId: String, private val name: String) 
         job = viewModelScope.launch {
             val next = runCatching { LibraryRepository.more(page) }.getOrNull()
             lastPage = next ?: VideoPage(emptyList(), null)
-            val known = current.videos.videos.mapTo(HashSet()) { it.id }
-            val added = next?.videos.orEmpty().filter { !it.isShorts && known.add(it.id) }
+            val added = withContext(Dispatchers.Default) {
+                val known = current.videos.videos.mapTo(HashSet(current.videos.videos.size * 2)) { it.id }
+                next?.videos.orEmpty().filter { !it.isShorts && known.add(it.id) }
+            }
             _state.value = UiState.Ready(
                 current.copy(videos = current.videos.copy(videos = current.videos.videos + added, hasMore = next?.hasMore == true, loadingMore = false)),
             )

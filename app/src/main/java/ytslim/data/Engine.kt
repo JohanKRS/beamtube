@@ -8,17 +8,14 @@ import com.liskovsoft.mediaserviceinterfaces.SignInService
 import com.liskovsoft.sharedutils.prefs.GlobalPreferences
 import com.liskovsoft.sharedutils.rx.RxHelper
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager
-import io.reactivex.Observable
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.rx2.await
-import kotlinx.coroutines.rx2.awaitFirstOrNull
 import kotlinx.coroutines.withContext
 
 /**
  * Ponto único de acesso ao motor (MediaServiceCore).
  *
  * O resto do app não conversa com o motor diretamente: usa os repositórios deste pacote,
- * que convertem os tipos do motor nos nossos modelos e o RxJava em corrotinas.
+ * que convertem os tipos do motor nos nossos modelos e isolam o acesso bloqueante fora da tela.
  */
 object Engine {
     /** Precisa rodar antes de qualquer chamada ao motor: ele pega o Context daqui. */
@@ -39,16 +36,3 @@ object Engine {
 
 /** Roda uma chamada bloqueante do motor fora da thread principal. */
 internal suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
-
-/** Primeiro valor de um Observable do motor, ou null se ele terminar vazio. */
-internal suspend fun <T : Any> Observable<T>.firstOrNull(): T? =
-    withContext(Dispatchers.IO) { awaitFirstOrNull() }
-
-/** Primeiro valor de um Observable do motor, já transformado fora da thread principal. */
-internal suspend fun <T : Any, R> Observable<T>.firstOrNullMapped(transform: (T?) -> R): R =
-    withContext(Dispatchers.IO) { transform(awaitFirstOrNull()) }
-
-/** Espera um Observable<Void> do motor terminar (ações como like ou inscrever). */
-internal suspend fun Observable<Void>.complete() {
-    withContext(Dispatchers.IO) { ignoreElements().await() }
-}

@@ -44,7 +44,7 @@ class RelatedViewModel(private val videoId: String, private val title: String) :
     private val raw = MutableStateFlow<Raw>(Raw.Loading)
     private val contentFilters = SettingsRepository.settings
         .map { it.filters }
-        .distinctUntilChanged()
+        .distinctUntilChanged { a, b -> a.blocked == b.blocked && a.excluded == b.excluded }
         .stateIn(viewModelScope, SharingStarted.Eagerly, ContentFilters())
 
     private val _filters = MutableStateFlow(RelatedVideos.filters)

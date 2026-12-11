@@ -49,7 +49,7 @@ object RelativeTime {
 
     /** Quantos milissegundos atrás, ou null se o texto não tiver um tempo relativo. */
     fun agoMs(text: String?): Long? {
-        if (text.isNullOrBlank()) return null
+        if (text.isNullOrBlank() || !hasDigit(text)) return null
         val lower = text.lowercase()
         SHORT.find(lower)?.destructured?.let { (number, unit) -> return number.toLong() * SHORT_UNITS.getValue(unit) }
         for (match in NUMBER_AND_WORD.findAll(lower)) {
@@ -59,6 +59,13 @@ object RelativeTime {
         }
         return null
     }
+}
+
+private fun hasDigit(text: String): Boolean {
+    for (i in 0 until text.length) {
+        if (text[i] in '0'..'9') return true
+    }
+    return false
 }
 
 /** Junta o feed dos canais com os vídeos novos das playlists inscritas. */
@@ -82,9 +89,11 @@ object FeedMerge {
      * espera a próxima, para não aparecer fora de ordem.
      */
     fun merge(feed: List<Timed>, extras: List<Timed>, feedComplete: Boolean): List<Video> {
+        if (extras.isEmpty()) return feed.map { it.video }
         val cutoff = if (feedComplete) Long.MIN_VALUE else feed.lastOrNull()?.atMs ?: Long.MIN_VALUE
-        val ids = feed.mapTo(HashSet()) { it.video.id }
+        val ids = feed.mapTo(HashSet(feed.size * 2)) { it.video.id }
         val shown = extras.filter { it.atMs >= cutoff && ids.add(it.video.id) }
+        if (shown.isEmpty()) return feed.map { it.video }
         // sortedByDescending é estável: o feed mantém a ordem do YouTube nos empates.
         return (feed + shown).sortedByDescending { it.atMs }.map { it.video }
     }
@@ -160,9 +169,12 @@ object ViewCount {
 
     fun parse(text: String?): Long? {
         if (text.isNullOrBlank()) return null
+        val digits = hasDigit(text)
+        if (!digits && VIEWS_WORDS.none { text.contains(it, ignoreCase = true) }) return null
         val parts = Handles.parts(text.lowercase())
         // A parte com "views" e um número (o nome do canal também pode ter "view": "Review Lab").
         parts.filter { part -> VIEWS_WORDS.any { part.contains(it) } }.firstNotNullOfOrNull(::parsePart)?.let { return it }
+        if (!digits) return null
         // Sem a palavra, a parte que é só um número; a primeira de três ou mais é o canal ou um selo ("4K • Canal • 18K • 4d ago").
         return parts.withIndex()
             .firstOrNull { (i, part) -> (i > 0 || parts.size < 3) && BARE.matches(part) }

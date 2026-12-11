@@ -2,8 +2,10 @@ package ytslim.data
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -54,13 +56,11 @@ object YouTubeMusicRadio : RadioSource {
             .build()
     }
 
-    override suspend fun radio(videoId: String): RadioPage = io {
+    override suspend fun radio(videoId: String): RadioPage =
         post(base().apply { put("videoId", JsonPrimitive(videoId)); put("playlistId", JsonPrimitive("RDAMVM$videoId")) })
-    }
 
-    override suspend fun more(continuation: String): RadioPage = io {
+    override suspend fun more(continuation: String): RadioPage =
         post(base().apply { put("continuation", JsonPrimitive(continuation)) })
-    }
 
     private fun base(): MutableMap<String, JsonElement> {
         val locale = Locale.getDefault()
@@ -79,16 +79,18 @@ object YouTubeMusicRadio : RadioSource {
         )
     }
 
-    private fun post(body: Map<String, JsonElement>): RadioPage {
+    private suspend fun post(body: Map<String, JsonElement>): RadioPage {
         val request = Request.Builder()
             .url(ENDPOINT)
             .header("User-Agent", BROWSER_UA)
             .header("Origin", "https://music.youtube.com")
             .post(RequestBody.create(JSON_MEDIA, JsonObject(body).toString()))
             .build()
-        client.newCall(request).execute().use { response ->
-            check(response.code() == 200) { "HTTP ${response.code()}" }
-            return parse(response.body()?.string().orEmpty())
+        client.newCall(request).awaitResponse().use { response ->
+            return io {
+                check(response.code() == 200) { "HTTP ${response.code()}" }
+                parse(response.body()?.string().orEmpty())
+            }
         }
     }
 
@@ -164,26 +166,33 @@ object YouTubeMusicRadio : RadioSource {
      * clipe, não. São uns 3 KB cada, sem abrir o vídeo. Na dúvida (uma imagem não veio), não é parada.
      */
     override suspend fun isStill(videoId: String): Boolean = coroutineScope {
-        val frames = (1..3).map { n -> async { io { runCatching { frame(videoId, n) }.getOrNull() } } }.map { it.await() }
-        if (frames.any { it == null }) return@coroutineScope false
-        val (a, b, c) = frames.map { it!! }
-        maxOf(difference(a, b), difference(b, c), difference(a, c)) < STILL_DIFF
+        val frames = (1..3).map { n -> async { runCatching { frame(videoId, n) }.getOrNull() } }.map { it.await() }
+        val a = frames[0] ?: return@coroutineScope false
+        val b = frames[1] ?: return@coroutineScope false
+        val c = frames[2] ?: return@coroutineScope false
+        withContext(Dispatchers.Default) {
+            maxOf(difference(a, b), difference(b, c), difference(a, c)) < STILL_DIFF
+        }
     }
 
-    private fun frame(videoId: String, n: Int): IntArray? {
+    private suspend fun frame(videoId: String, n: Int): IntArray? {
         val request = Request.Builder().url("https://i.ytimg.com/vi/$videoId/$n.jpg").build()
-        client.newCall(request).execute().use { response ->
-            if (response.code() != 200) return null
-            val bytes = response.body()?.bytes() ?: return null
-            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
-            return gray(bitmap).also { bitmap.recycle() }
+        // Reaproveita o pool HTTP/2 das miniaturas (`i.ytimg.com`).
+        MediaImageClient.newCall(request).awaitResponse().use { response ->
+            return io {
+                if (response.code() != 200) return@io null
+                val stream = response.body()?.byteStream() ?: return@io null
+                val bitmap = BitmapFactory.decodeStream(stream) ?: return@io null
+                gray(bitmap).also { bitmap.recycle() }
+            }
         }
     }
 
     private fun gray(bitmap: Bitmap): IntArray {
         val pixels = IntArray(bitmap.width * bitmap.height)
         bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-        return IntArray(pixels.size) { i -> luma(pixels[i]) }
+        for (i in pixels.indices) pixels[i] = luma(pixels[i])
+        return pixels
     }
 
     /** O cinza de um ponto ARGB, com os pesos de sempre (os do "L" do PIL usado na conferência). */

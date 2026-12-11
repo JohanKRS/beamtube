@@ -53,30 +53,35 @@ class ExploreViewModel : ViewModel(), Refreshable {
     private val raw = MutableStateFlow<Raw>(Raw.Loading)
     private val contentFilters = SettingsRepository.settings
         .map { it.filters }
-        .distinctUntilChanged()
+        .distinctUntilChanged { a, b -> a.blocked == b.blocked && a.excluded == b.excluded }
         .stateIn(viewModelScope, SharingStarted.Eagerly, ContentFilters())
 
     private val _filters = MutableStateFlow(SearchFilters())
     val filters: StateFlow<SearchFilters> = _filters.asStateFlow()
 
     // Um canal bloqueado ou um tópico excluído depois do sorteio sai da tela na hora. Fora da
-    // thread da tela: os filtros olham cada vídeo.
-    val state: StateFlow<UiState<VideoListContent>> = combine(raw, contentFilters, _filters) { raw, content, filters ->
-        when (raw) {
-            Raw.Loading -> UiState.Loading
-            is Raw.Error -> UiState.Error(raw.message)
-            is Raw.Loaded -> UiState.Ready(VideoListContent(shown(raw.draws, content, filters), raw.hasMore, raw.loadingMore))
-        }
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, UiState.Loading)
+    // thread da tela: os filtros olham cada vídeo. Emparelhado com os sorteios para [channels]
+    // não recalcular duas vezes com estado defasado quando [raw] muda.
+    private val resolved: StateFlow<Pair<List<ExploreDraw>, UiState<VideoListContent>>> =
+        combine(raw, contentFilters, _filters) { raw, content, filters ->
+            when (raw) {
+                Raw.Loading -> emptyList<ExploreDraw>() to UiState.Loading
+                is Raw.Error -> emptyList<ExploreDraw>() to UiState.Error(raw.message)
+                is Raw.Loaded -> raw.draws to UiState.Ready(VideoListContent(shown(raw.draws, content, filters), raw.hasMore, raw.loadingMore))
+            }
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList<ExploreDraw>() to UiState.Loading)
+
+    val state: StateFlow<UiState<VideoListContent>> = resolved
+        .map { it.second }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, UiState.Loading)
 
     /**
      * Os canais deste sorteio com vídeo na tela, na ordem em que aparecem: na TV, a fileira de fotos
      * ao lado dos filtros (1.0.24, ideia do Johan). Só é calculada com a tela olhando (o celular não
      * a usa), fora da thread da tela.
      */
-    val channels: StateFlow<List<Channel>> = combine(raw, state) { raw, state ->
-        val draws = (raw as? Raw.Loaded)?.draws ?: return@combine emptyList()
-        val videos = (state as? UiState.Ready)?.data?.videos ?: return@combine emptyList()
+    val channels: StateFlow<List<Channel>> = resolved.map { (draws, uiState) ->
+        val videos = (uiState as? UiState.Ready)?.data?.videos ?: return@map emptyList()
         ExploreRules.onScreen(draws, videos).map { Channel(it.id, it.name, null, ChannelPhotos.normalize(it.photo)) }
     }.distinctUntilChanged().flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

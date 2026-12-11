@@ -56,17 +56,38 @@ internal class CaptionLift(
     /** O quanto a área da legenda (sem contar a subida) passa do topo da barra. */
     private fun overlap(): Int {
         val parent = captions.parent as? View ?: return 0
-        val barTop = bar.filter { it.height > 0 && visible(it) }.minOfOrNull { top(it) } ?: return 0
+        var barTop = Float.POSITIVE_INFINITY
+        for (i in bar.indices) {
+            val v = bar[i]
+            if (v.height > 0 && visible(v)) {
+                val t = top(v)
+                if (t < barTop) barTop = t
+            }
+        }
+        if (barTop == Float.POSITIVE_INFINITY) return 0
         val captionsBottom = top(parent) + captions.bottom
         return (captionsBottom - barTop).roundToInt().coerceAtLeast(0)
     }
 
-    private fun lineage(view: View) = generateSequence(view) { it.parent as? View }
-
-    private fun visible(view: View) = lineage(view).all { it.visibility == View.VISIBLE }
+    private fun visible(view: View): Boolean {
+        var current: View? = view
+        while (current != null) {
+            if (current.visibility != View.VISIBLE) return false
+            current = current.parent as? View
+        }
+        return true
+    }
 
     /** O topo da view na raiz da tela, com as subidas (translationY) de quem está acima dela. */
-    private fun top(view: View) = lineage(view).sumOf { (it.top + it.translationY).toDouble() }.toFloat()
+    private fun top(view: View): Float {
+        var sum = 0f
+        var current: View? = view
+        while (current != null) {
+            sum += current.top + current.translationY
+            current = current.parent as? View
+        }
+        return sum
+    }
 
     private companion object {
         const val DURATION_MS = 180L

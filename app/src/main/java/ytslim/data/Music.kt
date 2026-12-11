@@ -41,19 +41,58 @@ object MusicRules {
     )
 
     /** Sem acentos e em minúsculas, com a pontuação no lugar. */
-    internal fun fold(text: String): String =
-        Normalizer.normalize(text, Normalizer.Form.NFD).replace(MARKS, "").lowercase()
-
-    private val MARKS = Regex("\\p{Mn}+")
+    internal fun fold(text: String): String {
+        val len = text.length
+        if (len == 0) return ""
+        var ascii = true
+        for (i in 0 until len) {
+            if (text[i].code >= 0x80) {
+                ascii = false
+                break
+            }
+        }
+        if (ascii) {
+            var upper = false
+            for (i in 0 until len) {
+                if (text[i] in 'A'..'Z') {
+                    upper = true
+                    break
+                }
+            }
+            if (!upper) return text
+            val chars = CharArray(len)
+            for (i in 0 until len) {
+                val c = text[i]
+                chars[i] = if (c in 'A'..'Z') (c.code + 32).toChar() else c
+            }
+            return String(chars)
+        }
+        val norm = Normalizer.normalize(text, Normalizer.Form.NFD)
+        val out = StringBuilder(norm.length)
+        for (i in 0 until norm.length) {
+            val ch = norm[i]
+            if (Character.getType(ch) == Character.NON_SPACING_MARK.toInt()) continue
+            out.append(if (ch in 'A'..'Z') (ch.code + 32).toChar() else ch.lowercaseChar())
+        }
+        return out.toString()
+    }
 
     /** O título ou o canal dizem que não é um clipe (áudio, letra, versão mexida), ou a duração não é de um. */
     fun ruledOut(video: Video): Boolean {
+        if (ruledOutMeta(video)) return true
+        val title = fold(video.title)
+        return isNotClipTitle(title)
+    }
+
+    internal fun ruledOutMeta(video: Video): Boolean {
         if (video.isShorts || video.isLive || video.isUpcoming || video.playlistId != null) return true
         if (video.durationMs in 1 until MIN_MS || video.durationMs > MAX_MS) return true
-        if (video.channelName?.endsWith(" - Topic") == true) return true
-        val title = fold(video.title)
-        return NOT_A_CLIP.any { it in title }
+        return video.channelName?.endsWith(" - Topic") == true
     }
+
+    internal fun isNotClipTitle(foldedTitle: String): Boolean = NOT_A_CLIP.any { it in foldedTitle }
+
+    internal fun hasClipKeyword(foldedTitle: String): Boolean = CLIP_WORDS.any { it in foldedTitle }
 
     /**
      * Um clipe do Histórico da conta, para o histórico da aba Music ([MusicShelf]): o título diz que é
@@ -61,9 +100,10 @@ object MusicRules {
      * Histórico já está no aparelho), então só os que o título deixa claro.
      */
     fun looksLikeClip(video: Video): Boolean {
-        if (ruledOut(video) || video.durationMs <= 0) return false
-        if (video.channelName?.contains("VEVO") == true) return true
+        if (video.durationMs <= 0 || ruledOutMeta(video)) return false
         val title = fold(video.title)
-        return CLIP_WORDS.any { it in title }
+        if (isNotClipTitle(title)) return false
+        if (video.channelName?.contains("VEVO") == true) return true
+        return hasClipKeyword(title)
     }
 }

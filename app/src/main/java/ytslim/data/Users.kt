@@ -119,7 +119,7 @@ object Users {
 
     /** A pasta dos arquivos de uma vaga: a do app na [LEGACY], como antes da 1.0.7. */
     fun dir(slot: String = this.slot): File =
-        if (slot == LEGACY) filesDir else File(filesDir, "users/$slot").also { it.mkdirs() }
+        if (slot == LEGACY) filesDir else File(filesDir, "users/$slot")
 
     /** Um arquivo do usuário aberto. */
     fun file(name: String, slot: String = this.slot): File = File(dir(slot), name)
@@ -287,8 +287,9 @@ object Users {
                 File(dir(user.slot), MusicHistory.FILE).delete()
             }
         }
-        // O feed fica também na memória; sem isso, a mesma conta voltando abriria o feed apagado.
+        // O feed e as listas ficam também na memória; sem isso, a mesma conta voltando abriria o cache apagado.
         FeedCache.forget()
+        ListCache.forget()
         forgetSession()
         val next = io {
             synchronized(this) {
@@ -309,12 +310,14 @@ object Users {
         ChannelFeedback.reset()
         FeedRepository.forgetChannels()
         LibraryRepository.forgetPlaylists()
+        PlaylistSubscriptions.forgetOwn()
+        ListCache.forget()
         PlaybackRepository.forget()
         WatchPositions.forget()
         MusicHistory.forget()
         ExploreRepository.forget()
         // O token da conta nova (ou nenhum, no convidado) fica pronto antes do primeiro vídeo.
-        EngineWarmup.start(delayMs = EngineWarmup.AFTER_LISTS_MS)
+        EngineWarmup.start(delayMs = EngineWarmup.AFTER_LISTS_MS, force = true)
     }
 
     private fun engineAccounts(): List<YouTubeAccount> =

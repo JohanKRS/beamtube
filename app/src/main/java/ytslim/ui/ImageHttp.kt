@@ -11,17 +11,10 @@ import coil3.network.NetworkRequest
 import coil3.network.NetworkResponse
 import coil3.network.NetworkResponseBody
 import coil3.request.crossfade
-import kotlinx.coroutines.suspendCancellableCoroutine
-import okhttp3.Call
-import okhttp3.Callback
-import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.Response
-import java.io.IOException
-import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
+import ytslim.data.MediaImageClient
+import ytslim.data.awaitResponse
 
 /**
  * As miniaturas e as fotos dos canais. Vêm pelo OkHttp que o motor já traz (o 3.12), que fala
@@ -37,23 +30,12 @@ import kotlin.coroutines.resumeWithException
 object ImageHttp {
     private const val FADE_MS = 120
 
-    private val client: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .dispatcher(Dispatcher().apply {
-                maxRequests = 64
-                maxRequestsPerHost = 24
-            })
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
-            .build()
-    }
-
     @OptIn(ExperimentalCoilApi::class)
     fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
         .components {
             add(
                 NetworkFetcher.Factory(
-                    networkClient = { OkHttp3Client(client) },
+                    networkClient = { OkHttp3Client(MediaImageClient) },
                     concurrentRequestStrategy = { DeDupeConcurrentRequestStrategy() },
                 ),
             )
@@ -68,7 +50,7 @@ private class OkHttp3Client(private val client: OkHttpClient) : NetworkClient {
         val builder = Request.Builder().url(request.url)
         request.headers.asMap().forEach { (name, values) -> values.forEach { builder.addHeader(name, it) } }
         // O Coil só faz GET para imagens.
-        val response = client.newCall(builder.get().build()).await()
+        val response = client.newCall(builder.get().build()).awaitResponse()
         return response.use { r ->
             val headers = NetworkHeaders.Builder().apply {
                 val h = r.headers()
@@ -85,19 +67,5 @@ private class OkHttp3Client(private val client: OkHttpClient) : NetworkClient {
                 ),
             )
         }
-    }
-
-    /** Executa o pedido sem prender uma thread; cancelar a corrotina cancela o pedido. */
-    private suspend fun Call.await(): Response = suspendCancellableCoroutine { continuation ->
-        continuation.invokeOnCancellation { runCatching { cancel() } }
-        enqueue(object : Callback {
-            override fun onResponse(call: Call, response: Response) {
-                continuation.resume(response) { _, _, _ -> response.close() }
-            }
-
-            override fun onFailure(call: Call, e: IOException) {
-                if (!continuation.isCancelled) continuation.resumeWithException(e)
-            }
-        })
     }
 }
