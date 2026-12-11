@@ -2129,13 +2129,16 @@ class ScreenShots {
         focus: Int? = null,
         /** O vídeo aberto de um card com a linha nova da TV ([tvLine]): a idade vem do card ([ytslim.data.Published.of]). */
         tvLine: Boolean = false,
+        /** Arrastando a barra de uma live ([liveScrubShot]): "before" como era até a 1.0.26, "after" com a miniatura. */
+        liveScrub: String? = null,
     ) {
         ytslim.player.SleepBrightness.set(brightness)
         // A rádio da Music: o botão de pular aparece no celular (nada vai à rede nas fotos).
         if (music) ytslim.data.PlayQueue.startRadio(clips[1])
         try {
-            playerShotAt(name, tv, jumped, scrub, captions, hidden, live, channelFocused, captionsAtMs, rolling, loading, sleep, swipe, shelf, slim, music, quality, focus, tvLine)
+            playerShotAt(name, tv, jumped, scrub, captions, hidden, live, channelFocused, captionsAtMs, rolling, loading, sleep, swipe, shelf, slim, music, quality, focus, tvLine, liveScrub)
         } finally {
+            if (liveScrub != null) coil3.SingletonImageLoader.reset()
             ytslim.player.SleepBrightness.set(100)
             ytslim.data.PlayQueue.clear()
         }
@@ -2161,6 +2164,7 @@ class ScreenShots {
         quality: Boolean,
         focus: Int?,
         tvLine: Boolean = false,
+        liveScrub: String? = null,
     ) {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
         // O qualificador "television" não chega ao UiModeManager do Robolectric: sem isso o player
@@ -2277,6 +2281,7 @@ class ScreenShots {
             }
             bar.setChapters(emptyList())
         }
+        if (liveScrub != null) liveScrubShot(activity, playerView, after = liveScrub == "after")
         if (channelFocused) {
             // O Robolectric fica no modo de toque, onde só o foco "de toque" pega: como o controle na TV.
             playerView.findViewById<android.view.View>(ytslim.R.id.player_channel).apply { isFocusableInTouchMode = true }.requestFocus()
@@ -2330,6 +2335,11 @@ class ScreenShots {
         // A linha do canal como fica com a página do vídeo lida (o canal é o botão ao lado).
         playerView.findViewById<android.view.View>(ytslim.R.id.player_detail_dot)?.visibility = android.view.View.VISIBLE
         playerView.findViewById<android.widget.TextView>(ytslim.R.id.player_detail)?.text = v.published
+        // Numa live o player não mostra há quanto tempo foi publicado.
+        if (liveScrub != null) {
+            playerView.findViewById<android.view.View>(ytslim.R.id.player_detail_dot)?.visibility = android.view.View.GONE
+            playerView.findViewById<android.view.View>(ytslim.R.id.player_detail)?.visibility = android.view.View.GONE
+        }
         if (focus != null) {
             // Como o channelFocused: o Robolectric fica no modo de toque, onde só o foco "de toque" pega.
             playerView.findViewById<android.view.View>(focus).apply { isFocusableInTouchMode = true }.requestFocus()
@@ -2352,6 +2362,104 @@ class ScreenShots {
         view.draw(android.graphics.Canvas(bitmap))
         val out = File(dir, "out").apply { mkdirs() }
         File(out, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /**
+     * Arrastando a barra de uma live (pedido do Johan, 2026-12-11), pelo caminho de verdade do player
+     * (`showPreview`): uma live de uma hora de janela com o manifest HLS do YouTube, e o ponto 42:18
+     * atrás do ao vivo. [after]: a folha 3 x 3 do storyboard da live chega pelo carregador de imagens,
+     * com as miniaturas das fotos nos 9 quadros (o ponto cai no 8º). Antes (até a 1.0.26) a live não
+     * tinha storyboard e o tempo era o desde o começo da janela: o mesmo player, sem ser live.
+     */
+    private fun liveScrubShot(activity: android.app.Activity, playerView: androidx.media3.ui.PlayerView, after: Boolean) {
+        val firstSq = 2_856_341L
+        val uri = android.net.Uri.parse("https://manifest.googlevideo.com/api/manifest/hls_playlist/index.m3u8")
+        val playlist = buildString {
+            appendLine("#EXTM3U")
+            appendLine("#EXT-X-TARGETDURATION:5")
+            appendLine("#EXT-X-MEDIA-SEQUENCE:$firstSq")
+            for (i in 0 until 720) {
+                appendLine("#EXTINF:5.0,")
+                appendLine("https://rr1---sn-abc.googlevideo.com/videoplayback/id/x.1/itag/94/source/yt_live_broadcast/sq/${firstSq + i}/file/seg.ts")
+            }
+        }
+        val media = androidx.media3.exoplayer.hls.playlist.HlsPlaylistParser().parse(uri, playlist.byteInputStream())
+            as androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist
+        val manifest = androidx.media3.exoplayer.hls.HlsManifest::class.java
+            .getDeclaredConstructor(androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist::class.java, androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist::class.java)
+            .apply { isAccessible = true }
+            .newInstance(androidx.media3.exoplayer.hls.playlist.HlsMultivariantPlaylist.createSingleVariantMultivariantPlaylist(uri.toString()), media)
+        playerView.player = ScreenLive(manifest, live = after)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        if (after) {
+            val sheet = Bitmap.createBitmap(477, 270, Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(sheet)
+            videos.take(8).plus(videos[4]).forEachIndexed { i, video ->
+                val thumb = BitmapFactory.decodeFile(File(dir, "thumbs/${video.id}.jpg").path) ?: return@forEachIndexed
+                val left = (i % 3) * 159
+                val top = (i / 3) * 90
+                canvas.drawBitmap(thumb, null, android.graphics.Rect(left, top, left + 159, top + 90), null)
+            }
+            coil3.SingletonImageLoader.setUnsafe(
+                coil3.ImageLoader.Builder(activity).components {
+                    add(
+                        coil3.intercept.Interceptor { chain ->
+                            if ("/sb/" in chain.request.data.toString()) {
+                                coil3.request.SuccessResult(sheet.asImage(), chain.request, coil3.decode.DataSource.NETWORK)
+                            } else {
+                                chain.proceed()
+                            }
+                        },
+                    )
+                }.build(),
+            )
+            ytslim.player.PlayerActivity::class.java.getDeclaredField("storyboard").apply { isAccessible = true }.set(
+                activity,
+                ytslim.data.Storyboard(cols = 3, rows = 3, intervalMs = 0, live = true, frameWidth = 159, frameHeight = 90) {
+                    "https://i.ytimg.com/sb/x/storyboard_live_90_3x3_b1/M$it.jpg"
+                },
+            )
+        }
+        // 42:18 atrás do ao vivo: o trecho 2856553, o 8º quadro (meio da última linha) da folha 317394.
+        val position = 3_600_000L - 2_538_000L
+        playerView.findViewById<ytslim.player.ChapterTimeBar>(androidx.media3.ui.R.id.exo_progress).setPosition(position)
+        relayout(activity)
+        ytslim.player.PlayerActivity::class.java.getDeclaredMethod("showPreview", Long::class.javaPrimitiveType)
+            .apply { isAccessible = true }
+            .invoke(activity, position)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        relayout(activity)
+        // Os cantos de 10 dp que no aparelho a GPU corta ([roundedThumb]), sobre o quadro que o player recortou.
+        val image = playerView.findViewById<android.widget.ImageView>(ytslim.R.id.player_preview_image)
+        if (image.visibility == android.view.View.VISIBLE && image.width > 0 && image.drawable != null) {
+            val drawn = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
+            image.draw(android.graphics.Canvas(drawn))
+            image.scaleType = android.widget.ImageView.ScaleType.FIT_XY
+            image.setImageBitmap(roundedThumb(drawn, image.width, image.height, 10 * activity.resources.displayMetrics.density))
+        }
+    }
+
+    /** Uma live de uma hora de janela perto do ao vivo, com o manifest dela; [live] false = o mesmo vídeo, sem ser live. */
+    private class ScreenLive(private val manifest: Any, private val live: Boolean) : androidx.media3.common.SimpleBasePlayer(android.os.Looper.getMainLooper()) {
+        override fun getState(): State = State.Builder()
+            .setAvailableCommands(
+                androidx.media3.common.Player.Commands.Builder().addAllCommands()
+                    .remove(androidx.media3.common.Player.COMMAND_SET_VIDEO_SURFACE).build(),
+            )
+            .setPlaylist(
+                listOf(
+                    MediaItemData.Builder("live")
+                        .setDurationUs(3_600_000_000)
+                        .setIsSeekable(true)
+                        .setIsDynamic(live)
+                        .setManifest(manifest)
+                        .apply { if (live) setLiveConfiguration(androidx.media3.common.MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(10_000).build()) }
+                        .build(),
+                ),
+            )
+            .setContentPositionMs(3_590_000)
+            .setPlaybackState(androidx.media3.common.Player.STATE_READY)
+            .build()
     }
 
     /** A miniatura de um card da fileira "Up next", do tamanho do card e com os cantos de 8 dp ([roundedThumb]). */
@@ -2587,6 +2695,22 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun playerTvLive() = playerShot("player-tv-live", tv = true, live = true)
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun playerPhoneLiveScrubBefore() = playerShot("player-phone-live-scrub-before", live = true, liveScrub = "before")
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
+    fun playerPhoneLiveScrub() = playerShot("player-phone-live-scrub", live = true, liveScrub = "after")
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun playerTvLiveScrubBefore() = playerShot("player-tv-live-scrub-before", tv = true, live = true, liveScrub = "before")
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun playerTvLiveScrub() = playerShot("player-tv-live-scrub", tv = true, live = true, liveScrub = "after")
 
     @Test
     @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
