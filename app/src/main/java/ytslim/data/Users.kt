@@ -269,7 +269,7 @@ object Users {
 
     /**
      * Sai da conta de [user] neste aparelho: a conta sai do motor, e as listas guardadas, os pontos
-     * dos vídeos e as buscas recentes da TV somem (como o Sign out de antes). Os ajustes ficam para quando a conta voltar. O app
+     * dos vídeos, os clipes da Music e as buscas recentes da TV somem (como o Sign out de antes). Os ajustes ficam para quando a conta voltar. O app
      * abre na próxima conta, ou na tela de entrar.
      */
     suspend fun signOut(user: User) {
@@ -284,6 +284,7 @@ object Users {
                 File(dir(user.slot), WatchPositions.FILE).delete()
                 File(dir(user.slot), ExploreRepository.NEXT_FILE).delete()
                 File(dir(user.slot), RecentSearches.FILE).delete()
+                File(dir(user.slot), MusicHistory.FILE).delete()
             }
         }
         // O feed fica também na memória; sem isso, a mesma conta voltando abriria o feed apagado.
@@ -310,6 +311,7 @@ object Users {
         LibraryRepository.forgetPlaylists()
         PlaybackRepository.forget()
         WatchPositions.forget()
+        MusicHistory.forget()
         ExploreRepository.forget()
         // O token da conta nova (ou nenhum, no convidado) fica pronto antes do primeiro vídeo.
         EngineWarmup.start(delayMs = EngineWarmup.AFTER_LISTS_MS)

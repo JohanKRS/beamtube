@@ -250,6 +250,7 @@ import ytslim.ui.BeamGlyph
 import ytslim.ui.FeedViewModel
 import ytslim.ui.HistoryViewModel
 import ytslim.ui.MusicViewModel
+import ytslim.ui.rememberFullRows
 import ytslim.ui.HomeTab
 import ytslim.ui.LightSlit
 import ytslim.ui.MetaLine
@@ -1295,14 +1296,19 @@ object MobileUi : Screens {
                             }
                         }
                     }
-                    // Antes de buscar, os clipes do Histórico, sem título nem texto (pedido do Johan, 2026-12-03).
-                    else -> MusicGrid(shelf.fromHistory.orEmpty(), loadingMore = false, onNearEnd = {}, onPlay, onOpenChannel)
+                    // Antes de buscar, os clipes do histórico, sem título nem texto (pedido do Johan, 2026-12-03),
+                    // até fechar a última linha inteira (2026-12-11).
+                    else -> MusicGrid(shelf.fromHistory.orEmpty(), loadingMore = false, onNearEnd = {}, onPlay, onOpenChannel, fullRows = true)
                 }
             }
         }
     }
 
-    /** Os clipes da Music, com o [header] em cima (o "nada achado" de uma busca). */
+    /**
+     * Os clipes da Music, com o [header] em cima (o "nada achado" de uma busca). [fullRows]: o
+     * histórico, que vai até a última linha inteira com as colunas deste aparelho
+     * ([MusicShelf.fullRows]: 50 no celular em pé, 48 com três colunas).
+     */
     @Composable
     private fun MusicGrid(
         videos: List<Video>,
@@ -1310,11 +1316,13 @@ object MobileUi : Screens {
         onNearEnd: () -> Unit,
         onPlay: (Video) -> Unit,
         onOpenChannel: (Channel) -> Unit,
+        fullRows: Boolean = false,
         header: LazyGridScope.() -> Unit = {},
     ) {
         val grid = rememberLazyGridState()
+        val shown = if (fullRows) rememberFullRows(grid, videos) else videos
         ToTopOnTabTap(grid)
-        NearEnd(grid, videos.size, onNearEnd)
+        NearEnd(grid, shown.size, onNearEnd)
         val cards = rememberCardState()
         val stacked = LocalConfiguration.current.screenWidthDp >= 560
         LazyVerticalGrid(
@@ -1325,7 +1333,7 @@ object MobileUi : Screens {
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             header()
-            items(videos, key = { it.id }, contentType = { "video" }) { video ->
+            items(shown, key = { it.id }, contentType = { "video" }) { video ->
                 VideoCard(video, cards, onPlay, onOpenChannel, stacked = stacked)
             }
             if (loadingMore) {

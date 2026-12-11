@@ -10,9 +10,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -20,7 +23,9 @@ import kotlinx.coroutines.withContext
 import ytslim.data.ContentFilters
 import ytslim.data.LibraryRepository
 import ytslim.data.ListCache
+import ytslim.data.MusicHistory
 import ytslim.data.MusicRules
+import ytslim.data.MusicShelf
 import ytslim.data.ResultType
 import ytslim.data.SearchFilters
 import ytslim.data.SearchItem
@@ -32,10 +37,12 @@ import ytslim.data.Video
 
 /**
  * A aba Music (pedido do Johan, 2026-12-03): uma busca só de vídeos e, antes de buscar, os clipes
- * do Histórico. Escolher um clipe começa a rádio de clipes parecidos.
+ * do histórico. Escolher um clipe começa a rádio de clipes parecidos.
  *
- * Abre na hora com o Histórico guardado no aparelho ([ListCache]) e depois troca pela primeira
- * página do Histórico da conta (o Histórico saiu da barra de baixo e pode ficar dias sem abrir).
+ * O histórico da Music (2026-12-11: "os últimos 40 ou 50") junta os clipes que a rádio tocou neste
+ * aparelho ([MusicHistory], na hora e a cada clipe que toca) com os clipes do Histórico da conta
+ * ([MusicShelf]). Abre na hora com o que está no aparelho; depois as páginas da conta chegam uma de
+ * cada vez, até [MusicShelf.LIMIT] clipes ou [MAX_PAGES] páginas, e o que é mais velho entra embaixo.
  */
 @OptIn(FlowPreview::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class MusicViewModel private constructor(preset: Pair<Shelf, UiState<Results>?>?) : ViewModel() {
@@ -44,7 +51,7 @@ class MusicViewModel private constructor(preset: Pair<Shelf, UiState<Results>?>?
     /** Para as fotos de tela: a página já com [shelf] e [results], sem ler o Histórico. */
     internal constructor(shelf: Shelf, results: UiState<Results>?) : this(shelf to results)
 
-    /** O que aparece antes de buscar: os clipes do Histórico (null: ainda lendo). */
+    /** O que aparece antes de buscar: os clipes do histórico, até [MusicShelf.LIMIT] (null: ainda lendo). */
     @Immutable
     data class Shelf(val fromHistory: List<Video>? = null)
 
@@ -70,6 +77,11 @@ class MusicViewModel private constructor(preset: Pair<Shelf, UiState<Results>?>?
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    // Antes do init: o viewModelScope roda no Main.immediate e a coleta começa dentro do construtor
+    // (declarado depois, ainda seria nulo ali, como o crash da 1.0.11).
+    /** O Histórico da conta lido até agora (null: nem o guardado foi lido ainda). */
+    private val account = MutableStateFlow<List<Video>?>(null)
+
     private var lastPage: SearchPage? = null
     private var blocked = ContentFilters()
     private var job: Job? = null
@@ -79,19 +91,52 @@ class MusicViewModel private constructor(preset: Pair<Shelf, UiState<Results>?>?
             _shelf.value = preset.first
             _results.value = preset.second
             (preset.second as? UiState.Ready)?.let { _query.value = it.data.query }
-        } else viewModelScope.launch {
-            val saved = runCatching { ListCache.read(HISTORY) }.getOrNull()?.videos
-            if (saved != null) _shelf.value = Shelf(clipsOf(saved))
-            val fresh = runCatching { LibraryRepository.history().videos }.getOrNull()
-            if (fresh != null) _shelf.value = Shelf(clipsOf(fresh)) else if (saved == null) _shelf.value = Shelf(emptyList())
+        } else {
+            viewModelScope.launch { MusicHistory.load() }
+            // Os clipes da rádio mudam enquanto o player está na frente: a lista volta já com eles.
+            viewModelScope.launch {
+                combine(MusicHistory.plays, account, SettingsRepository.settings.map { it.filters }.distinctUntilChanged()) { plays, history, filters ->
+                    if (plays == null || history == null) null else MusicShelf.merge(plays, history, filters)
+                }
+                    .flowOn(Dispatchers.Default)
+                    .collect { clips -> if (clips != null) _shelf.value = Shelf(clips) }
+            }
+            viewModelScope.launch { readHistory() }
         }
     }
 
-    private suspend fun clipsOf(history: List<Video>): List<Video> {
-        val filters = SettingsRepository.settings.first().filters
-        return withContext(Dispatchers.Default) {
-            history.filter { MusicRules.looksLikeClip(it) && !TopicRules.isBlocked(it, filters) }.distinctBy { it.id }.take(MAX_SHELF)
+    /**
+     * O guardado da última vez na hora e, por trás, as páginas da conta, uma de cada vez, até ter
+     * [MusicShelf.LIMIT] clipes. Enquanto lê, os guardados que ainda não vieram ficam embaixo (são
+     * mais velhos), para a lista não encolher e crescer de novo.
+     */
+    private suspend fun readHistory() {
+        val saved = runCatching { ListCache.read(SCANNED) ?: ListCache.read(HISTORY) }.getOrNull()?.videos.orEmpty()
+        account.value = saved
+        var page = runCatching { LibraryRepository.history() }.getOrNull() ?: return
+        val fresh = ArrayList<Video>()
+        var pages = 1
+        while (true) {
+            fresh += page.videos
+            account.value = withSavedBelow(fresh, saved)
+            if (!page.hasMore || pages >= MAX_PAGES || enough(fresh)) break
+            page = runCatching { LibraryRepository.more(page) }.getOrNull() ?: break
+            pages++
         }
+        ListCache.save(SCANNED, null, fresh)
+    }
+
+    private suspend fun enough(fresh: List<Video>): Boolean {
+        val plays = MusicHistory.plays.value.orEmpty()
+        val filters = SettingsRepository.settings.first().filters
+        val snapshot = fresh.toList()
+        return withContext(Dispatchers.Default) { MusicShelf.merge(plays, snapshot, filters).size >= MusicShelf.LIMIT }
+    }
+
+    private fun withSavedBelow(fresh: List<Video>, saved: List<Video>): List<Video> {
+        if (saved.isEmpty()) return fresh.toList()
+        val ids = fresh.mapTo(HashSet()) { it.id }
+        return fresh + saved.filter { it.id !in ids }
     }
 
     fun onQueryChange(text: String) {
@@ -148,7 +193,13 @@ class MusicViewModel private constructor(preset: Pair<Shelf, UiState<Results>?>?
 
     private companion object {
         val FILTERS = SearchFilters(type = ResultType.VIDEO)
+        /** O Histórico guardado pela aba Histórico, para a primeira vez (antes de haver o [SCANNED]). */
         const val HISTORY = "history"
-        const val MAX_SHELF = 40
+
+        /** As páginas do Histórico da conta que a Music leu da última vez. */
+        const val SCANNED = "music-history"
+
+        /** Páginas do Histórico da conta, no máximo, para achar os clipes. */
+        const val MAX_PAGES = 8
     }
 }

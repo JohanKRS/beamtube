@@ -56,6 +56,7 @@ import ytslim.data.PlaybackInfo
 import ytslim.data.Published
 import ytslim.data.PlaybackRepository
 import ytslim.data.PlaybackResult
+import ytslim.data.MusicHistory
 import ytslim.data.PlayQueue
 import ytslim.data.Rating
 import ytslim.data.SettingsRepository
@@ -635,6 +636,8 @@ class PlaybackController(
             started.value = true
             if (firstFrameLogged) return
             firstFrameLogged = true
+            // Um clipe da rádio da Music que começou a tocar entra no histórico da Music (pedido do Johan, 2026-12-11).
+            if (saveHistory) videoId?.let(PlayQueue::radioClip)?.let { clip -> scope.launch { MusicHistory.record(clip) } }
             val total = SystemClock.elapsedRealtime() - requestedAt
             val first = player.videoFormat?.let(::heightOf)
             Log.i(

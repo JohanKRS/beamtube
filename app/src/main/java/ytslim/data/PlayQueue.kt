@@ -143,6 +143,12 @@ object PlayQueue {
         return true
     }
 
+    /**
+     * O clipe [videoId], se ele veio da rádio atual (o escolhido na Music ou um dos que ela tocou):
+     * para o histórico da Music ([MusicHistory]). null fora da rádio.
+     */
+    fun radioClip(videoId: String): Video? = radio?.playedClip(videoId)
+
     /** Agendados ainda não têm o que tocar. */
     private fun playable(video: Video) = !video.isUpcoming
 }
