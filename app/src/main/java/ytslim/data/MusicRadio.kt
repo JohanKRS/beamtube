@@ -72,6 +72,9 @@ class MusicRadio internal constructor(
         return true
     }
 
+    /** [videoId], se ele é o clipe escolhido ou um dos que a rádio já mandou tocar. */
+    fun playedClip(videoId: String): Video? = played.lastOrNull { it.id == videoId }
+
     /** Deixa pelo menos [count] clipes escolhidos e conferidos na fila. */
     suspend fun prepare(count: Int) = lock.withLock {
         var tries = 0
@@ -207,12 +210,20 @@ class MusicRadio internal constructor(
         }
 
         /** O canal é do próprio artista (o nome dele está no título), ou o título diz clipe ou ao vivo. */
-        fun isOfficial(video: Video): Boolean {
-            if (MusicRules.looksLikeClip(video)) return true
+        fun isOfficial(video: Video): Boolean = MusicRules.looksLikeClip(video) || isArtistChannel(video)
+
+        /**
+         * O nome do canal (sem "Official" nem "VEVO") é uma das pontas de "Artista - Música" do título.
+         * [first]: só a primeira ponta, a do artista ("Coldplay - Yellow" no canal Coldplay, e não
+         * "Fulano ao vivo - Cortes do Flow" no canal Cortes do Flow).
+         */
+        fun isArtistChannel(video: Video, first: Boolean = false): Boolean {
             val channel = video.channelName?.let(::clean).orEmpty()
             if (channel.isEmpty()) return false
             val bare = video.title.replace(BRACKETS, "").substringBefore('|')
-            return bare.split(TITLE_PARTS).take(2).any { clean(it) == channel }
+            val parts = bare.split(TITLE_PARTS)
+            if (first) return parts.size > 1 && clean(parts[0]) == channel
+            return parts.take(2).any { clean(it) == channel }
         }
 
         private fun clean(name: String): String = words(name.replace(CHANNEL_NOISE, " ")).joinToString(" ")
