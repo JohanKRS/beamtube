@@ -36,6 +36,8 @@ object MusicRules {
         "official video", "official music video", "music video", "videoclipe", "videoclip", "video oficial",
         "clipe", "(video)", "[video]", "(mv)", "[mv]", " m/v", "ao vivo", "en vivo", "(live", "[live",
         "live at ", "live in ", "performance video",
+        // 2026-12-11: as variações mais comuns que faltavam ("Official HD Video", "(Official)", "Clip officiel").
+        "official hd video", "official 4k video", "(official)", "[official]", "clip oficial", "clip officiel", "(clip)",
     )
 
     /** Sem acentos e em minúsculas, com a pontuação no lugar. */
@@ -54,9 +56,9 @@ object MusicRules {
     }
 
     /**
-     * Um clipe do Histórico, para a lista "From your history": o título diz que é um clipe ou uma
-     * apresentação filmada, ou o canal é um VEVO. Sem pedido nenhum à rede (o Histórico já está no
-     * aparelho), então só os que o título deixa claro.
+     * Um clipe do Histórico da conta, para o histórico da aba Music ([MusicShelf]): o título diz que é
+     * um clipe ou uma apresentação filmada, ou o canal é um VEVO. Sem pedido nenhum à rede (o
+     * Histórico já está no aparelho), então só os que o título deixa claro.
      */
     fun looksLikeClip(video: Video): Boolean {
         if (ruledOut(video) || video.durationMs <= 0) return false
