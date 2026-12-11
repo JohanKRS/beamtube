@@ -20,7 +20,7 @@ object FeedRepository {
     private const val SUBSCRIPTIONS = "\"browseId\":\"FEsubscriptions\""
 
     /** Primeira página do feed dos canais inscritos, do mais novo para o mais antigo. */
-    suspend fun subscriptions(): VideoPage = io { Engine.content.subscriptions.toPage() }
+    suspend fun subscriptions(): VideoPage = io { Engine.content.subscriptions.orFail("the subscriptions").toPage() }
 
     /** IDs dos canais inscritos, para a regra de não duplicar vídeos de playlists (e as fotos, em [ChannelPhotos]). null se falhar. */
     suspend fun subscribedChannelIds(maxAgeMs: Long = 0): Set<String>? =

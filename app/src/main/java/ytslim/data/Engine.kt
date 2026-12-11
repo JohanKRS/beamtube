@@ -36,3 +36,12 @@ object Engine {
 
 /** Roda uma chamada bloqueante do motor fora da thread principal. */
 internal suspend fun <T> io(block: () -> T): T = withContext(Dispatchers.IO) { block() }
+
+/**
+ * O que uma lista do motor devolveu, ou um erro se veio null. O motor devolve null quando o YouTube
+ * não respondeu direito (conexão recusada, erro HTTP, resposta que não deu para ler). Pelos
+ * `*Observe` do motor, o `RxHelper` transformava esse null em erro; chamando direto, sem isto ele
+ * viraria uma lista vazia: as Inscrições e as Recomendações trocariam a lista guardada por nenhuma
+ * (e gravariam a vazia por cima), e a volta da TV não tentaria de novo.
+ */
+internal fun <T : Any> T?.orFail(what: String): T = this ?: throw IllegalStateException("YouTube didn't send $what")

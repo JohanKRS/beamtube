@@ -26,6 +26,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -156,6 +157,11 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
         )
     }
 
+    // A playlist do botão Save (o marcador do Watch later nos cards) é lida uma vez por usuário. O
+    // efeito do Início roda de novo a cada volta de outra página (canal, playlist, Ajustes), e a
+    // leitura são até 10 pedidos ao YouTube.
+    val savedRead = remember { AtomicBoolean(false) }
+
     CompositionLocalProvider(
         LocalAddAccount provides addAccount,
         LocalOpenRelated provides openRelated,
@@ -226,7 +232,7 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
                         withTimeoutOrNull(6_000) { vms[FeedViewModel::class].state.first { it !is UiState.Loading } }
                         // O marcador do Watch later e o motor do player começam assim que o feed aparece,
                         // em paralelo ao aquecimento das outras abas (sem disputar a rede antes da primeira tela).
-                        launch { SavedVideos.refresh() }
+                        if (savedRead.compareAndSet(false, true)) launch { SavedVideos.refresh() }
                         EngineWarmup.start(delayMs = EngineWarmup.AFTER_LISTS_MS)
                         // As miniaturas da primeira tela de cada lista, assim que ela abre por trás.
                         fun warm(state: StateFlow<UiState<VideoListContent>>) = state.also {
