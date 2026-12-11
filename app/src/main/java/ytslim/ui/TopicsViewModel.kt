@@ -30,11 +30,10 @@ class TopicsViewModel : ViewModel() {
         val loaded: Boolean = false,
     ) {
         /** As sugestões do passo atual, sem as marcadas no outro. */
-        val shown: List<SuggestedTopic>
-            get() = when (step) {
-                Step.MORE -> SuggestedTopic.forMore.filterNot { it in less }
-                Step.LESS -> SuggestedTopic.forLess.filterNot { it in more }
-            }
+        val shown: List<SuggestedTopic> = when (step) {
+            Step.MORE -> SuggestedTopic.forMore.filterNot { it in less }
+            Step.LESS -> SuggestedTopic.forLess.filterNot { it in more }
+        }
 
         val chosen: Set<SuggestedTopic> get() = if (step == Step.MORE) more else less
     }

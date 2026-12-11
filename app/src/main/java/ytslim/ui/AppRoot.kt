@@ -26,6 +26,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,6 +47,7 @@ import ytslim.data.User
 import ytslim.data.Users
 import ytslim.data.Video
 import ytslim.player.MediaHttp
+import ytslim.player.PlaybackController
 import ytslim.player.PlayerActivity
 import ytslim.ui.mobile.MobileUi
 import ytslim.ui.tv.TvUi
@@ -118,27 +120,33 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
             else -> HomeRoute
         }
     }
-    val openPlayer: (Video) -> Unit = { video ->
-        // O vídeo começa a ser pedido já no toque, enquanto a tela do player abre.
-        PlaybackRepository.prefetch(video.id)
-        context.startActivity(PlayerActivity.intent(context, video.id, video.title, video.resumeMs, Published.of(video), video.thumbnailUrl))
+    val openPlayer: (Video) -> Unit = remember(context) {
+        { video ->
+            // O vídeo começa a ser pedido já no toque, enquanto a tela do player abre.
+            PlaybackRepository.prefetch(video.id)
+            context.startActivity(PlayerActivity.intent(context, video.id, video.title, video.resumeMs, Published.of(video), video.thumbnailUrl))
+        }
     }
     // Só a página de uma playlist toca em sequência; o resto abre um vídeo sozinho.
-    val play: (Video) -> Unit = { video ->
-        PlayQueue.clear()
-        openPlayer(video)
+    val play: (Video) -> Unit = remember(openPlayer) {
+        { video ->
+            PlayQueue.clear()
+            openPlayer(video)
+        }
     }
     // Um clipe da aba Music começa a rádio de clipes parecidos ([PlayQueue.startRadio]).
-    val playRadio: (Video) -> Unit = { video ->
-        PlayQueue.startRadio(video)
-        openPlayer(video)
+    val playRadio: (Video) -> Unit = remember(openPlayer) {
+        { video ->
+            PlayQueue.startRadio(video)
+            openPlayer(video)
+        }
     }
-    val openPlaylist: (Playlist) -> Unit = { nav.navigate(PlaylistRoute.from(it)) }
-    val openChannel: (Channel) -> Unit = { nav.navigate(ChannelRoute(it.id, it.title)) }
-    val addAccount: () -> Unit = { nav.navigate(SignInRoute(adding = true)) { launchSingleTop = true } }
-    val openRelated: (Video) -> Unit = { nav.navigate(RelatedRoute(it.id, it.title)) }
-    val openSubscribedChannels: () -> Unit = { nav.navigate(SubscribedChannelsRoute) { launchSingleTop = true } }
-    val openSettings: () -> Unit = { nav.navigate(SettingsRoute) { launchSingleTop = true } }
+    val openPlaylist: (Playlist) -> Unit = remember(nav) { { nav.navigate(PlaylistRoute.from(it)) } }
+    val openChannel: (Channel) -> Unit = remember(nav) { { nav.navigate(ChannelRoute(it.id, it.title)) } }
+    val addAccount: () -> Unit = remember(nav) { { nav.navigate(SignInRoute(adding = true)) { launchSingleTop = true } } }
+    val openRelated: (Video) -> Unit = remember(nav) { { nav.navigate(RelatedRoute(it.id, it.title)) } }
+    val openSubscribedChannels: () -> Unit = remember(nav) { { nav.navigate(SubscribedChannelsRoute) { launchSingleTop = true } } }
+    val openSettings: () -> Unit = remember(nav) { { nav.navigate(SettingsRoute) { launchSingleTop = true } } }
     val settings: @Composable () -> Unit = {
         ui.Settings(
             vm = viewModel<SettingsViewModel>(),
@@ -149,8 +157,10 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
         )
     }
 
-    // O marcador do Watch later nos cards: a playlist do botão Save é lida ao entrar.
-    LaunchedEffect(Unit) { if (user != null && !guest) SavedVideos.refresh() }
+    // A playlist do botão Save (o marcador do Watch later nos cards) é lida uma vez por usuário. O
+    // efeito do Início roda de novo a cada volta de outra página (canal, playlist, Ajustes), e a
+    // leitura são até 10 pedidos ao YouTube.
+    val savedRead = remember { AtomicBoolean(false) }
 
     CompositionLocalProvider(
         LocalAddAccount provides addAccount,
@@ -211,9 +221,19 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
                 // vez, e de cada lista só as miniaturas da primeira tela ([TabWarmup]).
                 val appContext = LocalContext.current.applicationContext
                 LaunchedEffect(Unit) {
+                    // Rede HTTP/2 do player e consulta aos decodificadores de hardware não tocam na thread da tela:
+                    // aquecem já no início, antes mesmo de as outras abas terminarem.
+                    AppScope.launch(Dispatchers.IO) {
+                        MediaHttp.warmUp(appContext)
+                        PlaybackController.warmUpDecoders()
+                    }
                     if (!guest) {
                         val vms = ViewModelProvider.create(entry)
                         withTimeoutOrNull(6_000) { vms[FeedViewModel::class].state.first { it !is UiState.Loading } }
+                        // O marcador do Watch later e o motor do player começam assim que o feed aparece,
+                        // em paralelo ao aquecimento das outras abas (sem disputar a rede antes da primeira tela).
+                        if (savedRead.compareAndSet(false, true)) launch { SavedVideos.refresh() }
+                        EngineWarmup.start(delayMs = EngineWarmup.AFTER_LISTS_MS)
                         // As miniaturas da primeira tela de cada lista, assim que ela abre por trás.
                         fun warm(state: StateFlow<UiState<VideoListContent>>) = state.also {
                             launch { TabWarmup.firstScreen(it).collect { urls -> Thumbnails.prefetch(appContext, urls) } }
@@ -227,13 +247,8 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
                                 { vms[PlaylistsViewModel::class].state },
                             ),
                         )
-                    }
-                    // Adianta o que o primeiro vídeo precisa (o token do YouTube, o player dele, a
-                    // decifragem e o cliente HTTP do player), que numa TV fraca leva segundos ([EngineWarmup], [MediaHttp]).
-                    EngineWarmup.start(delayMs = EngineWarmup.AFTER_LISTS_MS)
-                    AppScope.launch(Dispatchers.IO) {
-                        delay(EngineWarmup.AFTER_LISTS_MS)
-                        MediaHttp.warmUp(appContext)
+                    } else {
+                        EngineWarmup.start(delayMs = EngineWarmup.AFTER_LISTS_MS)
                     }
                 }
                 // Os ViewModels das abas são os do início (os mesmos que viewModel() devolve abaixo).

@@ -190,15 +190,25 @@ class ChapterTimeBar(context: Context, attrs: AttributeSet?) : DefaultTimeBar(co
     override fun onDraw(canvas: Canvas) {
         if (length <= 0 || width <= 0) return super.onDraw(canvas)
         val thick = isFocused && focusedHeight > barHeight
+        if (starts.isEmpty() && !thick) return super.onDraw(canvas)
         val middle = height / 2f
         val half = (if (thick) focusedHeight else barHeight) / 2f
-        val head = xOf(if (scrubbing) scrubAt else shown)
+        val barLeft = paddingLeft + inset
+        val barWidth = (width - paddingRight - inset - barLeft).coerceAtLeast(0).toFloat()
+        val invDuration = 1f / length
+        val headPos = (if (scrubbing) scrubAt else shown).coerceIn(0, length)
+        val head = barLeft + barWidth * (headPos * invDuration)
         canvas.save()
-        for (start in starts) {
-            if (start >= length) continue
-            val x = xOf(start)
-            if (abs(x - head) < inset) continue
-            clipOut(canvas, x - gap / 2, middle - half, x + gap / 2, middle + half)
+        if (starts.isNotEmpty()) {
+            val halfGap = gap / 2f
+            val top = middle - half
+            val bottom = middle + half
+            for (start in starts) {
+                if (start >= length) continue
+                val x = barLeft + barWidth * (start * invDuration)
+                if (abs(x - head) < inset) continue
+                clipOut(canvas, x - halfGap, top, x + halfGap, bottom)
+            }
         }
         if (thick) {
             // A altura da barra do DefaultTimeBar é fixa: com o foco, ele desenha esticado para cima e

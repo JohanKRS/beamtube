@@ -4,7 +4,6 @@ import com.liskovsoft.youtubeapi.service.data.YouTubeMediaItem
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.rx2.awaitFirstOrNull
 import kotlinx.coroutines.withContext
 
 /** Playlists da conta e os vídeos de cada uma. */
@@ -38,8 +37,8 @@ object LibraryRepository {
             val gen = generation
             AppScope.async(Dispatchers.IO) {
                 try {
-                    val group = Engine.content.playlistsObserve.awaitFirstOrNull()
-                    val list = group?.mediaItems.orEmpty().mapNotNull { it.toPlaylist() }
+                    val group = EngineDirect.myPlaylists().orFail("the playlists")
+                    val list = group.mediaItems.orEmpty().mapNotNull { it.toPlaylist() }
                     synchronized(lock) {
                         if (generation == gen) lastPlaylists = System.currentTimeMillis() to list
                     }
@@ -55,15 +54,14 @@ object LibraryRepository {
     }
 
     /** Primeira página de vídeos de uma playlist. */
-    suspend fun playlistVideos(playlist: Playlist): VideoPage =
-        Engine.content.getChannelObserve(playlistKey(playlist)).firstOrNullMapped { groups ->
-            groups?.firstOrNull { !it.isEmpty }.toPage()
-        }
+    suspend fun playlistVideos(playlist: Playlist): VideoPage = io {
+        EngineDirect.channel(playlistKey(playlist)).firstOrNull { !it.isEmpty }.toPage()
+    }
 
     /** Só os IDs dos vídeos de uma playlist (até [maxPages] páginas), sem montar os cards. */
     internal suspend fun playlistVideoIds(playlist: Playlist, maxPages: Int): Set<String> = withContext(Dispatchers.IO) {
         val ids = HashSet<String>()
-        var group = Engine.content.getChannelObserve(playlistKey(playlist)).awaitFirstOrNull()?.firstOrNull { !it.isEmpty }
+        var group = EngineDirect.channel(playlistKey(playlist)).firstOrNull { !it.isEmpty }
         var read = 0
         while (group != null && read < maxPages) {
             group.mediaItems.orEmpty().forEach { item -> item.videoId?.let(ids::add) }
@@ -82,7 +80,7 @@ object LibraryRepository {
     }
 
     /** Histórico da conta (o que foi assistido), do mais recente para o mais antigo. */
-    suspend fun history(): VideoPage = Engine.content.historyObserve.firstOrNullMapped { it.toPage() }
+    suspend fun history(): VideoPage = io { Engine.content.history.orFail("the history").toPage() }
 
     /**
      * Tira [video] do histórico da conta. No Histórico, o menu de cada cartão traz o pedido
@@ -95,7 +93,7 @@ object LibraryRepository {
     }
 
     /** Recomendações da conta (o "Início" do YouTube), ainda sem os nossos filtros. */
-    suspend fun recommended(): VideoPage = Engine.content.recommendedObserve.firstOrNullMapped { it.toPage(home = true) }
+    suspend fun recommended(): VideoPage = io { Engine.content.recommended.orFail("the recommendations").toPage(home = true) }
 
     /** Próxima página de uma lista (playlist, feed etc.). */
     suspend fun more(page: VideoPage): VideoPage {

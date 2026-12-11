@@ -10,11 +10,10 @@ import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup
 class ChannelPage(val videos: VideoPage, val playlists: List<Playlist>, val channels: List<Channel> = emptyList())
 
 object ChannelRepository {
-    suspend fun channel(channelId: String): ChannelPage =
-        Engine.content.getChannelObserve(channelId).firstOrNullMapped { raw ->
-            val groups = raw.orEmpty()
-            ChannelPage(videos = videosOf(groups), playlists = playlistsOf(groups), channels = channelsOf(channelId, groups))
-        }
+    suspend fun channel(channelId: String): ChannelPage = io {
+        val groups = EngineDirect.channel(channelId)
+        ChannelPage(videos = videosOf(groups), playlists = playlistsOf(groups), channels = channelsOf(channelId, groups))
+    }
 
     /** Os canais que a página mostra (as prateleiras de canais), sem o próprio canal. */
     private fun channelsOf(channelId: String, groups: List<MediaGroup>): List<Channel> =

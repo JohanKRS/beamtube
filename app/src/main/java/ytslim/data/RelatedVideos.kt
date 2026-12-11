@@ -4,7 +4,7 @@ import com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -111,7 +111,7 @@ object RelatedVideos {
      * YouTube como veio (só com o que passa pelos filtros), para a tela não ficar vazia; sem as
      * duas, o erro.
      */
-    suspend fun first(videoId: String, title: String, filters: SearchFilters = SearchFilters()): VideoPage = coroutineScope {
+    suspend fun first(videoId: String, title: String, filters: SearchFilters = SearchFilters()): VideoPage = withContext(Dispatchers.Default) {
         val watch = async { runCatching { WatchPages.get(videoId) } }
         val search = async { if (title.isBlank()) null else runCatching { TitleSearches.get(TitleSearch(title, filters)) } }
         val page = watch.await()
@@ -121,7 +121,7 @@ object RelatedVideos {
         val now = System.currentTimeMillis()
         if (found == null) {
             page.getOrThrow()
-            return@coroutineScope VideoPage(filtered(beside, filters, now), next = groups.firstOrNull { it.nextPageKey != null })
+            return@withContext VideoPage(filtered(beside, filters, now), next = groups.firstOrNull { it.nextPageKey != null })
         }
         val results = found.items.mapNotNull { (it as? SearchItem.VideoItem)?.video }
         VideoPage(firstPage(videoId, title, beside, results, filters, now), next = found.next)
@@ -131,7 +131,8 @@ object RelatedVideos {
     suspend fun more(page: VideoPage, filters: SearchFilters = SearchFilters()): VideoPage {
         val next = LibraryRepository.more(page)
         if (filters.isDefault) return next
-        return VideoPage(filtered(next.videos, filters, System.currentTimeMillis()), next.next)
+        val videos = withContext(Dispatchers.Default) { filtered(next.videos, filters, System.currentTimeMillis()) }
+        return VideoPage(videos, next.next)
     }
 
     /**
@@ -177,14 +178,18 @@ object RelatedVideos {
      * reenvios com o mesmo título dentro, "[Hindi Dub] …").
      */
     internal fun blend(videoId: String, title: String, beside: List<Video>, found: List<Video>): List<Video> {
-        val words = TitleWords.of(title)
+        val normTitle = TopicRules.normalize(title)
+        val words = TitleWords.ofNormalized(normTitle)
         val need = if (words.size >= 4) 2 else 1
-        val same = TopicRules.normalize(title).takeIf { it.length >= MIN_COPY_LENGTH }
-        fun copy(video: Video) = same != null && video.id != videoId && TopicRules.normalize(video.title).contains(same)
+        val same = normTitle.takeIf { it.length >= MIN_COPY_LENGTH }
         val near = beside.filter { video ->
-            !copy(video) && (words.isEmpty() || TitleWords.of(video.title).count { it in words } >= need)
+            val norm = TopicRules.normalize(video.title)
+            val isCopy = same != null && video.id != videoId && norm.contains(same)
+            !isCopy && (words.isEmpty() || TitleWords.ofNormalized(norm).count { it in words } >= need)
         }
-        val topic = found.filterNot(::copy)
+        val topic = if (same == null) found else found.filter { video ->
+            video.id == videoId || !TopicRules.normalize(video.title).contains(same)
+        }
         val out = ArrayList<Video>(near.size + topic.size)
         for (i in 0 until maxOf(near.size, topic.size)) {
             near.getOrNull(i)?.let(out::add)
@@ -221,8 +226,10 @@ object RelatedVideos {
  * singular do jeito mais simples ("networks" e "network" contam igual).
  */
 internal object TitleWords {
-    fun of(title: String): Set<String> =
-        TopicRules.normalize(title).split(' ').asSequence()
+    fun of(title: String): Set<String> = ofNormalized(TopicRules.normalize(title))
+
+    fun ofNormalized(normalized: String): Set<String> =
+        normalized.split(' ').asSequence()
             .filter { it.length >= 3 && it !in COMMON && !it.all(Char::isDigit) }
             .map { if (it.length > 4 && it.endsWith('s')) it.dropLast(1) else it }
             .toSet()

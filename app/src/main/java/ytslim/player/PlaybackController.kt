@@ -355,14 +355,16 @@ class PlaybackController(
         _state.value = State.Loading
         holdAwake()
         loadJob = scope.launch {
-            // Lê onde o vídeo parou em paralelo ao pedido do stream (no primeiro vídeo, o arquivo ainda não foi lido).
+            // Lê onde o vídeo parou e as preferências em paralelo ao pedido do stream.
             val savedStart = if (startPositionMs > 0) null else async { WatchPositions.startAt(videoId, resumeHintMs) }
+            val settingsDeferred = async { SettingsRepository.current() }
             val result = runCatching { PlaybackRepository.load(videoId) }
                 .getOrElse { PlaybackResult.Unplayable(it.message) }
             if (readyInMs < 0) readyInMs = SystemClock.elapsedRealtime() - requestedAt
             when (result) {
                 is PlaybackResult.Unplayable -> {
                     savedStart?.cancel()
+                    settingsDeferred.cancel()
                     fail(result.reason ?: res.getString(R.string.player_unplayable))
                 }
                 is PlaybackResult.Ready -> {
@@ -373,7 +375,7 @@ class PlaybackController(
                     } else {
                         savedStart?.await() ?: 0L
                     }
-                    play(result, from)
+                    play(result, from, settingsDeferred.await())
                 }
             }
         }
@@ -395,7 +397,7 @@ class PlaybackController(
                 skipSpans = spans
                 _controls.update { it.copy(skipSpots = spots, chapters = markers.chapters) }
             }
-            if (AuthRepository.isSigned()) {
+            if (withContext(Dispatchers.IO) { AuthRepository.isSigned() }) {
                 val page = VideoActions.state(videoId)
                 _controls.update { it.copy(page = page) }
                 describeNowPlaying()
@@ -403,7 +405,7 @@ class PlaybackController(
         }
     }
 
-    private suspend fun play(result: PlaybackResult.Ready, startPositionMs: Long) {
+    private suspend fun play(result: PlaybackResult.Ready, startPositionMs: Long, settings: ytslim.data.Settings) {
         current = result.info
         describeNowPlaying()
         qualityChecked = false
@@ -418,7 +420,6 @@ class PlaybackController(
             appLanguage = Locale.getDefault().language,
             originalLanguage = SubtitleRules.originalLanguage(result.info.originalAudioLabel, result.info.captions),
         )
-        val settings = SettingsRepository.current()
         // O idioma vem de Settings > Captions; sem legenda nele, a do original ou a que houver. Ela vai
         // junto mesmo desligada: ligar pelo botão é na hora.
         val option = SubtitleRules.choose(options, settings.captionLanguage)
@@ -515,9 +516,8 @@ class PlaybackController(
             // Padrão: ligar o tipo "texto" basta para o seletor escolher esta faixa.
             .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
             .build()
-        val parsers = DefaultSubtitleParserFactory()
-        if (!parsers.supportsFormat(format)) return null
-        val extractors = ExtractorsFactory { arrayOf(SubtitleExtractor(BlockCaptionParser(parsers.create(format)), format)) }
+        if (!subtitleParsers.supportsFormat(format)) return null
+        val extractors = ExtractorsFactory { arrayOf(SubtitleExtractor(BlockCaptionParser(subtitleParsers.create(format)), format)) }
         val lenient = LenientDataSource.Factory(
             http,
             LenientDataSource.emptyCaption(caption.mimeType),
@@ -903,13 +903,7 @@ class PlaybackController(
         return codecs.startsWith("vp09.02") || HDR_AV1.containsMatchIn(codecs)
     }
 
-    private fun hasHardwareDecoder(mimeType: String?): Boolean {
-        mimeType ?: return false
-        return hardwareDecoders.getOrPut(mimeType) {
-            runCatching { MediaCodecUtil.getDecoderInfos(mimeType, false, false).firstOrNull()?.hardwareAccelerated == true }
-                .getOrDefault(false)
-        }
-    }
+    private fun hasHardwareDecoder(mimeType: String?): Boolean = Companion.hasHardwareDecoder(mimeType)
 
     /** Se o player escolheu uma dublagem, força a faixa marcada como original. */
     private fun enforceOriginalAudio(tracks: Tracks) {
@@ -925,48 +919,70 @@ class PlaybackController(
             .build()
     }
 
-    private companion object {
-        const val TAG = "BeamTube"
-        const val MAX_ERROR_RETRIES = 3
+    internal companion object {
+        private const val TAG = "BeamTube"
+        private const val MAX_ERROR_RETRIES = 3
 
         /** Erros do decodificador (ERROR_CODE_DECODER_INIT_FAILED até DECODING_FORMAT_UNSUPPORTED). */
-        val DECODER_ERRORS = PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
+        private val DECODER_ERRORS = PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED
 
         /** O Media3 avisa a cada 50 quadros perdidos; 50 em menos de 10 s é engasgo visível. */
-        const val STUTTER_FRAMES = 50
-        const val STUTTER_WINDOW_MS = 10_000L
-        const val MAX_STUTTERS = 2
+        private const val STUTTER_FRAMES = 50
+        private const val STUTTER_WINDOW_MS = 10_000L
+        private const val MAX_STUTTERS = 2
 
         /** AV1 de 10 bits ("av01.0.12M.10"): os vídeos HDR do YouTube. */
-        val HDR_AV1 = Regex("^av01\\.\\d\\.\\d{2}[MH]\\.10")
+        private val HDR_AV1 = Regex("^av01\\.\\d\\.\\d{2}[MH]\\.10")
 
         /** Paradas para carregar, no mesmo vídeo, antes de descer um degrau. */
-        const val MAX_REBUFFERS = 3
+        private const val MAX_REBUFFERS = 3
 
         /** Quanto tempo sem parar para carregar antes de tentar o topo de novo. */
-        const val CLIMB_BACK_MS = 120_000L
+        private const val CLIMB_BACK_MS = 120_000L
 
         /** O teto até o app fechar: começa em 4K e cai quando o decodificador do aparelho não dá conta. */
-        @Volatile var sessionCeiling = QualityRules.MAX_HEIGHT
+        @Volatile private var sessionCeiling = QualityRules.MAX_HEIGHT
 
         /** Codec -> o decodificador principal é de hardware? (lido também na thread do player) */
-        val hardwareDecoders = ConcurrentHashMap<String, Boolean>()
+        private val hardwareDecoders = ConcurrentHashMap<String, Boolean>()
+
+        /** Fábrica de parsers de legenda (sem estado), reusada entre vídeos. */
+        private val subtitleParsers = DefaultSubtitleParserFactory()
+
+        /** Codecs comuns do YouTube aquecidos fora da thread principal antes do primeiro vídeo. */
+        private val COMMON_VIDEO_MIMES = listOf("video/avc", "video/x-vnd.on2.vp9", "video/av01", "video/hevc")
+
+        internal fun hasHardwareDecoder(mimeType: String?): Boolean {
+            mimeType ?: return false
+            return hardwareDecoders.getOrPut(mimeType) {
+                runCatching { MediaCodecUtil.getDecoderInfos(mimeType, false, false).firstOrNull()?.hardwareAccelerated == true }
+                    .getOrDefault(false)
+            }
+        }
+
+        /**
+         * Consulta a lista de decodificadores de hardware do sistema fora da thread principal (pode
+         * custar 30–100 ms em TVs de entrada na primeira consulta ao MediaCodecList).
+         */
+        internal fun warmUpDecoders() {
+            for (mime in COMMON_VIDEO_MIMES) hasHardwareDecoder(mime)
+        }
 
         /** Quanto os extras (gráfico, like, Save) esperam o primeiro quadro antes de ir mesmo assim. */
-        const val EXTRAS_WAIT_MS = 4_000L
+        private const val EXTRAS_WAIT_MS = 4_000L
 
         /** Na sequência, o próximo vídeo é resolvido quando faltam [AHEAD_MS] (conferido a cada [AHEAD_CHECK_MS]). */
-        const val AHEAD_MS = 40_000L
-        const val AHEAD_CHECK_MS = 5_000L
+        private const val AHEAD_MS = 40_000L
+        private const val AHEAD_CHECK_MS = 5_000L
 
         /** Na rádio, quantos próximos clipes ficam escolhidos e conferidos enquanto o atual toca. */
-        const val RADIO_AHEAD = 2
+        private const val RADIO_AHEAD = 2
 
         /** Quanto o erro de um vídeo da sequência fica na tela antes de ir para o próximo. */
-        const val FAILED_PAUSE_MS = 3_000L
+        private const val FAILED_PAUSE_MS = 3_000L
 
         /** O máximo que o processador fica acordado esperando o próximo vídeo carregar. */
-        const val LOADING_LOCK_MS = 60_000L
+        private const val LOADING_LOCK_MS = 60_000L
     }
 }
 
@@ -975,6 +991,11 @@ class PlaybackController(
  * voltar 10 s com dois toques é instantâneo, sem baixar de novo (em 1080p são uns 8 MB). Na TV, o 4K
  * ocupa até ~130 MB nos 50 s à frente que o Media3 guarda; o teto de 80 MB (uns 25 s de 4K, minutos
  * em 1080p) deixa memória para o resto do app numa TV com pouca RAM.
+ *
+ * O começo e a volta depois de uma parada ficam no padrão do Media3 1.11, que já é baixo: 1 s de
+ * vídeo para começar e 2 s para voltar (`DEFAULT_BUFFER_FOR_PLAYBACK_MS` e
+ * `..._AFTER_REBUFFER_MS`). Os 2,5 s e 5 s eram o padrão do ExoPlayer 2; pôr 1,2 s e 2,5 s aqui
+ * deixaria o começo mais lento, e não mais rápido.
  */
 @OptIn(UnstableApi::class)
 internal object LoadRules {

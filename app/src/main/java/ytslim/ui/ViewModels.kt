@@ -166,7 +166,9 @@ class FeedViewModel : ViewModel(), Refreshable {
     private val extras = MutableStateFlow<List<Timed>>(emptyList())
     private val prefs = SettingsRepository.settings
         .map { FeedPrefs(it.showLives, it.filters) }
-        .distinctUntilChanged()
+        .distinctUntilChanged { a, b ->
+            a.showLives == b.showLives && a.filters.blocked == b.filters.blocked && a.filters.excluded == b.filters.excluded
+        }
         .stateIn(viewModelScope, SharingStarted.Eagerly, FeedPrefs())
 
     // Os filtros (canais bloqueados, tópicos) rodam fora da thread da tela, como nas Recomendações.
@@ -198,6 +200,7 @@ class FeedViewModel : ViewModel(), Refreshable {
     init {
         // Abre com o feed guardado da última vez, se houver, e atualiza por trás.
         viewModelScope.launch {
+            launch { FeedRepository.savedChannels() }
             FeedCache.read()?.let { saved ->
                 extras.value = saved.extras
                 raw.value = Raw.Loaded(saved.feed, VideoPage(emptyList(), null), loadingMore = false, cached = true)
@@ -689,10 +692,19 @@ class SettingsViewModel : ViewModel() {
         viewModelScope.launch { SettingsRepository.unblock(channelId) }
     }
 
-    private val _appIcon = MutableStateFlow(AppIcons.current())
+    private var iconChosen = false
+    private val _appIcon = MutableStateFlow(AppIcon.DEFAULT)
     val appIcon: StateFlow<AppIcon> = _appIcon.asStateFlow()
 
+    init {
+        viewModelScope.launch {
+            val current = withContext(Dispatchers.IO) { AppIcons.current() }
+            if (!iconChosen) _appIcon.value = current
+        }
+    }
+
     fun setAppIcon(icon: AppIcon) {
+        iconChosen = true
         if (icon == _appIcon.value) return
         _appIcon.value = icon
         viewModelScope.launch(Dispatchers.IO) { AppIcons.select(icon) }

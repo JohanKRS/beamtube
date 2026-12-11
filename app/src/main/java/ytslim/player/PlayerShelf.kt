@@ -55,8 +55,22 @@ internal class PlayerShelf(private val context: Context) {
 
     private val semibold = ResourcesCompat.getFont(context, R.font.outfit_semibold)
     private val medium = ResourcesCompat.getFont(context, R.font.outfit_medium)
+    private val titleColor = ContextCompat.getColor(context, R.color.player_icon)
+    private val secondaryColor = ContextCompat.getColor(context, R.color.player_text_secondary)
+    private val badgePadH = dp(4)
+    private val badgePadV = dp(1)
+    private val badgeMargin = dp(5)
+    private val titleTop = dp(6)
+    private val channelTop = dp(2)
 
-    private class Card(val video: Video, val root: View, val image: ImageView) {
+    private class Card(
+        var video: Video,
+        val root: View,
+        val image: ImageView,
+        val badge: TextView,
+        val title: TextView,
+        val channel: TextView,
+    ) {
         var request: Disposable? = null
         var asked = false
     }
@@ -66,6 +80,9 @@ internal class PlayerShelf(private val context: Context) {
     /** Os cards montados, pela posição na lista. */
     private val cards = HashMap<Int, Card>()
 
+    /** Pool de views recicladas para evitar inflar/descartar 6 Views por card ao rolar. */
+    private val pool = ArrayDeque<Card>()
+
     /** Miniaturas postas à mão ([setThumbnail]). */
     private val fixed = HashMap<Int, Bitmap>()
 
@@ -74,7 +91,7 @@ internal class PlayerShelf(private val context: Context) {
 
     private val label = TextView(context).apply {
         setText(R.string.end_title)
-        setTextColor(ContextCompat.getColor(context, R.color.player_text_secondary))
+        setTextColor(secondaryColor)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
         typeface = semibold
         gravity = Gravity.CENTER_VERTICAL
@@ -97,9 +114,9 @@ internal class PlayerShelf(private val context: Context) {
         addView(
             FrameLayout(context).apply {
                 clipChildren = false
-                addView(strip, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                addView(strip, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
             },
-            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
+            LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f),
         )
     }
 
@@ -130,6 +147,10 @@ internal class PlayerShelf(private val context: Context) {
 
     /** Quantos cards existem agora (os em volta do foco, e não a lista inteira). */
     val mounted: Int get() = cards.size
+
+    /** Quantas vezes novos Views de card foram alocados (para conferência de reciclagem nos testes). */
+    internal var createdCards = 0
+        private set
 
     /**
      * Põe a fileira no fim da ilha, de borda a borda da tela: a ilha tem margens dos lados, e sem
@@ -164,12 +185,12 @@ internal class PlayerShelf(private val context: Context) {
 
     /** Sem fileira (o vídeo mudou). */
     fun clear() {
-        cards.values.forEach { it.request?.dispose() }
+        strip.animate().cancel()
+        strip.removeAllViews()
+        cards.values.forEach(::recycle)
         cards.clear()
         fixed.clear()
         videos = emptyList()
-        strip.animate().cancel()
-        strip.removeAllViews()
         strip.translationX = 0f
         index = 0
         open = false
@@ -225,26 +246,52 @@ internal class PlayerShelf(private val context: Context) {
     /**
      * Deixa montados os cards de [BEHIND] antes de [at] até [AHEAD] depois (os que aparecem na tela
      * e os que entram nela nos próximos toques), e desmonta os que ficaram a mais de [KEEP] disso:
-     * a folga evita montar e desmontar o mesmo card num vai e vem.
+     * a folga evita montar e desmontar o mesmo card num vai e vem. Desmontar antes devolve as views
+     * ao [pool] para reaproveitá-las já na mesma passada.
      */
     private fun mountAround(at: Int) {
-        for (i in (at - BEHIND).coerceAtLeast(0)..(at + AHEAD).coerceAtMost(videos.lastIndex)) {
+        val minKeep = at - BEHIND - KEEP
+        val maxKeep = at + AHEAD + KEEP
+        val it = cards.entries.iterator()
+        while (it.hasNext()) {
+            val entry = it.next()
+            if (entry.key < minKeep || entry.key > maxKeep) {
+                val card = entry.value
+                it.remove()
+                strip.removeView(card.root)
+                recycle(card)
+            }
+        }
+        val from = (at - BEHIND).coerceAtLeast(0)
+        val to = (at + AHEAD).coerceAtMost(videos.lastIndex)
+        for (i in from..to) {
             if (cards.containsKey(i)) continue
-            val card = card(videos[i])
+            val video = videos[i]
+            val card = pool.removeLastOrNull()?.also { bind(it, video) } ?: createCard(video)
             focusable(card, open)
             fixed[i]?.let {
                 card.asked = true
                 card.image.setImageBitmap(it)
             }
             cards[i] = card
-            strip.addView(card.root, FrameLayout.LayoutParams(cardWidth, WRAP_CONTENT).apply { leftMargin = side + i * (cardWidth + gap) })
+            val left = side + i * (cardWidth + gap)
+            val params = (card.root.layoutParams as? FrameLayout.LayoutParams)?.apply {
+                width = cardWidth
+                height = WRAP_CONTENT
+                leftMargin = left
+            } ?: FrameLayout.LayoutParams(cardWidth, WRAP_CONTENT).apply { leftMargin = left }
+            strip.addView(card.root, params)
         }
-        val far = cards.keys.filter { it < at - BEHIND - KEEP || it > at + AHEAD + KEEP }
-        for (i in far) {
-            val card = cards.remove(i) ?: continue
-            card.request?.dispose()
-            strip.removeView(card.root)
-        }
+    }
+
+    private fun recycle(card: Card) {
+        card.request?.dispose()
+        card.request = null
+        card.asked = false
+        card.image.setImageDrawable(null)
+        card.root.isFocusable = false
+        if (focusInTouchMode) card.root.isFocusableInTouchMode = false
+        if (pool.size < MAX_POOL) pool.addLast(card)
     }
 
     /** O foco só entra nos cards com a fileira aberta ([enter]): fechada, as setas não caem nela. */
@@ -268,66 +315,65 @@ internal class PlayerShelf(private val context: Context) {
         if (animate && view.isLaidOut) strip.animate().translationX(target).setDuration(SCROLL_MS).start() else strip.translationX = target
     }
 
-    /** Pede as miniaturas dos cards à vista a partir de [at] e de um de cada lado. */
+    /** Pede as miniaturas dos cards à vista a partir de [at] e mais alguns à frente para não piscar ao andar. */
     private fun loadAround(at: Int) {
-        for (i in (at - 1).coerceAtLeast(0)..(at + ON_SCREEN).coerceAtMost(videos.lastIndex)) cards[i]?.let(::load)
+        val from = (at - 1).coerceAtLeast(0)
+        val to = (at + ON_SCREEN + PRELOAD_AHEAD).coerceAtMost(videos.lastIndex)
+        for (i in from..to) cards[i]?.let(::load)
     }
 
     private fun load(card: Card) {
         if (card.asked) return
         card.asked = true
-        val url = card.video.thumbnailUrl?.takeIf { it.isNotBlank() } ?: return
+        val video = card.video
+        val url = video.thumbnailUrl?.takeIf { it.isNotBlank() } ?: return
         val request = ImageRequest.Builder(context)
             .data(url)
             .size(cardWidth, cardHeight)
             .target(
-                onError = { card.asked = false },
-                onSuccess = { image -> card.image.setImageBitmap(image.toBitmap()) },
+                onError = { if (card.video === video) card.asked = false },
+                onSuccess = { image -> if (card.video === video) card.image.setImageBitmap(image.toBitmap()) },
             )
             .build()
         card.request = SingletonImageLoader.get(context).enqueue(request)
     }
 
-    private fun card(video: Video): Card {
+    private fun createCard(video: Video): Card {
+        createdCards++
         val image = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        val badge = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
+            typeface = semibold
+            fontFeatureSettings = "tnum"
+            setBackgroundResource(R.drawable.player_shelf_badge_bg)
+            setPadding(badgePadH, badgePadV, badgePadH, badgePadV)
+        }
         val thumb = FrameLayout(context).apply {
             setBackgroundResource(R.drawable.player_shelf_thumb_bg)
             clipToOutline = true
             foreground = ContextCompat.getDrawable(context, R.drawable.player_shelf_focus)
             isDuplicateParentStateEnabled = true
             addView(image, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            if (video.durationMs > 0) {
-                val badge = TextView(context).apply {
-                    text = formatDuration(video.durationMs)
-                    setTextColor(Color.WHITE)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-                    typeface = semibold
-                    fontFeatureSettings = "tnum"
-                    setBackgroundResource(R.drawable.player_shelf_badge_bg)
-                    setPadding(dp(4), dp(1), dp(4), dp(1))
-                }
-                addView(
-                    badge,
-                    FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
-                        rightMargin = dp(5)
-                        bottomMargin = dp(5)
-                    },
-                )
-            }
+            addView(
+                badge,
+                FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
+                    rightMargin = badgeMargin
+                    bottomMargin = badgeMargin
+                },
+            )
         }
         // O canal vem logo embaixo do título, de uma linha ou de duas, como nos cards das listas
         // (pedido do Johan, 2026-12-02: a segunda linha vazia deixava um buraco antes do canal).
         val title = TextView(context).apply {
-            text = video.title
-            setTextColor(ContextCompat.getColor(context, R.color.player_icon))
+            setTextColor(titleColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = semibold
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         }
         val channel = TextView(context).apply {
-            text = spacedDotsForViews(video.channelName?.takeIf { it.isNotBlank() } ?: video.info?.takeIf { it.isNotBlank() }?.let(ytslim.data.ViewCount::numberOnly) ?: "")
-            setTextColor(ContextCompat.getColor(context, R.color.player_text_secondary))
+            setTextColor(secondaryColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = medium
             maxLines = 1
@@ -336,13 +382,31 @@ internal class PlayerShelf(private val context: Context) {
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
-            contentDescription = video.title
             isFocusable = false
             addView(thumb, LinearLayout.LayoutParams(MATCH_PARENT, cardHeight))
-            addView(title, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) })
-            addView(channel, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(2) })
+            addView(title, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = titleTop })
+            addView(channel, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = channelTop })
         }
-        return Card(video, root, image)
+        return Card(video, root, image, badge, title, channel).also { bind(it, video) }
+    }
+
+    private fun bind(card: Card, video: Video) {
+        card.video = video
+        card.asked = false
+        card.request = null
+        card.image.setImageDrawable(null)
+        card.root.contentDescription = video.title
+        if (video.durationMs > 0) {
+            card.badge.text = formatDuration(video.durationMs)
+            card.badge.visibility = View.VISIBLE
+        } else {
+            card.badge.visibility = View.GONE
+        }
+        card.title.text = video.title
+        val ch = video.channelName?.takeIf { it.isNotBlank() }
+            ?: video.info?.takeIf { it.isNotBlank() }?.let(ytslim.data.ViewCount::numberOnly)
+            ?: ""
+        card.channel.text = spacedDotsForViews(ch)
     }
 
     private fun dp(value: Int): Int = (value * res.displayMetrics.density).toInt()
@@ -351,10 +415,14 @@ internal class PlayerShelf(private val context: Context) {
         /** Cards inteiros à vista na TV, mais o que aparece pela metade. */
         const val ON_SCREEN = 6
 
+        /** Miniaturas adiantadas além dos cards já na tela, para não piscar ao andar rápido. */
+        const val PRELOAD_AHEAD = 2
+
         /** Quantos cards ficam montados atrás e à frente do foco, e a folga antes de desmontar. */
         const val BEHIND = 3
         const val AHEAD = 10
         const val KEEP = 3
+        const val MAX_POOL = 20
         const val SCROLL_MS = 140L
         const val FADE_MS = 150L
     }

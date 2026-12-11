@@ -57,9 +57,12 @@ object MusicShelf {
      * ("Fulano fala de X - Cortes do Flow").
      */
     internal fun isClip(video: Video, knownChannels: Set<String>): Boolean {
-        if (video.durationMs <= 0 || MusicRules.ruledOut(video)) return false
+        if (video.durationMs <= 0 || MusicRules.ruledOutMeta(video)) return false
+        val title = MusicRules.fold(video.title)
+        if (MusicRules.isNotClipTitle(title)) return false
         if (video.channelId != null && video.channelId in knownChannels) return true
-        return MusicRules.looksLikeClip(video)
+        if (video.channelName?.contains("VEVO") == true) return true
+        return MusicRules.hasClipKeyword(title)
     }
 
     /**

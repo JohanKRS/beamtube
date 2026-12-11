@@ -16,6 +16,10 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SpaceBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -27,7 +31,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.graphics.Color
+import androidx.tv.material3.ClickableSurfaceColors
 import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.ClickableSurfaceShape
 import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
@@ -42,6 +48,7 @@ import ytslim.ui.Look
  * era preciso confirmar e fechar o teclado antes. Aqui as teclas são botões como os outros da TV:
  * a seta que sai da borda do teclado vai direto para as sugestões e os resultados.
  */
+@Stable
 internal object TvKeyboard {
     /** Uma tecla: [text] entra no texto; sem ele, é uma das teclas de ação. [span] em larguras de tecla. */
     @Immutable
@@ -64,6 +71,14 @@ internal object TvKeyboard {
 
     private val KeyShape = RoundedCornerShape(6.dp)
 
+    /** Aplica [cap] ao texto [text] atual. */
+    fun apply(text: String, cap: Cap): String = when (cap.action) {
+        null -> text + cap.text
+        Action.SPACE -> if (text.isEmpty() || text.endsWith(' ')) text else "$text "
+        Action.DELETE -> text.dropLast(1)
+        Action.CLEAR -> ""
+    }
+
     /**
      * O teclado. [onChange] recebe o texto inteiro depois de cada tecla. As teclas são leves (uma caixa
      * com o texto), para o foco correr sem engasgar nas TVs fracas.
@@ -78,21 +93,33 @@ internal object TvKeyboard {
         keyHeight: Dp = 34.dp,
         gap: Dp = 4.dp,
     ) {
+        val currentText by rememberUpdatedState(text)
+        val currentOnChange by rememberUpdatedState(onChange)
+        val onKey = remember { { cap: Cap -> currentOnChange(apply(currentText, cap)) } }
+        Keys(rows, onKey, modifier, keyWidth, keyHeight, gap)
+    }
+
+    /**
+     * O teclado desacoplado do texto atual: digitar não recompõe nenhuma das 39 teclas.
+     */
+    @Composable
+    fun Keys(
+        rows: List<List<Cap>>,
+        onKey: (Cap) -> Unit,
+        modifier: Modifier = Modifier,
+        keyWidth: Dp = 40.dp,
+        keyHeight: Dp = 34.dp,
+        gap: Dp = 4.dp,
+    ) {
+        val shape = ClickableSurfaceDefaults.shape(KeyShape)
+        val colors = keyColors()
         Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
             rows.forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                     row.forEach { cap ->
                         val width = keyWidth * cap.span + gap * (cap.span - 1f)
-                        Key(cap, Modifier.width(width).height(keyHeight)) {
-                            onChange(
-                                when (cap.action) {
-                                    null -> text + cap.text
-                                    Action.SPACE -> if (text.isEmpty() || text.endsWith(' ')) text else "$text "
-                                    Action.DELETE -> text.dropLast(1)
-                                    Action.CLEAR -> ""
-                                },
-                            )
-                        }
+                        val click = remember(cap, onKey) { { onKey(cap) } }
+                        Key(cap, shape, colors, Modifier.width(width).height(keyHeight), click)
                     }
                 }
             }
@@ -100,7 +127,13 @@ internal object TvKeyboard {
     }
 
     @Composable
-    private fun Key(cap: Cap, modifier: Modifier, onClick: () -> Unit) {
+    private fun Key(
+        cap: Cap,
+        shape: ClickableSurfaceShape,
+        colors: ClickableSurfaceColors,
+        modifier: Modifier,
+        onClick: () -> Unit,
+    ) {
         val label = when (cap.action) {
             Action.SPACE -> stringResource(R.string.keyboard_space)
             Action.DELETE -> stringResource(R.string.keyboard_delete)
@@ -112,8 +145,8 @@ internal object TvKeyboard {
         Surface(
             onClick = onClick,
             modifier = if (label != null) modifier.semantics { contentDescription = label } else modifier,
-            shape = ClickableSurfaceDefaults.shape(KeyShape),
-            colors = keyColors(),
+            shape = shape,
+            colors = colors,
             scale = NoScale,
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

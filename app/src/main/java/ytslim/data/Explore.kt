@@ -327,8 +327,7 @@ object ExploreRepository {
     }
 
     /** O que a página de um canal mostra: os destaques e os vídeos (recentes e das prateleiras). */
-    private suspend fun page(channelId: String): List<MediaGroup> =
-        Engine.content.getChannelObserve(channelId).firstOrNull().orEmpty()
+    private suspend fun page(channelId: String): List<MediaGroup> = io { EngineDirect.channel(channelId) }
 
     internal suspend fun videosOf(channel: FeaturedChannel): ChannelVideos = withContext(Dispatchers.Default) {
         val groups = page(channel.id)

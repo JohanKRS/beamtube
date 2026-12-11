@@ -203,12 +203,14 @@ enum class SuggestedTopic(@StringRes val label: Int, val lessFirst: Boolean, val
     fun topic(name: String): Topic = Topic(name, keywords, id)
 
     companion object {
-        fun byId(id: String?): SuggestedTopic? = id?.let { wanted -> entries.firstOrNull { it.id == wanted } }
+        private val BY_ID: Map<String, SuggestedTopic> = entries.associateBy { it.id }
+
+        fun byId(id: String?): SuggestedTopic? = id?.let(BY_ID::get)
 
         /** A ordem do passo "ver mais": a de cima, pensada para quem vê vídeos longos. */
-        val forMore: List<SuggestedTopic> get() = entries
+        val forMore: List<SuggestedTopic> = entries
 
         /** A ordem do passo "ver menos": o que as pessoas costumam tirar vem primeiro. */
-        val forLess: List<SuggestedTopic> get() = entries.filter { it.lessFirst } + entries.filterNot { it.lessFirst }
+        val forLess: List<SuggestedTopic> = entries.filter { it.lessFirst } + entries.filterNot { it.lessFirst }
     }
 }

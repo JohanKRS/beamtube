@@ -104,6 +104,7 @@ object SettingsRepository {
     )
 
     @Volatile private var filterCache: FilterCache? = null
+    @Volatile private var lastDecoded: Pair<Preferences, Settings>? = null
     @Volatile private var shared: SharedFlow<Settings>? = null
 
     private lateinit var context: Context
@@ -117,6 +118,7 @@ object SettingsRepository {
     fun init(context: Context) {
         this.context = context.applicationContext
         filterCache = null
+        lastDecoded = null
         shared = buildShared()
     }
 
@@ -142,18 +144,23 @@ object SettingsRepository {
     val settings: Flow<Settings>
         get() = shared ?: buildShared().also { shared = it }
 
-    private fun fromPreferences(p: Preferences): Settings = Settings(
-        showLives = p[SHOW_LIVES] ?: false,
-        externalLinks = p[EXTERNAL_LINKS]?.let { runCatching { ExternalLinks.valueOf(it) }.getOrNull() }
-            ?: ExternalLinks.NO_HISTORY,
-        captionsOn = p[CAPTIONS_ON] ?: false,
-        captionLanguage = p[CAPTION_LANGUAGE]?.let { runCatching { CaptionLanguage.valueOf(it) }.getOrNull() }
-            ?: CaptionLanguage.ORIGINAL,
-        filters = filtersFrom(p[EXCLUDED_TOPICS], p[PREFERRED_TOPICS], p[BLOCKED_CHANNELS]),
-        saveTarget = p[SAVE_TARGET_ID]?.let { SaveTarget(it, p[SAVE_TARGET_TITLE]) } ?: SaveTarget(),
-        turnOffWhenDone = p[TURN_OFF_WHEN_DONE] ?: false,
-        endAction = p[END_ACTION]?.let { runCatching { EndAction.valueOf(it) }.getOrNull() } ?: EndAction.SUGGESTIONS,
-    )
+    private fun fromPreferences(p: Preferences): Settings {
+        lastDecoded?.let { (prefs, decoded) -> if (prefs === p) return decoded }
+        val decoded = Settings(
+            showLives = p[SHOW_LIVES] ?: false,
+            externalLinks = p[EXTERNAL_LINKS]?.let { runCatching { ExternalLinks.valueOf(it) }.getOrNull() }
+                ?: ExternalLinks.NO_HISTORY,
+            captionsOn = p[CAPTIONS_ON] ?: false,
+            captionLanguage = p[CAPTION_LANGUAGE]?.let { runCatching { CaptionLanguage.valueOf(it) }.getOrNull() }
+                ?: CaptionLanguage.ORIGINAL,
+            filters = filtersFrom(p[EXCLUDED_TOPICS], p[PREFERRED_TOPICS], p[BLOCKED_CHANNELS]),
+            saveTarget = p[SAVE_TARGET_ID]?.let { SaveTarget(it, p[SAVE_TARGET_TITLE]) } ?: SaveTarget(),
+            turnOffWhenDone = p[TURN_OFF_WHEN_DONE] ?: false,
+            endAction = p[END_ACTION]?.let { runCatching { EndAction.valueOf(it) }.getOrNull() } ?: EndAction.SUGGESTIONS,
+        )
+        lastDecoded = p to decoded
+        return decoded
+    }
 
     /** Evita redecodificar JSON e recriar os índices do [ContentFilters] quando só outra preferência mudou. */
     private fun filtersFrom(excludedRaw: String?, preferredRaw: String?, blockedRaw: String?): ContentFilters {
@@ -174,7 +181,11 @@ object SettingsRepository {
     private fun <T> decode(text: String, serializer: kotlinx.serialization.KSerializer<T>): T? =
         runCatching { AppJson.decodeFromString(serializer, text) }.getOrNull()
 
-    suspend fun current(): Settings = fromPreferences(store.data.first())
+    suspend fun current(): Settings {
+        val prefs = store.data.first()
+        lastDecoded?.let { (cached, decoded) -> if (cached === prefs) return decoded }
+        return kotlinx.coroutines.withContext(Dispatchers.Default) { fromPreferences(prefs) }
+    }
 
     suspend fun setShowLives(value: Boolean) = store.edit { it[SHOW_LIVES] = value }
 
@@ -224,7 +235,8 @@ object SettingsRepository {
 
     /** Apaga o que a Explore antiga deixou guardado (uma vez, ao abrir o app). */
     suspend fun dropOldExplore() {
-        if (OLD_EXPLORE.none { it in store.data.first() }) return
+        val current = store.data.first()
+        if (OLD_EXPLORE.none { it in current }) return
         store.edit { p -> OLD_EXPLORE.forEach { p.remove(it) } }
     }
 

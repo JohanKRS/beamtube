@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -73,10 +72,11 @@ class MusicViewModel private constructor(preset: Pair<Shelf, UiState<Results>?>?
     private var asked: String? = null
 
     val suggestions: StateFlow<List<String>> = _query
+        .map { it.trim() }
         .debounce(250)
         .distinctUntilChanged()
         .mapLatest { text ->
-            if (text.isBlank() || text == asked) emptyList() else runCatching { SearchRepository.suggestions(text) }.getOrDefault(emptyList())
+            if (text.isEmpty() || text == asked) emptyList() else runCatching { SearchRepository.suggestions(text) }.getOrDefault(emptyList())
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -95,6 +95,9 @@ class MusicViewModel private constructor(preset: Pair<Shelf, UiState<Results>?>?
     /** A busca em curso é a que veio sozinha. */
     private var live = false
 
+    /** Os clipes na tela vieram da busca que veio sozinha, com este texto. */
+    private var liveShown: String? = null
+
     init {
         if (preset != null) {
             _shelf.value = preset.first
@@ -107,7 +110,10 @@ class MusicViewModel private constructor(preset: Pair<Shelf, UiState<Results>?>?
             viewModelScope.launch { MusicHistory.load() }
             // Os clipes da rádio mudam enquanto o player está na frente: a lista volta já com eles.
             viewModelScope.launch {
-                combine(MusicHistory.plays, account, SettingsRepository.settings.map { it.filters }.distinctUntilChanged()) { plays, history, filters ->
+                val blockedFilters = SettingsRepository.settings
+                    .map { it.filters }
+                    .distinctUntilChanged { a, b -> a.blocked == b.blocked }
+                combine(MusicHistory.plays, account, blockedFilters) { plays, history, filters ->
                     if (plays == null || history == null) null else MusicShelf.merge(plays, history, filters)
                 }
                     .flowOn(Dispatchers.Default)
@@ -130,24 +136,23 @@ class MusicViewModel private constructor(preset: Pair<Shelf, UiState<Results>?>?
         var pages = 1
         while (true) {
             fresh += page.videos
-            account.value = withSavedBelow(fresh, saved)
-            if (!page.hasMore || pages >= MAX_PAGES || enough(fresh)) break
+            val snapshot = fresh.toList()
+            val plays = MusicHistory.plays.value.orEmpty()
+            val filters = SettingsRepository.current().filters
+            val (combined, hasEnough) = withContext(Dispatchers.Default) {
+                withSavedBelow(snapshot, saved) to (MusicShelf.merge(plays, snapshot, filters).size >= MusicShelf.LIMIT)
+            }
+            account.value = combined
+            if (!page.hasMore || pages >= MAX_PAGES || hasEnough) break
             page = runCatching { LibraryRepository.more(page) }.getOrNull() ?: break
             pages++
         }
         ListCache.save(SCANNED, null, fresh)
     }
 
-    private suspend fun enough(fresh: List<Video>): Boolean {
-        val plays = MusicHistory.plays.value.orEmpty()
-        val filters = SettingsRepository.settings.first().filters
-        val snapshot = fresh.toList()
-        return withContext(Dispatchers.Default) { MusicShelf.merge(plays, snapshot, filters).size >= MusicShelf.LIMIT }
-    }
-
     private fun withSavedBelow(fresh: List<Video>, saved: List<Video>): List<Video> {
-        if (saved.isEmpty()) return fresh.toList()
-        val ids = fresh.mapTo(HashSet()) { it.id }
+        if (saved.isEmpty()) return fresh
+        val ids = fresh.mapTo(HashSet(fresh.size * 2)) { it.id }
         return fresh + saved.filter { it.id !in ids }
     }
 
@@ -161,6 +166,7 @@ class MusicViewModel private constructor(preset: Pair<Shelf, UiState<Results>?>?
         job?.cancel()
         liveJob?.cancel()
         lastPage = null
+        liveShown = null
         _results.value = null
     }
 
@@ -199,20 +205,24 @@ class MusicViewModel private constructor(preset: Pair<Shelf, UiState<Results>?>?
         _query.value = query
         asked = query
         liveJob?.cancel()
+        if (query == liveShown && !live) return
         run(query, live = false)
     }
 
     private fun run(query: String, live: Boolean) {
         job?.cancel()
         this.live = live
+        liveShown = null
         val before = _results.value as? UiState.Ready
         if (!live || before == null) _results.value = UiState.Loading
         job = viewModelScope.launch {
-            _results.value = runCatching { SearchRepository.search(query, FILTERS) to SettingsRepository.settings.first().filters }.fold(
+            _results.value = runCatching { SearchRepository.search(query, FILTERS) to SettingsRepository.current().filters }.fold(
                 { (page, filters) ->
                     lastPage = page
                     blocked = filters
-                    UiState.Ready(Results(query, videosOf(page, emptySet()), page.hasMore, loadingMore = false))
+                    if (live) liveShown = query
+                    val videos = withContext(Dispatchers.Default) { videosOf(page, emptySet(), filters) }
+                    UiState.Ready(Results(query, videos, page.hasMore, loadingMore = false))
                 },
                 { if (live && before != null) before else UiState.Error(it.toMessage()) },
             )
@@ -225,10 +235,17 @@ class MusicViewModel private constructor(preset: Pair<Shelf, UiState<Results>?>?
         val page = lastPage ?: return
         if (!page.hasMore || current.loadingMore) return
         _results.value = UiState.Ready(current.copy(loadingMore = true))
+        val filters = blocked
         job = viewModelScope.launch {
             val next = runCatching { SearchRepository.more(page) }.getOrNull()
             lastPage = next ?: SearchPage(emptyList(), null)
-            val added = next?.let { videosOf(it, current.videos.mapTo(HashSet()) { v -> v.id }) }.orEmpty()
+            val added = if (next == null) {
+                emptyList()
+            } else {
+                withContext(Dispatchers.Default) {
+                    videosOf(next, current.videos.mapTo(HashSet(current.videos.size * 2)) { v -> v.id }, filters)
+                }
+            }
             _results.value = UiState.Ready(current.copy(videos = current.videos + added, hasMore = next?.hasMore == true, loadingMore = false))
         }
     }
@@ -237,9 +254,9 @@ class MusicViewModel private constructor(preset: Pair<Shelf, UiState<Results>?>?
      * Só os vídeos que podem ser clipes ([MusicRules.ruledOut]: sem áudio oficial, letra, Shorts,
      * lives...) e de canais não bloqueados. Os canais e as playlists ficam na Busca.
      */
-    private fun videosOf(page: SearchPage, known: Set<String>): List<Video> =
+    private fun videosOf(page: SearchPage, known: Set<String>, filters: ContentFilters): List<Video> =
         page.items.mapNotNull { (it as? SearchItem.VideoItem)?.video }
-            .filter { it.id !in known && !MusicRules.ruledOut(it) && !TopicRules.isBlocked(it, blocked) }
+            .filter { it.id !in known && !MusicRules.ruledOut(it) && !TopicRules.isBlocked(it, filters) }
             .distinctBy { it.id }
 
     private companion object {

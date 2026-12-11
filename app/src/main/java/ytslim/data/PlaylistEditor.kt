@@ -42,9 +42,9 @@ object PlaylistEditor {
         }
     }.getOrNull()
 
-    suspend fun setSaved(videoId: String, playlistId: String, saved: Boolean) {
-        if (saved) Engine.mediaItems.addToPlaylistObserve(playlistId, videoId).complete()
-        else Engine.mediaItems.removeFromPlaylistObserve(playlistId, videoId).complete()
+    suspend fun setSaved(videoId: String, playlistId: String, saved: Boolean) = io {
+        if (saved) EngineDirect.addToPlaylist(playlistId, videoId)
+        else Engine.mediaItems.removeFromPlaylist(playlistId, videoId)
     }
 
     /**
@@ -164,16 +164,19 @@ internal object Innertube {
     /** O cliente de TV do motor manda o User-Agent e o Referer da TV junto: [TV_HEADERS]. */
     val TV_HEADERS = mapOf("User-Agent" to DefaultHeaders.USER_AGENT_TV, "Referer" to "https://www.youtube.com/tv")
 
-    suspend fun post(endpoint: String, body: String, headers: Map<String, String> = emptyMap()): JsonElement = io {
+    suspend fun post(endpoint: String, body: String, headers: Map<String, String> = emptyMap()): JsonElement {
         val request = Request.Builder()
             .url(BASE + endpoint)
             .post(RequestBody.create(JSON_MEDIA_TYPE, body))
             .apply { headers.forEach { (name, value) -> header(name, value) } }
             .build()
-        EngineHttp.client().newCall(request).execute().use { response ->
-            val text = response.body()?.string().orEmpty()
-            check(response.isSuccessful) { "YouTube error ${response.code()}" }
-            AppJson.parseToJsonElement(text).jsonObject
+        val call = io { EngineHttp.client().newCall(request) }
+        call.awaitResponse().use { response ->
+            return io {
+                val text = response.body()?.string().orEmpty()
+                check(response.isSuccessful) { "YouTube error ${response.code()}" }
+                AppJson.parseToJsonElement(text).jsonObject
+            }
         }
     }
 }

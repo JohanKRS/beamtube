@@ -24,13 +24,14 @@ object WatchPositions {
     private val file: File get() = Users.file(FILE)
     private val serializer = ListSerializer(Spot.serializer())
     private val mutex = Mutex()
+    private val writeMutex = Mutex()
 
-    /** Do mais antigo para o mais novo; null até a primeira leitura do arquivo do usuário aberto. */
-    private var spots: MutableList<Spot>? = null
+    /** Do mais antigo para o mais novo (ordem de inserção); null até a primeira leitura do arquivo do usuário aberto. */
+    private var spots: LinkedHashMap<String, Spot>? = null
 
     /** Onde [videoId] começa: o ponto guardado aqui ou, sem ele, o do card ([hintMs]), pelas [ResumeRules]. */
     suspend fun startAt(videoId: String, hintMs: Long): Long = mutex.withLock {
-        val spot = loaded().lastOrNull { it.videoId == videoId }
+        val spot = loaded()[videoId]
         if (spot != null) ResumeRules.startAt(spot.positionMs, spot.durationMs) else ResumeRules.startAt(hintMs, durationMs = 0)
     }
 
@@ -40,22 +41,33 @@ object WatchPositions {
      */
     suspend fun save(videoId: String, positionMs: Long, durationMs: Long) {
         if (Users.isGuest) return
-        mutex.withLock { saveLocked(videoId, positionMs, durationMs) }
-    }
-
-    private suspend fun saveLocked(videoId: String, positionMs: Long, durationMs: Long) {
-        val list = loaded()
-        list.removeAll { it.videoId == videoId }
-        list += Spot(videoId, positionMs, durationMs.coerceAtLeast(0))
-        while (list.size > MAX_KEPT) list.removeAt(0)
-        val snapshot = list.toList()
-        runCatching { io { file.writeJson(serializer, snapshot) } }
+        val (target, snapshot) = mutex.withLock {
+            val map = loaded()
+            map.remove(videoId)
+            map[videoId] = Spot(videoId, positionMs, durationMs.coerceAtLeast(0))
+            while (map.size > MAX_KEPT) {
+                val eldest = map.entries.iterator()
+                if (eldest.hasNext()) {
+                    eldest.next()
+                    eldest.remove()
+                }
+            }
+            file to map.values.toList()
+        }
+        writeMutex.withLock {
+            runCatching { io { target.writeJson(serializer, snapshot) } }
+        }
     }
 
     /** Apaga os pontos do usuário aberto. */
-    suspend fun clear() = mutex.withLock {
-        spots = mutableListOf()
-        io { file.delete() }
+    suspend fun clear() {
+        val target = mutex.withLock {
+            spots = LinkedHashMap()
+            file
+        }
+        writeMutex.withLock {
+            io { target.delete() }
+        }
     }
 
     /** Outro usuário abriu: os pontos dele vêm do arquivo dele. */
@@ -63,10 +75,16 @@ object WatchPositions {
         spots = null
     }
 
-    private suspend fun loaded(): MutableList<Spot> = spots ?: io {
+    private suspend fun loaded(): LinkedHashMap<String, Spot> = spots ?: io {
         val target = file
-        if (!target.exists()) emptyList() else runCatching { target.readJson(serializer) }.getOrDefault(emptyList())
-    }.toMutableList().also { spots = it }
+        val list = if (!target.exists()) emptyList() else runCatching { target.readJson(serializer) }.getOrDefault(emptyList())
+        LinkedHashMap<String, Spot>(list.size * 2).apply {
+            for (spot in list) {
+                remove(spot.videoId)
+                put(spot.videoId, spot)
+            }
+        }
+    }.also { spots = it }
 }
 
 /** De onde um vídeo começa, pelo ponto em que parou. */

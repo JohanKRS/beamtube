@@ -39,17 +39,30 @@ object ShelfVideos {
         beside: List<Video>?,
         after: List<Video>,
         filters: ContentFilters,
+    ): List<Video> = load(videoId, title, besideProvider = { beside }, after = after, filters = filters)
+
+    /**
+     * Mesmo que [load], mas recebendo [besideProvider] para a busca pelo título e o cache de
+     * Recomendações rodarem em paralelo enquanto a página do vídeo ainda chega.
+     */
+    suspend fun load(
+        videoId: String,
+        title: String,
+        besideProvider: suspend () -> List<Video>?,
+        after: List<Video>,
+        filters: ContentFilters,
     ): List<Video> = coroutineScope {
         val search = async {
             if (title.isBlank()) null else runCatching { TitleSearches.get(TitleSearch(title, SearchFilters())) }.getOrNull()
         }
         val recommended = async { runCatching { ListCache.read(ListCache.RECOMMENDED) }.getOrNull()?.videos.orEmpty() }
-        val near = beside ?: runCatching { WatchPages.get(videoId) }.getOrNull()
-            ?.suggestions.orEmpty().filterNotNull()
-            .flatMap { group -> group.mediaItems.orEmpty().mapNotNull { it?.toVideo() } }
+        val provided = besideProvider()
+        val page = if (provided == null) runCatching { WatchPages.get(videoId) }.getOrNull() else null
         val found = search.await()?.items.orEmpty().mapNotNull { (it as? SearchItem.VideoItem)?.video }
         val mine = recommended.await()
         withContext(Dispatchers.Default) {
+            val near = provided ?: page?.suggestions.orEmpty().filterNotNull()
+                .flatMap { group -> group.mediaItems.orEmpty().mapNotNull { it?.toVideo() } }
             mix(videoId, RelatedVideos.blend(videoId, title, near, found), mine, after, filters)
         }
     }

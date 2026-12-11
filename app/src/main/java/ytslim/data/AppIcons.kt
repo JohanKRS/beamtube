@@ -66,7 +66,11 @@ object AppIcons {
         this.context = context.applicationContext
     }
 
-    fun current(): AppIcon = AppIcon.entries.firstOrNull { isEnabled(it) } ?: AppIcon.DEFAULT
+    fun current(): AppIcon {
+        // O grafite é o padrão (último do enum): checar primeiro evita 13 chamadas Binder ao PackageManager.
+        if (isEnabled(AppIcon.DEFAULT)) return AppIcon.DEFAULT
+        return AppIcon.entries.firstOrNull { it != AppIcon.DEFAULT && isEnabled(it) } ?: AppIcon.DEFAULT
+    }
 
     fun select(icon: AppIcon) {
         val pm = context.packageManager

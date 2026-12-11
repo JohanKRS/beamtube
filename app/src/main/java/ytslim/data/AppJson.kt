@@ -24,5 +24,6 @@ internal fun <T> File.readJson(deserializer: DeserializationStrategy<T>): T =
 /** Serializa [value] em streaming direto para [file] (evita alocar String + ByteArray inteiros). */
 @OptIn(ExperimentalSerializationApi::class)
 internal fun <T> File.writeJson(serializer: SerializationStrategy<T>, value: T) {
+    parentFile?.let { if (!it.exists()) it.mkdirs() }
     BufferedOutputStream(outputStream()).use { AppJson.encodeToStream(serializer, value, it) }
 }

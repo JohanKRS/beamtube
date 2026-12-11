@@ -113,7 +113,14 @@ class PlayerIsland(root: View, private val tv: Boolean) {
         return last.requestFocus()
     }
 
-    private fun View.isInside(group: View) = generateSequence(this) { it.parent as? View }.any { it === group }
+    private fun View.isInside(group: View): Boolean {
+        var current: View? = this
+        while (current != null) {
+            if (current === group) return true
+            current = current.parent as? View
+        }
+        return false
+    }
 
     companion object {
         /**

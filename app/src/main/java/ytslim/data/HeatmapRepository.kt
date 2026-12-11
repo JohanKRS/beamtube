@@ -43,21 +43,22 @@ object HeatmapRepository {
     }
 
     /** Listas vazias se o vídeo não tem gráfico (poucos views) nem capítulos, ou se a busca falhar. */
-    suspend fun load(videoId: String): VideoMarkers = io {
+    suspend fun load(videoId: String): VideoMarkers =
         runCatching { fetchAndParse(videoId) }.getOrDefault(VideoMarkers())
-    }
 
-    private fun fetchAndParse(videoId: String): VideoMarkers {
+    private suspend fun fetchAndParse(videoId: String): VideoMarkers {
         val body = """{"context":{"client":{"clientName":"WEB","clientVersion":"$WEB_VERSION","hl":"en","gl":"US"}},"videoId":"$videoId"}"""
         val request = Request.Builder()
             .url(ENDPOINT)
             .header("User-Agent", BROWSER_UA)
             .post(RequestBody.create(JSON_MEDIA, body))
             .build()
-        client.newCall(request).execute().use { response ->
-            check(response.code() == 200) { "HTTP ${response.code()}" }
-            val stream = response.body()?.byteStream() ?: return VideoMarkers()
-            return parse(stream)
+        client.newCall(request).awaitResponse().use { response ->
+            return io {
+                check(response.code() == 200) { "HTTP ${response.code()}" }
+                val stream = response.body()?.byteStream() ?: return@io VideoMarkers()
+                parse(stream)
+            }
         }
     }
 

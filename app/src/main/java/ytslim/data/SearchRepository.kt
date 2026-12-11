@@ -123,8 +123,8 @@ object SearchOrder {
         if (sort != SortBy.DATE) return items
         val videos = items.filterIsInstance<SearchItem.VideoItem>()
         if (videos.size < 2) return items
-        val newestFirst = videos.sortedBy { age(it.video) }.iterator()
-        return items.map { if (it is SearchItem.VideoItem) newestFirst.next() else it }
+        val newestFirst = videos.map { it to age(it.video) }.sortedBy { it.second }.iterator()
+        return items.map { if (it is SearchItem.VideoItem) newestFirst.next().first else it }
     }
 
     private fun age(video: Video): Long = when {
@@ -161,7 +161,7 @@ object SearchRepository {
     }
 
     suspend fun suggestions(text: String): List<String> =
-        runCatching { Engine.content.getSearchTagsObserve(text).firstOrNull() }.getOrNull().orEmpty().take(MAX_SUGGESTIONS)
+        runCatching { io { Engine.content.getSearchTags(text) } }.getOrNull().orEmpty().take(MAX_SUGGESTIONS)
 
     private fun MediaGroup?.toSearchPage() = SearchPage(
         items = this?.mediaItems.orEmpty().mapNotNull { it.toSearchItem() },

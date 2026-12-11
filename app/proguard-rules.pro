@@ -52,6 +52,8 @@
 # Atalhos do app para dentro do motor (busca com filtros, chamadas que o motor não tem).
 -keep class ytslim.data.EngineSearch { *; }
 -keep class ytslim.data.EngineHttp { *; }
+-keep class ytslim.data.EngineWarm { *; }
+-keep class ytslim.data.EngineDirect { *; }
 
 # O que as bibliotecas do motor referenciam e não existe no Android (ou não está no APK).
 -dontwarn javax.annotation.**

@@ -97,8 +97,22 @@ object PlaybackRepository {
      */
     fun prefetch(videoId: String) = early.asked(videoId)
 
+    /**
+     * Últimos [FORMAT_CACHE_MAX] `MediaItemFormatInfo` resolvidos: o `FormatInfoWrapper` do motor
+     * guarda só 1, então ao pré-carregar o próximo vídeo da sequência no fim do atual, salvar o
+     * progresso do atual disparava um `getVideoInfo` inteiro de novo.
+     */
+    private val recentFormats = object : LinkedHashMap<String, MediaItemFormatInfo>(FORMAT_CACHE_MAX + 1, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MediaItemFormatInfo>?) = size > FORMAT_CACHE_MAX
+    }
+
+    private const val FORMAT_CACHE_MAX = 3
+
     /** Outro usuário abriu: os vídeos pedidos antes da hora foram pedidos com a conta anterior. */
-    fun forget() = early.clear()
+    fun forget() {
+        early.clear()
+        synchronized(recentFormats) { recentFormats.clear() }
+    }
 
     /**
      * TV: o foco chegou no card do vídeo. Se ficar parado nele, o vídeo é pedido antes do OK, e o
@@ -157,6 +171,7 @@ object PlaybackRepository {
                 }
                 info.isUnplayable -> return@withContext PlaybackResult.Unplayable(info.playabilityReason)
                 else -> {
+                    synchronized(recentFormats) { recentFormats[videoId] = info }
                     val stream = runCatching { pickStream(info) }.getOrNull()
                     val totalMs = SystemClock.elapsedRealtime() - from
                     Log.i(
@@ -206,7 +221,17 @@ object PlaybackRepository {
     }
 
     suspend fun saveProgress(videoId: String, positionMs: Long) {
-        runCatching { io { Engine.mediaItems.updateHistoryPosition(videoId, positionMs / 1000f) } }
+        val posSec = positionMs / 1000f
+        val cached = synchronized(recentFormats) { recentFormats[videoId] }
+        runCatching {
+            io {
+                if (cached != null) {
+                    EngineDirect.updateHistoryPosition(cached, posSec)
+                } else {
+                    Engine.mediaItems.updateHistoryPosition(videoId, posSec)
+                }
+            }
+        }
     }
 
     /**
