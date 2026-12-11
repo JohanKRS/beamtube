@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  A cor dos ícones e das etiquetas da barra do player na TV. Sem fundo nenhum (1.0.24): só a cor
+  muda. Desde 2026-12-11 o foco tem um tom próprio (pedido do Johan: "o ícone do Closed Caption,
+  quando ele está ativo e eu coloco o cursor em cima dele, ele não muda de cor"):
+  - parado: um pouco apagado (player_icon_rest);
+  - com foco: o creme claro, como o foco dos cards, dos menus e do fim do vídeo;
+  - ligado (legenda, lua em uso, like, a resolução escolhida à mão): a cor de destaque;
+  - ligado com foco: a cor de destaque clareada (?attr/beamAccentLift).
+  Até então o foco também era a cor de destaque: com foco, um botão desligado parecia ligado, e um
+  ligado não mudava. No celular continua color/player_icon_tint (não tem foco).
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="?attr/beamAccentLift" android:state_activated="true" android:state_focused="true" />
+    <item android:color="?attr/beamAccent" android:state_activated="true" />
+    <item android:color="@color/player_icon" android:state_focused="true" />
+    <item android:color="?attr/beamAccent" android:state_pressed="true" />
+    <item android:color="@color/player_icon_rest" />
+</selector>

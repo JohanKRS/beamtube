@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Uma linha do painel de dormir da TV (SleepRows): contorno na cor de destaque com o foco. -->
+<!--
+  Uma linha do painel de dormir da TV (SleepRows): contorno creme com o foco, como as opções da
+  resolução e os botões da barra (2026-12-11: a cor de destaque fica para o que está ligado; até
+  então o contorno era na cor de destaque).
+-->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true">
         <shape android:shape="rectangle">
             <corners android:radius="10dp" />
-            <solid android:color="@color/player_accent_20" />
-            <stroke android:width="2dp" android:color="@color/player_accent" />
+            <solid android:color="#1FF3EFE4" />
+            <stroke android:width="2dp" android:color="@color/player_icon" />
         </shape>
     </item>
     <item android:drawable="@android:color/transparent" />

@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.annotation.StringRes
 import androidx.annotation.StyleRes
 import ytslim.R
+import kotlin.math.roundToLong
 
 /**
  * A cor de destaque do BeamTube: a aba ativa, o progresso, o foco da TV, os botões ligados e a
@@ -64,8 +65,24 @@ enum class Accent(
     WHITE_RED(R.string.accent_white_red, 0xFFF85149, 0xFFF5F7FA, 0xFFE4E7EC, R.style.PlayerAccent_WhiteRed, slit = 0xFFF5F7FA, duo = true),
     ;
 
+    /**
+     * O ligado com o foco da TV (2026-12-11, pedido do Johan: a legenda ligada não mudava de cor com o
+     * foco): [glow] clareada, 45% do caminho até o branco. Na TV o foco sozinho é o creme claro, e a
+     * cor de destaque fica para o que está ligado; com os dois, este tom. O player tem o mesmo em
+     * ?attr/beamAccentLift (values/accents.xml).
+     */
+    val lift: Long
+        get() {
+            fun channel(shift: Int): Long {
+                val c = (glow shr shift) and 0xFF
+                return (c + (255 - c) * LIFT).roundToLong() shl shift
+            }
+            return 0xFF000000L or channel(16) or channel(8) or channel(0)
+        }
+
     companion object {
         val DEFAULT = WHITE_RED
+        private const val LIFT = 0.45
     }
 }
 

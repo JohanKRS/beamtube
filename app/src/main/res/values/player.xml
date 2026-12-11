@@ -6,6 +6,11 @@
 -->
 <resources>
     <color name="player_icon">#F3EFE4</color>
+    <!--
+      Os ícones e as etiquetas da barra parados, sem foco e desligados (player_icon_tint). No celular,
+      a cor dos ícones; na TV, mais apagados, para o foco aparecer clareando (values-television).
+    -->
+    <color name="player_icon_rest">#F3EFE4</color>
     <color name="player_text_secondary">#C9C6BD</color>
     <!-- O ponto do botão LIVE no ponto ao vivo: o vermelho do YouTube. -->
     <color name="player_live">#FF0000</color>
