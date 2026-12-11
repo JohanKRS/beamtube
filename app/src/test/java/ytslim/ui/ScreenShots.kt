@@ -828,6 +828,26 @@ class ScreenShots {
         }
     }
 
+    /**
+     * O foco no bloquear do canal (2026-12-11, conferindo o foco que não se distinguia do ligado): o
+     * ícone com o foco, com o canal livre e com ele bloqueado.
+     */
+    private fun tvChannelBlockFocusShot(name: String, blocked: Boolean) = shot(name, action = {
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        compose.onNode(androidx.compose.ui.test.hasContentDescription(if (blocked) "Unblock channel" else "Block channel") and hasClickAction()).requestFocus()
+    }) {
+        val (title, state, subscription) = channel(subscribed = true)
+        TvUi.Theme { TvUi.ChannelPage(title, state, blocked, subscription, {}, {}, {}, {}, {}, {}) }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvChannelBlockFocused() = tvChannelBlockFocusShot("tv-channel-block-focused", blocked = false)
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvChannelBlockedFocused() = tvChannelBlockFocusShot("tv-channel-blocked-focused", blocked = true)
+
     @Test
     @Config(qualifiers = "w411dp-h891dp-xxhdpi")
     fun phoneChannelBlocked() = shot("phone-channel-blocked") {
@@ -1399,6 +1419,18 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "w960dp-h1000dp-television-xhdpi")
     fun tvSettingsFocusOnly() = tvSettingsFocusShot("tv-settings-focus-only", "Show live streams")
+
+    /** A linha com o interruptor ligado e o foco nela (2026-12-11): o ligado continua à vista no fundo claro do foco. */
+    @Test
+    @Config(qualifiers = "w960dp-h1000dp-television-xhdpi")
+    fun tvSettingsSwitchOnFocused() {
+        kotlinx.coroutines.runBlocking { ytslim.data.SettingsRepository.setShowLives(true) }
+        try {
+            tvSettingsFocusShot("tv-settings-switch-on-focused", "Show live streams")
+        } finally {
+            kotlinx.coroutines.runBlocking { ytslim.data.SettingsRepository.setShowLives(false) }
+        }
+    }
 
     /**
      * OK na aba aberta (1.0.6, pedido do Johan): a lista sai e os cartões vazios ficam até a nova
@@ -2129,12 +2161,16 @@ class ScreenShots {
         focus: Int? = null,
         /** O vídeo aberto de um card com a linha nova da TV ([tvLine]): a idade vem do card ([ytslim.data.Published.of]). */
         tvLine: Boolean = false,
+        /** Os botões ligados (like, legenda, resolução escolhida à mão, lua em uso), pelo id. */
+        lit: List<Int> = emptyList(),
+        /** Com um painel aberto ([quality] ou [sleep]), o foco do controle nesta opção (TV), contando da esquerda ou de cima. */
+        panelFocus: Int? = null,
     ) {
         ytslim.player.SleepBrightness.set(brightness)
         // A rádio da Music: o botão de pular aparece no celular (nada vai à rede nas fotos).
         if (music) ytslim.data.PlayQueue.startRadio(clips[1])
         try {
-            playerShotAt(name, tv, jumped, scrub, captions, hidden, live, channelFocused, captionsAtMs, rolling, loading, sleep, swipe, shelf, slim, music, quality, focus, tvLine)
+            playerShotAt(name, tv, jumped, scrub, captions, hidden, live, channelFocused, captionsAtMs, rolling, loading, sleep, swipe, shelf, slim, music, quality, focus, tvLine, lit, panelFocus)
         } finally {
             ytslim.player.SleepBrightness.set(100)
             ytslim.data.PlayQueue.clear()
@@ -2161,6 +2197,8 @@ class ScreenShots {
         quality: Boolean,
         focus: Int?,
         tvLine: Boolean = false,
+        lit: List<Int> = emptyList(),
+        panelFocus: Int? = null,
     ) {
         val context = org.robolectric.RuntimeEnvironment.getApplication()
         // O qualificador "television" não chega ao UiModeManager do Robolectric: sem isso o player
@@ -2330,8 +2368,19 @@ class ScreenShots {
         // A linha do canal como fica com a página do vídeo lida (o canal é o botão ao lado).
         playerView.findViewById<android.view.View>(ytslim.R.id.player_detail_dot)?.visibility = android.view.View.VISIBLE
         playerView.findViewById<android.widget.TextView>(ytslim.R.id.player_detail)?.text = v.published
+        if (panelFocus != null) {
+            // Uma opção do painel aberto com o foco (as opções da resolução, ou as linhas do modo dormir).
+            val panel = playerView.findViewById<android.view.ViewGroup>(if (quality) ytslim.R.id.player_quality_options else ytslim.R.id.player_sleep_panel)
+            val options = ArrayList<android.view.View>().also { panel.addFocusables(it, android.view.View.FOCUS_DOWN, android.view.View.FOCUSABLES_ALL) }
+            options[panelFocus].apply { isFocusableInTouchMode = true }.requestFocus()
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400))
+        }
+        // Ligados como o PlayerActivity os deixa (setActive, renderQuality, renderSleep).
+        lit.forEach { id -> playerView.findViewById<android.view.View>(id)?.isActivated = true }
         if (focus != null) {
             // Como o channelFocused: o Robolectric fica no modo de toque, onde só o foco "de toque" pega.
+            // Sem vídeo carregado o Media3 deixa o tocar desligado, e um botão desligado não pega o foco.
+            if (focus == androidx.media3.ui.R.id.exo_play_pause) playerView.findViewById<android.view.View>(focus).isEnabled = true
             playerView.findViewById<android.view.View>(focus).apply { isFocusableInTouchMode = true }.requestFocus()
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(400))
         }
@@ -2352,7 +2401,26 @@ class ScreenShots {
         view.draw(android.graphics.Canvas(bitmap))
         val out = File(dir, "out").apply { mkdirs() }
         File(out, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        if (lit.isNotEmpty() || focus != null) {
+            // Onde cada botão ficou, para recortar a comparação dos estados (foco e ligado).
+            val spots = buttonSpots.mapNotNull { (key, id) ->
+                val button = playerView.findViewById<android.view.View>(id)?.takeIf { it.isShown } ?: return@mapNotNull null
+                val at = IntArray(2).also { button.getLocationInWindow(it) }
+                "\"$key\": [${at[0]}, ${at[1]}, ${at[0] + button.width}, ${at[1] + button.height}]"
+            }
+            File(out, "$name.json").writeText(spots.joinToString(",\n", "{\n", "\n}\n"))
+        }
     }
+
+    private val buttonSpots = listOf(
+        "play" to androidx.media3.ui.R.id.exo_play_pause,
+        "like" to ytslim.R.id.player_like,
+        "dislike" to ytslim.R.id.player_dislike,
+        "captions" to ytslim.R.id.player_captions,
+        "quality" to ytslim.R.id.player_quality_button,
+        "moon" to ytslim.R.id.player_sleep,
+        "channel" to ytslim.R.id.player_channel,
+    )
 
     /** A miniatura de um card da fileira "Up next", do tamanho do card e com os cantos de 8 dp ([roundedThumb]). */
     private fun shelfThumb(activity: android.app.Activity, source: Bitmap): Bitmap {
@@ -2501,6 +2569,36 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun playerTvFocusLike() = playerShot("player-tv-focus-like", tv = true, focus = ytslim.R.id.player_like)
+
+    /**
+     * Os botões da barra nos quatro estados (pedido do Johan, 2026-12-11: a legenda ligada não mudava
+     * de cor com o foco): desligados e ligados, cada um com o foco. As fotos guardam onde ficou cada
+     * botão (.json) para a comparação lado a lado.
+     */
+    private val allLit = listOf(ytslim.R.id.player_like, ytslim.R.id.player_captions, ytslim.R.id.player_quality_button, ytslim.R.id.player_sleep)
+
+    private fun stateShot(name: String, on: Boolean, focus: Int) =
+        playerShot("player-tv-state-$name", tv = true, captions = on, lit = if (on) allLit else emptyList(), focus = focus)
+
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvStateOffPlay() = stateShot("off-play", false, androidx.media3.ui.R.id.exo_play_pause)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvStateOffLike() = stateShot("off-like", false, ytslim.R.id.player_like)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvStateOffDislike() = stateShot("off-dislike", false, ytslim.R.id.player_dislike)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvStateOffCaptions() = stateShot("off-captions", false, ytslim.R.id.player_captions)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvStateOffQuality() = stateShot("off-quality", false, ytslim.R.id.player_quality_button)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvStateOffMoon() = stateShot("off-moon", false, ytslim.R.id.player_sleep)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvStateOffChannel() = stateShot("off-channel", false, ytslim.R.id.player_channel)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvStateOnPlay() = stateShot("on-play", true, androidx.media3.ui.R.id.exo_play_pause)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvStateOnLike() = stateShot("on-like", true, ytslim.R.id.player_like)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvStateOnCaptions() = stateShot("on-captions", true, ytslim.R.id.player_captions)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvStateOnQuality() = stateShot("on-quality", true, ytslim.R.id.player_quality_button)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvStateOnMoon() = stateShot("on-moon", true, ytslim.R.id.player_sleep)
+
+    /** O painel da resolução com 1080p escolhido: o foco na escolhida e numa outra (2026-12-11). */
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvQualityFocusChosen() = playerShot("player-tv-quality-focus-chosen", tv = true, quality = true, panelFocus = 3)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvQualityFocusOther() = playerShot("player-tv-quality-focus-other", tv = true, quality = true, panelFocus = 1)
+
+    /** As linhas do modo dormir com o foco na primeira (2026-12-11: o contorno creme, como os outros focos). */
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvSleepRowFocus() = playerShot("player-tv-sleep-row-focus", tv = true, sleep = true, panelFocus = 0)
 
     /**
      * A resolução escolhida no vermelho (1.0.23, achado do Johan): no rosa claro da paleta nova, como

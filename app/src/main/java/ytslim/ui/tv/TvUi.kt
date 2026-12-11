@@ -107,6 +107,7 @@ import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -169,6 +170,7 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.OutlinedButtonDefaults
 import androidx.tv.material3.RadioButton
+import androidx.tv.material3.RadioButtonDefaults
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Switch
 import androidx.tv.material3.Tab
@@ -390,6 +392,8 @@ private val GlowCardShape = CardDefaults.shape(ThumbShape)
 private val GlowCardScale = CardDefaults.scale(focusedScale = 1.06f)
 private val CircleCardShape = CardDefaults.shape(CircleShape)
 private val UserCardScale = CardDefaults.scale(focusedScale = 1.12f)
+/** A aba aberta de cima, sem o foco nas abas: o creme do texto um pouco apagado (o foco a clareia). */
+private val OpenTabRest = Color(0xFFC4C1B8)
 private val TitleBarStyle = TypeScale.titleLarge.copy(fontSize = 22.sp, letterSpacing = (-0.2).sp)
 private val ChannelTabLabels = listOf(R.string.channel_videos, R.string.channel_playlists, R.string.channel_channels)
 
@@ -635,10 +639,14 @@ object TvUi : Screens {
                                 selected = item == tab,
                                 onFocus = { onTab(item) },
                                 onClick = { onTab(item) },
+                                // A aba aberta sem foco fica um pouco apagada, e o foco a clareia (2026-12-11,
+                                // conferindo o pedido do Johan do foco com um tom diferente): no branco com
+                                // vermelho, no vermelho e no prata com vermelho, o creme da aba aberta e o
+                                // claro do foco eram quase o mesmo, e não se via o foco chegar às abas.
                                 colors = TabDefaults.underlinedIndicatorTabColors(
                                     contentColor = Look.Sub,
                                     inactiveContentColor = Look.Sub,
-                                    selectedContentColor = Look.Text,
+                                    selectedContentColor = OpenTabRest,
                                     focusedContentColor = Look.GlowSoft,
                                     focusedSelectedContentColor = Look.GlowSoft,
                                 ),
@@ -1790,7 +1798,7 @@ object TvUi : Screens {
                                 headlineContent = { Text(userName(user), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 supportingContent = { Text(stringResource(R.string.settings_account)) },
                                 leadingContent = { UserPhoto(user, 32.dp) },
-                                trailingContent = { RadioButton(selected = true, onClick = null) },
+                                trailingContent = { Radio(true) },
                             )
                         },
                     )
@@ -1802,7 +1810,7 @@ object TvUi : Screens {
                                     headlineContent = { Text(userName(other), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                     supportingContent = if (other.guest) ({ Text(stringResource(R.string.user_guest_desc)) }) else null,
                                     leadingContent = { UserPhoto(other, 32.dp) },
-                                    trailingContent = { RadioButton(selected = false, onClick = null) },
+                                    trailingContent = { Radio(false) },
                                 )
                             },
                         )
@@ -1868,7 +1876,7 @@ object TvUi : Screens {
                                             choosingTarget = false
                                         },
                                         headlineContent = { Text(playlist.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                        leadingContent = { RadioButton(selected = playlist.id == settings.saveTarget.playlistId, onClick = null) },
+                                        leadingContent = { Radio(playlist.id == settings.saveTarget.playlistId) },
                                     )
                                 },
                             )
@@ -1888,7 +1896,7 @@ object TvUi : Screens {
                         SettingsRow(
                             onClick = { vm.setEndAction(action) },
                             headlineContent = { Text(stringResource(label)) },
-                            trailingContent = { RadioButton(selected = settings.endAction == action, onClick = null) },
+                            trailingContent = { Radio(settings.endAction == action) },
                         )
                     }
                 },
@@ -1905,7 +1913,7 @@ object TvUi : Screens {
                             onClick = { vm.setCaptionLanguage(choice.value) },
                             headlineContent = { Text(choice.title) },
                             supportingContent = if (choice.subtitle != null) ({ Text(choice.subtitle) }) else null,
-                            trailingContent = { RadioButton(selected = choice.selected, onClick = null) },
+                            trailingContent = { Radio(choice.selected) },
                         )
                     }
                 },
@@ -1967,7 +1975,7 @@ object TvUi : Screens {
                         SettingsRow(
                             onClick = { vm.setExternalLinks(mode) },
                             headlineContent = { Text(stringResource(label)) },
-                            leadingContent = { RadioButton(selected = settings.externalLinks == mode, onClick = null) },
+                            leadingContent = { Radio(settings.externalLinks == mode) },
                         )
                     }
                 },
@@ -2030,7 +2038,7 @@ object TvUi : Screens {
                         SettingsRow(
                             onClick = { TvLayouts.select(layout) },
                             headlineContent = { Text(stringResource(layout.label)) },
-                            trailingContent = { RadioButton(selected = TvLayouts.current == layout, onClick = null) },
+                            trailingContent = { Radio(TvLayouts.current == layout) },
                         )
                     }
                 },
@@ -2045,7 +2053,7 @@ object TvUi : Screens {
                         SettingsRow(
                             onClick = { activity?.let { AppLanguage.select(it, language) } },
                             headlineContent = { Text(language.native ?: stringResource(language.label ?: R.string.language_system)) },
-                            trailingContent = { RadioButton(selected = currentLanguage == language, onClick = null) },
+                            trailingContent = { Radio(currentLanguage == language) },
                         )
                     }
                 },
@@ -2061,7 +2069,7 @@ object TvUi : Screens {
                             onClick = { vm.setAppIcon(icon) },
                             headlineContent = { Text(stringResource(icon.label)) },
                             leadingContent = { AppIconPreview(icon) },
-                            trailingContent = { RadioButton(selected = appIcon == icon, onClick = null) },
+                            trailingContent = { Radio(appIcon == icon) },
                         )
                     }
                 },
@@ -2078,7 +2086,7 @@ object TvUi : Screens {
                             onClick = { Accents.select(option) },
                             headlineContent = { Text(stringResource(option.label)) },
                             leadingContent = { AccentSwatch(option, 24.dp) },
-                            trailingContent = { RadioButton(selected = Look.accent == option, onClick = null) },
+                            trailingContent = { Radio(Look.accent == option) },
                         )
                     }
                 },
@@ -2096,7 +2104,7 @@ object TvUi : Screens {
                             onClick = { Backgrounds.select(option) },
                             headlineContent = { Text(stringResource(option.label)) },
                             leadingContent = { BackgroundSwatch(option, 24.dp) },
-                            trailingContent = { RadioButton(selected = Backgrounds.current == option, onClick = null) },
+                            trailingContent = { Radio(Backgrounds.current == option) },
                         )
                     }
                 },
@@ -2326,6 +2334,26 @@ object TvUi : Screens {
         trailingContent = trailingContent,
         scale = ListItemDefaults.scale(focusedScale = 1f),
     )
+
+    /**
+     * A bolinha de uma escolha dos Ajustes. Na linha com foco (o fundo claro com o texto escuro), ela
+     * fica escura como o texto (2026-12-11, conferindo o pedido do Johan do foco com um tom diferente
+     * do ligado): na cor do marcado ela sumia no fundo claro (no branco com vermelho, quase o mesmo
+     * tom), e a linha escolhida com foco parecia não escolhida.
+     */
+    @Composable
+    private fun Radio(selected: Boolean) {
+        val onFocusedRow = LocalContentColor.current.luminance() < 0.5f
+        RadioButton(
+            selected = selected,
+            onClick = null,
+            colors = if (onFocusedRow) {
+                RadioButtonDefaults.colors(selectedColor = Look.OnGlow, unselectedColor = Look.OnGlow.copy(alpha = 0.6f))
+            } else {
+                RadioButtonDefaults.colors()
+            },
+        )
+    }
 
     /** Uma linha de um [group], com a chave dela na lista. */
     private fun row(key: Any, content: @Composable () -> Unit): Pair<Any, @Composable () -> Unit> = key to content
@@ -2787,8 +2815,10 @@ object TvUi : Screens {
     }
 
     /**
-     * Bloquear o canal: um ícone pequeno ao lado do nome (âmbar quando bloqueado). O texto só
-     * aparece com o foco nele; o resultado vem num aviso.
+     * Bloquear o canal: um ícone pequeno ao lado do nome (na cor de destaque quando bloqueado). O texto
+     * só aparece com o foco nele; o resultado vem num aviso. O foco é o creme claro, e no bloqueado a
+     * cor de destaque clareada (2026-12-11, conferindo o pedido do Johan do foco com um tom diferente
+     * do ligado): até então o foco era a cor de destaque, e com ele o canal livre parecia bloqueado.
      */
     @Composable
     private fun BlockButton(blocked: Boolean, onToggle: () -> Unit) {
@@ -2803,7 +2833,7 @@ object TvUi : Screens {
                     containerColor = Color.Transparent,
                     contentColor = if (blocked) Look.Glow else Look.Sub,
                     focusedContainerColor = Color.Transparent,
-                    focusedContentColor = Look.Glow,
+                    focusedContentColor = if (blocked) Look.GlowLift else Look.Text,
                     pressedContainerColor = Color.Transparent,
                     pressedContentColor = Look.Glow,
                 ),

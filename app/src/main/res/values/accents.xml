@@ -6,12 +6,15 @@
   fica marcado com texto escuro em cima; no vermelho, um rosa claro, desde a 1.0.23).
   ?attr/beamOnAccent é o que vai por cima de um ícone cheio na cor de destaque, como as letras da
   legenda ligada (1.0.24): branco nos vermelhos; nas cores claras, transparente (as letras vazadas).
+  ?attr/beamAccentLift é o ligado com o foco na TV (2026-12-11, pedido do Johan: a legenda ligada não
+  mudava de cor com o foco): a cor cheia clareada, 45% do caminho até o branco (Accent.lift).
 -->
 <resources>
     <attr name="beamAccent" format="color" />
     <attr name="beamAccentSoft" format="color" />
     <attr name="beamAccentFill" format="color" />
     <attr name="beamOnAccent" format="color" />
+    <attr name="beamAccentLift" format="color" />
 
     <style name="PlayerAccent">
         <item name="beamOnAccent">#00000000</item>
@@ -21,36 +24,42 @@
         <item name="beamAccent">#FFFFC861</item>
         <item name="beamAccentSoft">#FFFFE3A3</item>
         <item name="beamAccentFill">#FFFFC861</item>
+        <item name="beamAccentLift">#FFFFE1A8</item>
     </style>
 
     <style name="PlayerAccent.Green">
         <item name="beamAccent">#FF5FD38D</item>
         <item name="beamAccentSoft">#FFB7EBCB</item>
         <item name="beamAccentFill">#FF5FD38D</item>
+        <item name="beamAccentLift">#FFA7E7C0</item>
     </style>
 
     <style name="PlayerAccent.Teal">
         <item name="beamAccent">#FF3BBFCE</item>
         <item name="beamAccentSoft">#FF9DDFE6</item>
         <item name="beamAccentFill">#FF3BBFCE</item>
+        <item name="beamAccentLift">#FF93DCE4</item>
     </style>
 
     <style name="PlayerAccent.Blue">
         <item name="beamAccent">#FF7EA8FF</item>
         <item name="beamAccentSoft">#FFC4D6FF</item>
         <item name="beamAccentFill">#FF7EA8FF</item>
+        <item name="beamAccentLift">#FFB8CFFF</item>
     </style>
 
     <style name="PlayerAccent.Violet">
         <item name="beamAccent">#FFB69CFF</item>
         <item name="beamAccentSoft">#FFDCD0FF</item>
         <item name="beamAccentFill">#FFB69CFF</item>
+        <item name="beamAccentLift">#FFD7C9FF</item>
     </style>
 
     <style name="PlayerAccent.Red">
         <item name="beamAccent">#FFFF0000</item>
         <item name="beamAccentSoft">#FFF3EFE4</item>
         <item name="beamAccentFill">#FFFFB4AB</item>
+        <item name="beamAccentLift">#FFFF7373</item>
         <item name="beamOnAccent">#FFFFFFFF</item>
     </style>
 
@@ -58,6 +67,7 @@
         <item name="beamAccent">#FFBDC7DB</item>
         <item name="beamAccentSoft">#FFDEE3ED</item>
         <item name="beamAccentFill">#FFBDC7DB</item>
+        <item name="beamAccentLift">#FFDBE0EB</item>
     </style>
 
     <!-- As de duas cores (1.0.24): as marcas em vermelho, o foco e o marcado em prata ou em branco. -->
@@ -65,6 +75,7 @@
         <item name="beamAccent">#FFF85149</item>
         <item name="beamAccentSoft">#FFDEE3ED</item>
         <item name="beamAccentFill">#FFBDC7DB</item>
+        <item name="beamAccentLift">#FFFB9F9B</item>
         <item name="beamOnAccent">#FFFFFFFF</item>
     </style>
 
@@ -72,6 +83,7 @@
         <item name="beamAccent">#FFF85149</item>
         <item name="beamAccentSoft">#FFF5F7FA</item>
         <item name="beamAccentFill">#FFE4E7EC</item>
+        <item name="beamAccentLift">#FFFB9F9B</item>
         <item name="beamOnAccent">#FFFFFFFF</item>
     </style>
 </resources>
