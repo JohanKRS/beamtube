@@ -454,12 +454,26 @@ O YouTube só tem inscrição em canais; "salvar playlist" não gera feed. O Bea
    - *Para a 1.0.27 (2026-12-11), pedido do Johan* ("o ícone do Closed Caption [...] quando ele está ativo e eu coloco o cursor em cima dele, ele não muda de cor"; ver "Foco com tom próprio na TV" em Aparência e "Como testar a 1.0.27"): na TV, o foco não usa mais a cor de destaque, que fica só para o que está ligado. Os botões da barra do player parados ficam um pouco apagados, o foco os clareia para o creme, o ligado continua na cor de destaque e o ligado com foco fica na cor de destaque clareada. O mesmo nas opções dos painéis da resolução e da lua, no bloquear do canal, nas abas de cima e na bolinha das escolhas dos Ajustes. Fotos de antes e depois em `/mnt/project-files/beamtube-foco-player/`, fora do repo.
    - *Para a 1.0.27 (2026-12-11), pedido do Johan na TV* (ver "Como testar a 1.0.27"): a Busca e a Music da TV com um teclado do próprio app e os resultados chegando enquanto se digita, para ir direto num vídeo sem confirmar nem fechar o teclado do sistema (ver "Busca" em Telas). O Johan escolheu a opção A (teclado à esquerda, letras em ordem) em vez da B (teclado do celular numa faixa em cima, com uma fileira só de resultados à vista); as fotos das duas e de antes e depois estão em `/mnt/project-files/beamtube-teclado-busca/`, fora do repo.
    - *Versão 1.0.27 (2026-12-11), pedido do Johan* (ver "Como testar a 1.0.27"): o preview com a miniatura ao arrastar a barra também nas lives, no celular, no tablet e na TV, com o tempo atrás do ao vivo ("−42:18") (ver "Preview ao arrastar a barra"). Fotos de antes e depois em `/mnt/project-files/beamtube-live-preview/`, fora do repo.
+   - *Versão 1.0.28 (2026-12-11), passe de desempenho parte 1 (PR #78, aberto pelo Johan; revisado, com três correções no PR #79)* ("Pode fazer os dois merges e o release"; ver "Como testar a 1.0.28"): na TV, o foco e a digitação redesenham uma parte menor da tela (estados separados no `TvUi` e no `TvKeyboard`); a fileira "Up next" do player reaproveita os cards (`PlayerShelf`); o vídeo por HTTP/2 no Android 11 e no 12 e 13 sem o módulo de rede novo (`OkHttp3DataSource`, no lugar do HTTP/1.1 do Media3); o cliente do vídeo e a lista de decodificadores preparados na abertura; as listas do motor chamadas direto, sem o Rx (`EngineDirect`, ver "Listas do motor chamadas direto"); e as listas já abertas guardadas na memória (`ListCache`). A aparência não muda: as 261 fotos do `ScreenShots` ficaram iguais pixel a pixel entre a 1.0.27 e o #78. A parte 2 (celular, testes e o resto do PLANO) vem em outro PR.
 
 Extensão do Firefox: deixa de ser necessária para o "Assistir mais tarde", porque o motor acessa o real. Fica como ideia opcional para limpar o site.
 
 ## Perguntas em aberto
 
 Nenhuma no momento. Falta a rotina de atualização do motor (resto da etapa 6) e os testes no aparelho das etapas 3 a 6.
+
+## Como testar a 1.0.28
+
+Passe de desempenho (PR #78). Nada muda na aparência; o que muda é a rapidez, mais na Hisense:
+
+1. TV (de preferência a Hisense): andar rápido pelos cards das Inscrições e da Explore, segurando a seta. O foco acompanha, e o nome do canal do card com foco aparece como antes.
+2. TV, Busca e Music: digitar rápido no teclado do app. As letras aparecem sem atraso, e os resultados chegam sozinhos como na 1.0.27.
+3. Hisense: abrir alguns vídeos e pular para a frente e para trás na barra. O vídeo começa e volta a tocar pelo menos tão rápido quanto na 1.0.27, com legenda e troca de resolução funcionando. Se algum vídeo não tocar, o log `BeamTube` tem o erro.
+4. Player da TV: abrir os controles, andar pela fileira "Up next" até o fim e voltar. Cada card com a miniatura e o título certos, sem piscar.
+5. Abrir o app frio e tocar logo o primeiro vídeo: começa sem esperar mais que antes.
+6. Modo avião, abrir as Inscrições, os Recomendados, o Histórico e as playlists: a lista guardada continua na tela, com o aviso de erro. Voltar a internet e atualizar carrega a lista nova.
+7. Trocar de usuário e fazer Sign out: as listas do outro usuário não aparecem.
+8. O botão Save continua marcado nos vídeos do Watch later, também nos salvos em outro aparelho (lidos uma vez ao abrir o app).
 
 ## Como testar a 1.0.27
 
