@@ -56,6 +56,8 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.performSemanticsAction
@@ -737,7 +739,7 @@ class ScreenShots {
         }
     }
 
-    /** A aba Music antes de buscar: a dica e os clipes do Histórico ([ytslim.data.MusicRules.looksLikeClip]). */
+    /** A aba Music antes de buscar: os clipes do histórico ([musicShelf]), até a última linha inteira. */
     @Test
     @Config(qualifiers = "w411dp-h891dp-xxhdpi")
     fun phoneMusic() = shot("phone-music") {
@@ -763,13 +765,49 @@ class ScreenShots {
         TvUi.Theme { TvUi.Home(HomeTab.MUSIC, {}, {}) { TvUi.Music(musicShelf(), {}, {}) } }
     }
 
+    /** O fim do histórico da Music na TV: a 12ª linha, a última inteira (48 clipes em quatro colunas). */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvMusicEnd() = shot("tv-music-end", action = { scrollMusicToEnd(columns = 3) }) {
+        TvUi.Theme { TvUi.Home(HomeTab.MUSIC, {}, {}) { TvUi.Music(musicShelf(), {}, {}) } }
+    }
+
+    @Test
+    @Config(qualifiers = "w1480dp-h924dp-xhdpi")
+    fun tabletMusicEnd() = shot("tablet-music-end", action = { scrollMusicToEnd(columns = 5) }) {
+        MobileUi.Theme { MobileUi.Home(HomeTab.MUSIC, {}, {}) { MobileUi.Music(musicShelf(), {}, {}) } }
+    }
+
+    /** O tablet em pé (três colunas, 48 clipes). */
+    @Test
+    @Config(qualifiers = "w924dp-h1480dp-port-xhdpi")
+    fun tabletPortraitMusic() = shot("tablet-portrait-music") {
+        MobileUi.Theme { MobileUi.Home(HomeTab.MUSIC, {}, {}) { MobileUi.Music(musicShelf(), {}, {}) } }
+    }
+
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun tvMusicResults() = shot("tv-music-results") {
         TvUi.Theme { TvUi.Home(HomeTab.MUSIC, {}, {}) { TvUi.Music(musicResults(), {}, {}) } }
     }
 
-    private fun musicShelf() = MusicViewModel(MusicViewModel.Shelf(clips.filter(ytslim.data.MusicRules::looksLikeClip)), null)
+    /**
+     * O histórico da Music (2026-12-11): os clipes que a rádio tocou neste aparelho, do mais novo para
+     * o mais velho, juntos com o Histórico da conta (os vídeos de sempre, que não são clipes e ficam
+     * de fora). A grade corta no fim da última linha inteira.
+     */
+    private fun musicShelf(): MusicViewModel {
+        val plays = clips.filter { !ytslim.data.MusicRules.ruledOut(it) }
+            .mapIndexed { i, clip -> ytslim.data.MusicHistory.Play(clip, atMs = 1_000_000L - i) }
+        val shelf = ytslim.data.MusicShelf.merge(plays, account = videos, ytslim.data.ContentFilters())
+        return MusicViewModel(MusicViewModel.Shelf(shelf), null)
+    }
+
+    /** Rola a grade da Music (com [columns] colunas) até o último clipe, para ver a última linha inteira. */
+    private fun scrollMusicToEnd(columns: Int) {
+        val shown = ytslim.data.MusicShelf.fullRows(musicShelf().shelf.value.fromHistory.orEmpty(), columns)
+        compose.onAllNodes(androidx.compose.ui.test.hasScrollToIndexAction()).onLast().performScrollToIndex(shown.size - 1)
+    }
 
     private fun musicResults(): MusicViewModel {
         val found = clips.filter { !ytslim.data.MusicRules.ruledOut(it) }.sortedBy { if ("Raul" in it.title || "Tim" in it.title) 0 else 1 }
