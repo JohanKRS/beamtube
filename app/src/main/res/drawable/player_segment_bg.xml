@@ -1,18 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Uma opção do painel: no fundo de destaque quando escolhida (no vermelho, o rosa claro, 1.0.23); contorno na cor de destaque com o foco (TV). -->
+<!--
+  Uma opção do painel: no fundo de destaque quando escolhida (no vermelho, o rosa claro, 1.0.23).
+  O foco da TV é o creme claro, como nos botões da barra (2026-12-11, pedido do Johan: o foco com um
+  tom diferente do ligado): sem escolha, um contorno creme; na escolhida, um anel creme por fora,
+  separado do fundo por uma fresta escura (no branco e no prata, o contorno encostado sumia no fundo).
+  Até então o foco era um contorno na cor de destaque, e na escolhida um contorno claro que no
+  branco com vermelho não se via.
+-->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_activated="true" android:state_focused="true">
-        <shape android:shape="rectangle">
-            <corners android:radius="9dp" />
-            <solid android:color="@color/player_accent_fill" />
-            <stroke android:width="2dp" android:color="@color/player_accent_soft" />
-        </shape>
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <corners android:radius="9dp" />
+                    <stroke android:width="2dp" android:color="@color/player_icon" />
+                </shape>
+            </item>
+            <item android:bottom="4dp" android:left="4dp" android:right="4dp" android:top="4dp">
+                <shape android:shape="rectangle">
+                    <corners android:radius="6dp" />
+                    <solid android:color="@color/player_accent_fill" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
     <item android:state_focused="true">
         <shape android:shape="rectangle">
             <corners android:radius="9dp" />
-            <solid android:color="@color/player_accent_20" />
-            <stroke android:width="2dp" android:color="@color/player_accent" />
+            <solid android:color="#1FF3EFE4" />
+            <stroke android:width="2dp" android:color="@color/player_icon" />
         </shape>
     </item>
     <item android:state_activated="true">
