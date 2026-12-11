@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  O botão da legenda na TV, com os mesmos quatro tons dos outros botões (color-television/
+  player_icon_tint): parado um pouco apagado, com foco no creme claro, ligado na cor de destaque com
+  as letras por cima (ic_captions_lit) e ligado com foco na cor de destaque clareada, com as letras
+  vazadas (2026-12-11, pedido do Johan: a legenda ligada não mudava de cor com o foco).
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/ic_captions_lift" android:state_activated="true" android:state_focused="true" />
+    <item android:drawable="@drawable/ic_captions_lit" android:state_activated="true" />
+    <item android:drawable="@drawable/ic_captions_focus" android:state_focused="true" />
+    <item android:drawable="@drawable/ic_captions_lit" android:state_pressed="true" />
+    <item android:drawable="@drawable/ic_captions" />
+</selector>

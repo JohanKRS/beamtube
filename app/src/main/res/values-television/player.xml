@@ -6,6 +6,12 @@
   celular (eram 52 dp de linha, botões de 40 dp e 36 dp para a barra de tempo).
 -->
 <resources>
+    <!--
+      Os botões da barra parados (2026-12-11, pedido do Johan: a legenda ligada ficava igual com e sem
+      o foco). Na TV o foco clareia o botão para o creme (player_icon), como nos cards e nos menus, e a
+      cor de destaque fica só para o que está ligado; por isso o parado fica um pouco apagado.
+    -->
+    <color name="player_icon_rest">#AEABA4</color>
     <dimen name="player_edge">48dp</dimen>
     <dimen name="player_edge_top">27dp</dimen>
     <dimen name="player_title_size">18sp</dimen>

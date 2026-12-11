@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import ytslim.R
 import kotlin.math.pow
 
@@ -26,7 +27,41 @@ class PlayerAccentTest {
             assertEquals("${accent.name} glow", accent.glow, color(R.attr.beamAccent))
             assertEquals("${accent.name} soft", accent.soft, color(R.attr.beamAccentSoft))
             assertEquals("${accent.name} fill", accent.fill, color(R.attr.beamAccentFill))
+            assertEquals("${accent.name} lift", accent.lift, color(R.attr.beamAccentLift))
         }
+    }
+
+    /**
+     * Na TV, o foco tem um tom próprio em cada botão da barra (2026-12-11, pedido do Johan: a legenda
+     * ligada não mudava de cor com o foco): parado, com foco, ligado e ligado com foco, os quatro
+     * diferentes, em qualquer cor de destaque.
+     */
+    @Test
+    @Config(qualifiers = "television")
+    fun onTheTvTheFocusHasItsOwnTone() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val focused = android.R.attr.state_focused
+        val on = android.R.attr.state_activated
+        Accent.entries.forEach { accent ->
+            val theme = context.resources.newTheme().apply { applyStyle(accent.playerStyle, true) }
+            val tint = context.resources.getColorStateList(R.color.player_icon_tint, theme)
+            val tones = listOf(intArrayOf(), intArrayOf(focused), intArrayOf(on), intArrayOf(on, focused))
+                .map { tint.getColorForState(it, 0) }
+            assertEquals("${accent.name}: $tones", 4, tones.toSet().size)
+            // A legenda faz a própria cor: um desenho diferente em cada um dos quatro.
+            val captions = context.resources.getDrawable(R.drawable.player_captions, theme) as android.graphics.drawable.StateListDrawable
+            val shown = listOf(intArrayOf(), intArrayOf(focused), intArrayOf(on), intArrayOf(on, focused))
+                .map { state -> captions.state = state; captions.current.constantState }
+            assertEquals(accent.name, 4, shown.toSet().size)
+        }
+    }
+
+    /** O ligado com foco é a cor de destaque clareada: [Accent.lift] fica entre ela e o branco. */
+    @Test
+    fun theLiftIsTheAccentTowardWhite() {
+        assertEquals(0xFFFB9F9BL, Accent.WHITE_RED.lift)
+        assertEquals(0xFFFF7373L, Accent.RED.lift)
+        assertEquals(0xFFFFE1A8L, Accent.AMBER.lift)
     }
 
     /**
