@@ -238,7 +238,17 @@ object PlaybackRepository {
             audioLabels = labels,
             clientName = clientInfo?.clientName,
             captions = captionsOf(subtitles.orEmpty()),
-            storyboard = if (isLive) null else Storyboard.from(runCatching { createStoryboard() }.getOrNull()),
+            storyboard = storyboardOf(videoId),
         )
+    }
+
+    /**
+     * As miniaturas do preview. Numa live, desde 2026-12-11 (pedido do Johan) também: as folhas da
+     * live vão pelo número do trecho ([Storyboard.live]). O log diz se o cliente do YouTube mandou.
+     */
+    private fun MediaItemFormatInfo.storyboardOf(videoId: String): Storyboard? {
+        val board = Storyboard.from(runCatching { createStoryboard() }.getOrNull(), live = isLive)
+        if (isLive) Log.i(TAG, "video $videoId: live, preview thumbnails ${board?.let { "${it.cols}x${it.rows}" } ?: "not sent"} (${clientInfo?.clientName})")
+        return board
     }
 }

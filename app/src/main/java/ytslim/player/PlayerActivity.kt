@@ -61,6 +61,7 @@ import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import androidx.media3.ui.TimeBar
 import coil3.SingletonImageLoader
+import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.size.Size as CoilSize
 import coil3.toBitmap
@@ -247,6 +248,13 @@ class PlayerActivity : ComponentActivity() {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Bitmap>?) = size > SHEETS_KEPT
     }
     private val sheetsLoading = HashSet<Int>()
+
+    /** Live: as folhas guardadas que ainda podiam ganhar quadros quando chegaram, e quando chegaram ([Storyboard.isOpen]). */
+    private val sheetsOpenAt = HashMap<Int, Long>()
+
+    /** Folhas que o YouTube não entregou, e quando (a folha nova de uma live só sai depois de um tempo). */
+    private val sheetsFailedAt = HashMap<Int, Long>()
+    private val previewWindow = Timeline.Window()
     private var previewFrame: Storyboard.Frame? = null
     private var lastDrawnSheet: Bitmap? = null
     private var lastDrawnFrame: Storyboard.Frame? = null
@@ -255,6 +263,9 @@ class PlayerActivity : ComponentActivity() {
 
     /** O ponto do último preview pedido, para refazer o lugar e o quadro depois do layout ([showPreview]). */
     private var previewAt = 0L
+
+    /** Para que lado a barra andou por último (1 = para a frente): a folha vizinha que vale pedir antes. */
+    private var previewStep = 1
     private var previewRedoPending = false
     private val previewMatrix = Matrix()
     private val previewSpot = IntArray(2)
@@ -440,6 +451,8 @@ class PlayerActivity : ComponentActivity() {
                     storyboard = board
                     sheets.clear()
                     sheetsLoading.clear()
+                    sheetsOpenAt.clear()
+                    sheetsFailedAt.clear()
                     lastDrawnSheet = null
                     lastDrawnFrame = null
                 }
@@ -1680,11 +1693,12 @@ class PlayerActivity : ComponentActivity() {
         val chapter = Chapters.at(chapters, positionMs)?.title
         if (previewChapter.text?.toString() != chapter) previewChapter.text = chapter
         previewChapter.visibility = if (chapter != null) View.VISIBLE else View.GONE
-        val formattedTime = Util.getStringForTime(timeText, timeFormat, positionMs)
+        val formattedTime = previewTimeOf(positionMs)
         if (previewTime.text?.toString() != formattedTime) previewTime.text = formattedTime
+        if (positionMs != previewAt) previewStep = if (positionMs < previewAt) -1 else 1
         val board = storyboard
-        previewImage.visibility = if (board != null) View.VISIBLE else View.GONE
-        if (board != null) showFrame(board, positionMs)
+        val shown = board != null && showFrame(board, positionMs)
+        previewImage.visibility = if (shown) View.VISIBLE else View.GONE
         preview.visibility = View.VISIBLE
         placePreview(positionMs)
         previewAt = positionMs
@@ -1698,7 +1712,10 @@ class PlayerActivity : ComponentActivity() {
             preview.doOnPreDraw {
                 previewRedoPending = false
                 if (preview.visibility != View.VISIBLE) return@doOnPreDraw
-                storyboard?.let { showFrame(it, previewAt) }
+                val board = storyboard
+                val shown = board != null && showFrame(board, previewAt)
+                val visibility = if (shown) View.VISIBLE else View.GONE
+                if (previewImage.visibility != visibility) previewImage.visibility = visibility
                 placePreview(previewAt)
             }
         }
@@ -1723,33 +1740,90 @@ class PlayerActivity : ComponentActivity() {
         preview.translationY = (islandTop - previewGapPx - root.height).toFloat()
     }
 
-    /** Mostra o quadro de [positionMs] na miniatura do preview, baixando a folha dele se faltar. */
-    private fun showFrame(board: Storyboard, positionMs: Long) {
-        val frame = board.frameAt(positionMs)
+    /**
+     * O tempo do cartão. Numa live (2026-12-11), quanto o ponto está atrás do ao vivo, como no app do
+     * YouTube ("−12:34"): o tempo desde o começo da janela que dá para voltar não diz nada, e muda
+     * enquanto a janela anda.
+     */
+    private fun previewTimeOf(positionMs: Long): String {
+        val player = screenPlayer
+        if (!player.isCurrentMediaItemLive) return Util.getStringForTime(timeText, timeFormat, positionMs)
+        val duration = player.duration
+        val behind = if (duration == C.TIME_UNSET) 0 else (duration - positionMs).coerceAtLeast(0)
+        return "\u2212" + Util.getStringForTime(timeText, timeFormat, behind)
+    }
+
+    /**
+     * Mostra o quadro de [positionMs] na miniatura do preview, baixando a folha dele se faltar, e já
+     * pede a folha vizinha no sentido em que a barra anda ([previewStep]), para o arrastar não esperar
+     * na virada de folha. false = não há quadro para esse ponto (live sem o manifest ainda): o cartão
+     * fica só com o tempo.
+     */
+    private fun showFrame(board: Storyboard, positionMs: Long): Boolean {
+        val frame: Storyboard.Frame
+        val lastSheet: Int
+        var edge = 0L
+        if (board.live) {
+            val player = screenPlayer
+            val timeline = player.currentTimeline
+            if (timeline.isEmpty) return false
+            val window = timeline.getWindow(player.currentMediaItemIndex, previewWindow)
+            val manifest = player.currentManifest
+            val segment = LiveSegments.at(manifest, window.positionInFirstPeriodUs, positionMs) ?: return false
+            val duration = player.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: positionMs
+            edge = maxOf(LiveSegments.at(manifest, window.positionInFirstPeriodUs, duration) ?: segment, segment)
+            frame = board.frameOfSegment(segment)
+            lastSheet = board.frameOfSegment(edge).sheet
+        } else {
+            frame = board.frameAt(positionMs)
+            lastSheet = board.sheetCount(controller.player.duration) - 1
+        }
         previewFrame = frame
         val sheet = sheets[frame.sheet]
-        if (sheet != null) {
-            drawFrame(sheet, board, frame)
-        } else {
+        if (sheet == null || !drawFrame(sheet, board, frame)) {
             lastDrawnSheet = null
             lastDrawnFrame = null
             previewImage.setImageDrawable(null)
         }
-        loadSheet(board, frame.sheet)
-        // A seguinte também, para o arrastar não esperar na virada de folha.
-        if (frame.sheet + 1 < board.sheetCount(controller.player.duration)) loadSheet(board, frame.sheet + 1)
+        loadSheet(board, frame.sheet, open = board.live && board.isOpen(frame.sheet, edge))
+        val next = frame.sheet + previewStep
+        if (next in 0..lastSheet) loadSheet(board, next, open = board.live && board.isOpen(next, edge))
+        return true
     }
 
-    private fun loadSheet(board: Storyboard, index: Int) {
-        if (sheets.containsKey(index) || !sheetsLoading.add(index)) return
+    /**
+     * Baixa a folha [index], se ainda não veio. [open]: folha de uma live perto do ponto ao vivo, que
+     * ainda pode ganhar quadros: vem sem os caches do carregador de imagens e é pedida de novo quando
+     * aparece depois de [OPEN_SHEET_REFRESH_MS]. Uma folha que falhou espera [SHEET_RETRY_MS].
+     */
+    private fun loadSheet(board: Storyboard, index: Int, open: Boolean) {
+        val now = SystemClock.elapsedRealtime()
+        if (index in sheetsLoading) return
+        sheetsFailedAt[index]?.let { if (now - it < SHEET_RETRY_MS) return }
+        if (sheets.containsKey(index)) {
+            val openAt = sheetsOpenAt[index] ?: return
+            if (now - openAt < OPEN_SHEET_REFRESH_MS) return
+        }
+        sheetsLoading.add(index)
         val request = ImageRequest.Builder(this)
             .data(board.url(index))
             .size(CoilSize.ORIGINAL)
+            .apply {
+                if (open) {
+                    memoryCachePolicy(CachePolicy.DISABLED)
+                    diskCachePolicy(CachePolicy.DISABLED)
+                }
+            }
             .target(
-                onError = { sheetsLoading.remove(index) },
+                onError = {
+                    sheetsLoading.remove(index)
+                    if (board === storyboard) sheetsFailedAt[index] = SystemClock.elapsedRealtime()
+                },
                 onSuccess = { image ->
                     sheetsLoading.remove(index)
                     if (board !== storyboard) return@target
+                    sheetsFailedAt.remove(index)
+                    if (open) sheetsOpenAt[index] = SystemClock.elapsedRealtime() else sheetsOpenAt.remove(index)
                     val bitmap = image.toBitmap()
                     sheets[index] = bitmap
                     val frame = previewFrame
@@ -1761,16 +1835,18 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** Recorta o quadro da folha: a folha inteira na ImageView, com uma matriz que mostra só ele. */
-    private fun drawFrame(sheet: Bitmap, board: Storyboard, frame: Storyboard.Frame) {
-        val frameWidth = sheet.width / board.cols.toFloat()
-        val frameHeight = sheet.height / board.rows.toFloat()
+    private fun drawFrame(sheet: Bitmap, board: Storyboard, frame: Storyboard.Frame): Boolean {
+        val frameWidth = cellSize(sheet.width, board.cols, board.frameWidth.takeIf { board.live } ?: 0)
+        val frameHeight = cellSize(sheet.height, board.rows, board.frameHeight.takeIf { board.live } ?: 0)
         val viewWidth = previewImage.width.takeIf { it > 0 } ?: previewImage.layoutParams.width
         val viewHeight = previewImage.height.takeIf { it > 0 } ?: previewImage.layoutParams.height
-        if (frameWidth <= 0 || frameHeight <= 0 || viewWidth <= 0 || viewHeight <= 0) return
+        if (frameWidth <= 0 || frameHeight <= 0 || viewWidth <= 0 || viewHeight <= 0) return false
+        // A folha de uma live que ainda não tem este quadro (veio menor, só com os que já existiam).
+        if ((frame.col + 1) * frameWidth > sheet.width + 1 || (frame.row + 1) * frameHeight > sheet.height + 1) return false
         if (lastDrawnSheet === sheet && lastDrawnFrame == frame && lastDrawnW == viewWidth && lastDrawnH == viewHeight &&
             (previewImage.drawable as? BitmapDrawable)?.bitmap === sheet
         ) {
-            return
+            return true
         }
         lastDrawnSheet = sheet
         lastDrawnFrame = frame
@@ -1786,7 +1862,15 @@ class PlayerActivity : ComponentActivity() {
         if ((previewImage.drawable as? BitmapDrawable)?.bitmap !== sheet) previewImage.setImageBitmap(sheet)
         previewImage.imageMatrix = previewMatrix
         previewImage.invalidate()
+        return true
     }
+
+    /**
+     * A largura (ou a altura) de um quadro na folha. Numa live, a folha que ainda não está completa
+     * pode vir menor que a grade inteira: vale o tamanho do quadro que a especificação diz ([spec]).
+     */
+    private fun cellSize(sheetPx: Int, count: Int, spec: Int): Float =
+        if (spec > 0 && sheetPx < spec * count) spec.toFloat() else sheetPx / count.toFloat()
 
     /**
      * Um avanço de [from] até [to] que começa dentro de um trecho que o público pula, ou logo antes
@@ -2107,8 +2191,14 @@ class PlayerActivity : ComponentActivity() {
 
         private const val STEP_SECONDS = (TouchRules.SEEK_STEP_MS / 1000).toInt()
 
-        /** Folhas do storyboard guardadas (cada uma tem 25 quadros, uns 50 s de vídeo). */
+        /** Folhas do storyboard guardadas (cada uma tem 25 quadros, uns 50 s de vídeo; numa live, 9 trechos). */
         private const val SHEETS_KEPT = 4
+
+        /** Live: a folha perto do ponto ao vivo é pedida de novo depois deste tempo, com os quadros novos. */
+        private const val OPEN_SHEET_REFRESH_MS = 15_000L
+
+        /** Uma folha que o YouTube não entregou espera este tempo para ser pedida de novo. */
+        private const val SHEET_RETRY_MS = 10_000L
 
         /** O aviso dos toques fica este tempo e some em [FLASH_FADE_MS]. */
         private const val FLASH_MS = 450L
