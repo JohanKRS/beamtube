@@ -1370,11 +1370,6 @@ object TvUi : Screens {
         }
     }
 
-    /** Qual teclado a Busca usa (só para as fotos das duas opções; sai quando o Johan escolher). */
-    internal var searchKeys by mutableStateOf(SearchKeys.LEFT)
-
-    internal enum class SearchKeys { LEFT, TOP }
-
     @Composable
     override fun Search(
         vm: SearchViewModel,
@@ -1413,43 +1408,15 @@ object TvUi : Screens {
             }
         }
 
-        when (searchKeys) {
-            // Opção A: o teclado à esquerda, as sugestões embaixo dele e os resultados à direita.
-            SearchKeys.LEFT -> Row(Modifier.fillMaxSize().downEntersKeys(keys)) {
-                SearchKeyboard(text, stringResource(R.string.search_hint), suggestions, keys, onType = type, onSuggestion = submit)
-                Spacer(Modifier.width(32.dp))
-                Column(Modifier.weight(1f).onFocusChanged { if (it.hasFocus) vm.settle() }) {
-                    FilterButtons(choices, onChange = vm::setFilters)
-                    Spacer(Modifier.height(14.dp))
-                    found(3)
-                }
-            }
-            // Opção B: o teclado do celular numa faixa em cima, as sugestões e os resultados embaixo.
-            SearchKeys.TOP -> Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    QueryLine(text, stringResource(R.string.search_hint), Modifier.weight(1f))
-                    Spacer(Modifier.width(20.dp))
-                    FilterButtons(choices, onChange = vm::setFilters)
-                }
-                Spacer(Modifier.height(10.dp))
-                TvKeyboard.Keys(
-                    TvKeyboard.Qwerty,
-                    text,
-                    onChange = type,
-                    keyWidth = 50.dp,
-                    keyHeight = 32.dp,
-                    indent = { row -> if (row == 2) 0.5f else if (row == 3) 1f else 0f },
-                )
-                if (suggestions.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(suggestions) { suggestion ->
-                            OutlinedButton(onClick = { submit(suggestion) }) { Text(suggestion, maxLines = 1) }
-                        }
-                    }
-                }
+        // O teclado à esquerda, as sugestões embaixo dele e os resultados à direita (opção A, escolhida
+        // pelo Johan em 2026-12-11; a B era o teclado do celular numa faixa em cima).
+        Row(Modifier.fillMaxSize().downEntersKeys(keys)) {
+            SearchKeyboard(text, stringResource(R.string.search_hint), suggestions, keys, onType = type, onSuggestion = submit)
+            Spacer(Modifier.width(32.dp))
+            Column(Modifier.weight(1f).onFocusChanged { if (it.hasFocus) vm.settle() }) {
+                FilterButtons(choices, onChange = vm::setFilters)
                 Spacer(Modifier.height(14.dp))
-                Box(Modifier.weight(1f).onFocusChanged { if (it.hasFocus) vm.settle() }) { found(4) }
+                found(3)
             }
         }
     }

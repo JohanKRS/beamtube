@@ -1624,11 +1624,10 @@ class ScreenShots {
 
     /**
      * O teclado do app na Busca da TV (pedido do Johan, 2026-12-11): digitando "veritas", com as
-     * sugestões e os resultados que vieram sozinhos. [keys]: a opção do teclado; [on]: o que tem o
-     * foco (uma tecla, ou "card" para o primeiro vídeo).
+     * sugestões e os resultados que vieram sozinhos (ou, sem [typed], as buscas recentes). [on]: o que
+     * tem o foco (uma tecla, ou "card" para o primeiro vídeo).
      */
-    private fun tvSearchKeysShot(name: String, keys: TvUi.SearchKeys, typed: Boolean, on: String, side: Boolean = false) {
-        TvUi.searchKeys = keys
+    private fun tvSearchKeysShot(name: String, typed: Boolean, on: String, side: Boolean = false) {
         TvLayouts.select(if (side) TvLayout.SIDE_MENU else TvLayout.TOP_TABS)
         val vm = if (typed) {
             val veritasium = videos.filter { it.channelName == "Veritasium" }
@@ -1662,18 +1661,17 @@ class ScreenShots {
                 TvUi.Theme { TvUi.Home(HomeTab.SEARCH, {}, {}) { TvUi.Search(vm, {}, {}, {}) } }
             }
         } finally {
-            TvUi.searchKeys = TvUi.SearchKeys.LEFT
             TvLayouts.select(TvLayout.TOP_TABS)
         }
     }
 
     @Test
     @Config(qualifiers = "pt-w960dp-h540dp-land-television-xhdpi")
-    fun tvSearchKeysPortuguese() = tvSearchKeysShot("tv-search-keys-pt", TvUi.SearchKeys.LEFT, typed = true, on = "s")
+    fun tvSearchKeysPortuguese() = tvSearchKeysShot("tv-search-keys-pt", typed = true, on = "s")
 
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
-    fun tvSearchKeysSideMenu() = tvSearchKeysShot("tv-search-keys-side-menu", TvUi.SearchKeys.LEFT, typed = true, on = "s", side = true)
+    fun tvSearchKeysSideMenu() = tvSearchKeysShot("tv-search-keys-side-menu", typed = true, on = "s", side = true)
 
     /** A Music com o mesmo teclado da Busca (2026-12-11), antes de digitar: os clipes do Histórico ao lado. */
     @Test
@@ -1687,27 +1685,15 @@ class ScreenShots {
 
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
-    fun tvSearchKeysLeft() = tvSearchKeysShot("tv-search-keys-left", TvUi.SearchKeys.LEFT, typed = true, on = "s")
+    fun tvSearchKeys() = tvSearchKeysShot("tv-search-keys", typed = true, on = "s")
 
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
-    fun tvSearchKeysLeftCard() = tvSearchKeysShot("tv-search-keys-left-card", TvUi.SearchKeys.LEFT, typed = true, on = "card")
+    fun tvSearchKeysCard() = tvSearchKeysShot("tv-search-keys-card", typed = true, on = "card")
 
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
-    fun tvSearchKeysLeftEmpty() = tvSearchKeysShot("tv-search-keys-left-empty", TvUi.SearchKeys.LEFT, typed = false, on = "a")
-
-    @Test
-    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
-    fun tvSearchKeysTop() = tvSearchKeysShot("tv-search-keys-top", TvUi.SearchKeys.TOP, typed = true, on = "s")
-
-    @Test
-    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
-    fun tvSearchKeysTopCard() = tvSearchKeysShot("tv-search-keys-top-card", TvUi.SearchKeys.TOP, typed = true, on = "card")
-
-    @Test
-    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
-    fun tvSearchKeysTopEmpty() = tvSearchKeysShot("tv-search-keys-top-empty", TvUi.SearchKeys.TOP, typed = false, on = "a")
+    fun tvSearchKeysEmpty() = tvSearchKeysShot("tv-search-keys-empty", typed = false, on = "a")
 
     /** O mesmo no menu lateral, onde a lupa fica acima das Inscrições. */
     @Test

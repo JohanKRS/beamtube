@@ -62,14 +62,6 @@ internal object TvKeyboard {
         listOf(Cap(action = Action.SPACE, span = 2f), Cap(action = Action.DELETE, span = 2f), Cap(action = Action.CLEAR, span = 2f)),
     )
 
-    /** As letras na ordem do teclado do celular, numa faixa larga. */
-    val Qwerty: List<List<Cap>> = listOf(
-        chars("1234567890") + Cap(action = Action.DELETE, span = 2f),
-        chars("qwertyuiop") + Cap(action = Action.CLEAR, span = 2f),
-        chars("asdfghjkl"),
-        chars("zxcvbnm") + Cap(action = Action.SPACE, span = 4f),
-    )
-
     private val KeyShape = RoundedCornerShape(6.dp)
 
     /**
@@ -85,13 +77,10 @@ internal object TvKeyboard {
         keyWidth: Dp = 40.dp,
         keyHeight: Dp = 34.dp,
         gap: Dp = 4.dp,
-        indent: (Int) -> Float = { 0f },
     ) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
-            rows.forEachIndexed { index, row ->
+            rows.forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                    val shift = indent(index)
-                    if (shift > 0f) Box(Modifier.width(keyWidth * shift))
                     row.forEach { cap ->
                         val width = keyWidth * cap.span + gap * (cap.span - 1f)
                         Key(cap, Modifier.width(width).height(keyHeight)) {
