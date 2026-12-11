@@ -1599,29 +1599,6 @@ class ScreenShots {
     }
 
     /**
-     * A Busca da TV com o foco no campo (1.0.23): os filtros na mesma linha, à direita, e o campo só
-     * uma caixa enquanto o foco passa (OK abre o teclado).
-     */
-    @Test
-    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
-    fun tvSearchFieldFocused() {
-        val searches = listOf("sourdough starter", "linear algebra", "lofi beats", "bike chain repair", "tidal locking")
-        kotlinx.coroutines.runBlocking { ytslim.data.RecentSearches.save(Users.slot, searches) }
-        val vm = SearchViewModel()
-        shot("tv-search-field-focused", action = {
-            compose.waitUntil(5_000) { vm.recent.value.isNotEmpty() }
-            compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-            val focusable = androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Focused)
-            // O campo: o primeiro que aceita foco abaixo das abas (a lista das buscas vem depois).
-            val tabsBottom = compose.onNode(hasText("Subscriptions")).fetchSemanticsNode().boundsInRoot.bottom
-            val field = compose.onAllNodes(focusable).fetchSemanticsNodes().filter { it.boundsInRoot.top > tabsBottom }.minBy { it.boundsInRoot.top }
-            compose.onNode(androidx.compose.ui.test.SemanticsMatcher("field") { it.id == field.id }).requestFocus()
-        }) {
-            TvUi.Theme { TvUi.Home(HomeTab.SEARCH, {}, {}) { TvUi.Search(vm, {}, {}, {}) } }
-        }
-    }
-
-    /**
      * A lupa da Busca à esquerda das Inscrições (pedido do Johan, 2026-11-29), com o foco nela: como
      * as outras abas, o foco abre a Busca.
      */
@@ -1644,6 +1621,93 @@ class ScreenShots {
             }
         }
     }
+
+    /**
+     * O teclado do app na Busca da TV (pedido do Johan, 2026-12-11): digitando "veritas", com as
+     * sugestões e os resultados que vieram sozinhos. [keys]: a opção do teclado; [on]: o que tem o
+     * foco (uma tecla, ou "card" para o primeiro vídeo).
+     */
+    private fun tvSearchKeysShot(name: String, keys: TvUi.SearchKeys, typed: Boolean, on: String, side: Boolean = false) {
+        TvUi.searchKeys = keys
+        TvLayouts.select(if (side) TvLayout.SIDE_MENU else TvLayout.TOP_TABS)
+        val vm = if (typed) {
+            val veritasium = videos.filter { it.channelName == "Veritasium" }
+            val items = listOf<ytslim.data.SearchItem>(
+                ytslim.data.SearchItem.ChannelItem(ytslim.data.Channel(veritasium[0].channelId!!, "Veritasium", "17.2M subscribers", "avatar:" + veritasium[0].channelId)),
+            ) + (veritasium + videos.filter { it.channelName != "Veritasium" }).take(11).map { ytslim.data.SearchItem.VideoItem(it) }
+            SearchViewModel(
+                "veritas",
+                listOf("veritasium", "veritasium speed of light", "veritasium blue led", "veritasium quantum"),
+                SearchViewModel.Results("veritas", items, hasMore = true, loadingMore = false),
+            )
+        } else {
+            val searches = listOf("sourdough starter", "linear algebra", "lofi beats", "bike chain repair", "tidal locking")
+            kotlinx.coroutines.runBlocking { ytslim.data.RecentSearches.save(Users.slot, searches) }
+            SearchViewModel()
+        }
+        try {
+            shot(name, action = {
+                if (!typed) compose.waitUntil(5_000) { vm.recent.value.isNotEmpty() }
+                compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+                if (on == "card") {
+                    val duration = Regex("""\d+:\d\d""")
+                    val card = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
+                        .filter { node -> node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.any { duration.matches(it.text) } == true }
+                        .minWith(compareBy({ it.boundsInRoot.top }, { it.boundsInRoot.left }))
+                    compose.onNode(androidx.compose.ui.test.SemanticsMatcher("card") { it.id == card.id }).requestFocus()
+                } else {
+                    compose.onNode(hasText(on) and hasClickAction()).requestFocus()
+                }
+            }) {
+                TvUi.Theme { TvUi.Home(HomeTab.SEARCH, {}, {}) { TvUi.Search(vm, {}, {}, {}) } }
+            }
+        } finally {
+            TvUi.searchKeys = TvUi.SearchKeys.LEFT
+            TvLayouts.select(TvLayout.TOP_TABS)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "pt-w960dp-h540dp-land-television-xhdpi")
+    fun tvSearchKeysPortuguese() = tvSearchKeysShot("tv-search-keys-pt", TvUi.SearchKeys.LEFT, typed = true, on = "s")
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvSearchKeysSideMenu() = tvSearchKeysShot("tv-search-keys-side-menu", TvUi.SearchKeys.LEFT, typed = true, on = "s", side = true)
+
+    /** A Music com o mesmo teclado da Busca (2026-12-11), antes de digitar: os clipes do Histórico ao lado. */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvMusicKeys() = shot("tv-music-keys", action = {
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        compose.onNode(hasText("a") and hasClickAction()).requestFocus()
+    }) {
+        TvUi.Theme { TvUi.Home(HomeTab.MUSIC, {}, {}) { TvUi.Music(MusicViewModel(MusicViewModel.Shelf(videos), null), {}, {}) } }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvSearchKeysLeft() = tvSearchKeysShot("tv-search-keys-left", TvUi.SearchKeys.LEFT, typed = true, on = "s")
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvSearchKeysLeftCard() = tvSearchKeysShot("tv-search-keys-left-card", TvUi.SearchKeys.LEFT, typed = true, on = "card")
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvSearchKeysLeftEmpty() = tvSearchKeysShot("tv-search-keys-left-empty", TvUi.SearchKeys.LEFT, typed = false, on = "a")
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvSearchKeysTop() = tvSearchKeysShot("tv-search-keys-top", TvUi.SearchKeys.TOP, typed = true, on = "s")
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvSearchKeysTopCard() = tvSearchKeysShot("tv-search-keys-top-card", TvUi.SearchKeys.TOP, typed = true, on = "card")
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvSearchKeysTopEmpty() = tvSearchKeysShot("tv-search-keys-top-empty", TvUi.SearchKeys.TOP, typed = false, on = "a")
 
     /** O mesmo no menu lateral, onde a lupa fica acima das Inscrições. */
     @Test

@@ -1370,6 +1370,11 @@ object TvUi : Screens {
         }
     }
 
+    /** Qual teclado a Busca usa (só para as fotos das duas opções; sai quando o Johan escolher). */
+    internal var searchKeys by mutableStateOf(SearchKeys.LEFT)
+
+    internal enum class SearchKeys { LEFT, TOP }
+
     @Composable
     override fun Search(
         vm: SearchViewModel,
@@ -1384,47 +1389,144 @@ object TvUi : Screens {
         LaunchedEffect(vm) { vm.loadRecent() }
         val choices = remember(filters) { searchFilterChoices(filters) }
         var text by rememberSaveable { mutableStateOf(vm.query.value) }
-        val searched = (results as? UiState.Ready)?.data?.query
+        val type = { value: String ->
+            text = value
+            vm.type(value)
+        }
         val submit = { query: String ->
             text = query
             vm.search(query)
         }
-
-        Column(Modifier.fillMaxSize()) {
-            // O campo e, na mesma linha, os filtros à direita, como na Explore e nos Relacionados
-            // (1.0.23, pedido do Johan; até a 1.0.22 os filtros ficavam embaixo, à esquerda). O campo
-            // fica com o que sobra da largura. OK no campo abre o teclado; a tecla de busca dele busca.
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TvTextField(
-                    value = text,
-                    onValueChange = {
-                        text = it
-                        vm.onQueryChange(it)
-                    },
-                    placeholder = stringResource(R.string.search_hint),
-                    imeAction = ImeAction.Search,
-                    onAction = { submit(text) },
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(20.dp))
-                FilterButtons(choices, onChange = vm::setFilters)
+        val keys = remember { FocusRequester() }
+        // Abrir um resultado da busca que veio sozinha a guarda nas buscas recentes.
+        val play = { video: Video -> vm.keep(); onPlay(video) }
+        val channel = { c: Channel -> vm.keep(); onOpenChannel(c) }
+        val playlist = { p: Playlist -> vm.keep(); onOpenPlaylist(p) }
+        val shown = results
+        val found: @Composable (Int) -> Unit = { columns ->
+            if (shown != null) {
+                Loadable(shown, onRetry = { vm.search(text) }) { data ->
+                    SearchResults(data, vm::loadMore, play, channel, playlist, columns)
+                }
+            } else if (text.isBlank() && recent.isNotEmpty()) {
+                RecentSearchList(recent, onSearch = submit, onClear = vm::clearRecent)
             }
-            if (suggestions.isNotEmpty() && text.trim() != searched) {
-                Spacer(Modifier.height(12.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(suggestions) { suggestion ->
-                        OutlinedButton(onClick = { submit(suggestion) }) { Text(suggestion, maxLines = 1) }
+        }
+
+        when (searchKeys) {
+            // Opção A: o teclado à esquerda, as sugestões embaixo dele e os resultados à direita.
+            SearchKeys.LEFT -> Row(Modifier.fillMaxSize().downEntersKeys(keys)) {
+                SearchKeyboard(text, stringResource(R.string.search_hint), suggestions, keys, onType = type, onSuggestion = submit)
+                Spacer(Modifier.width(32.dp))
+                Column(Modifier.weight(1f).onFocusChanged { if (it.hasFocus) vm.settle() }) {
+                    FilterButtons(choices, onChange = vm::setFilters)
+                    Spacer(Modifier.height(14.dp))
+                    found(3)
+                }
+            }
+            // Opção B: o teclado do celular numa faixa em cima, as sugestões e os resultados embaixo.
+            SearchKeys.TOP -> Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    QueryLine(text, stringResource(R.string.search_hint), Modifier.weight(1f))
+                    Spacer(Modifier.width(20.dp))
+                    FilterButtons(choices, onChange = vm::setFilters)
+                }
+                Spacer(Modifier.height(10.dp))
+                TvKeyboard.Keys(
+                    TvKeyboard.Qwerty,
+                    text,
+                    onChange = type,
+                    keyWidth = 50.dp,
+                    keyHeight = 32.dp,
+                    indent = { row -> if (row == 2) 0.5f else if (row == 3) 1f else 0f },
+                )
+                if (suggestions.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(suggestions) { suggestion ->
+                            OutlinedButton(onClick = { submit(suggestion) }) { Text(suggestion, maxLines = 1) }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Box(Modifier.weight(1f).onFocusChanged { if (it.hasFocus) vm.settle() }) { found(4) }
+            }
+        }
+    }
+
+    /** A largura do teclado da Busca ao lado dos resultados: seis teclas de 40 dp. */
+    private val KeyboardWidth = 264.dp
+
+    /**
+     * A coluna da esquerda da Busca e da Music: o texto digitado, o teclado do app ([TvKeyboard]) e,
+     * embaixo, até quatro sugestões. As setas saem pela direita para os resultados.
+     */
+    @Composable
+    private fun SearchKeyboard(
+        text: String,
+        placeholder: String,
+        suggestions: List<String>,
+        keys: FocusRequester,
+        onType: (String) -> Unit,
+        onSuggestion: (String) -> Unit,
+    ) {
+        Column(Modifier.width(KeyboardWidth)) {
+            QueryLine(text, placeholder, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(10.dp))
+            // Voltando dos resultados (ou das abas), o foco volta para a última tecla.
+            TvKeyboard.Keys(TvKeyboard.Alphabet, text, onChange = onType, modifier = Modifier.focusRequester(keys).focusRestorer().focusGroup())
+            Spacer(Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                suggestions.take(MAX_SUGGESTIONS).forEach { suggestion ->
+                    key(suggestion) {
+                        TvKeyboard.Suggestion(suggestion, Modifier.fillMaxWidth()) { onSuggestion(suggestion) }
                     }
                 }
             }
-            Spacer(Modifier.height(24.dp))
-            results?.let { state ->
-                Loadable(state, onRetry = { vm.search() }) { data ->
-                    SearchResults(data, vm::loadMore, onPlay, onOpenChannel, onOpenPlaylist)
-                }
-            }
-            if (results == null && text.isBlank() && recent.isNotEmpty()) {
-                RecentSearchList(recent, onSearch = submit, onClear = vm::clearRecent)
+        }
+    }
+
+    /** Quantas sugestões cabem embaixo do teclado. */
+    private const val MAX_SUGGESTIONS = 4
+
+    /**
+     * Descer das abas para a Busca ou a Music entra no teclado, e não no que estiver mais perto da aba
+     * (da lupa, os filtros; da Music, os clipes do meio da tela).
+     */
+    private fun Modifier.downEntersKeys(keys: FocusRequester) =
+        focusProperties {
+            onEnter = { if (requestedFocusDirection == FocusDirection.Down) keys.requestFocus() }
+        }.focusGroup()
+
+    /**
+     * O texto digitado no teclado do app, numa caixa como a do campo de antes, com o cursor no fim.
+     * Não recebe o foco: as setas vão do teclado direto para as abas.
+     */
+    @Composable
+    private fun QueryLine(text: String, placeholder: String, modifier: Modifier = Modifier) {
+        val colors = MaterialTheme.colorScheme
+        Row(
+            modifier
+                .background(colors.surfaceVariant, FieldShape)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (text.isEmpty()) {
+                Box(Modifier.width(2.dp).height(22.dp).background(Look.Glow))
+                Spacer(Modifier.width(6.dp))
+                Text(placeholder, style = MaterialTheme.typography.titleMedium, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else {
+                // O começo some quando o texto passa da caixa: o fim, onde se digita, fica à vista.
+                Text(
+                    text,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.StartEllipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Box(Modifier.padding(start = 2.dp).width(2.dp).height(22.dp).background(Look.Glow))
             }
         }
     }
@@ -1477,46 +1579,35 @@ object TvUi : Screens {
         val results by vm.results.collectAsStateWithLifecycle()
         val suggestions by vm.suggestions.collectAsStateWithLifecycle()
         var text by rememberSaveable { mutableStateOf(vm.query.value) }
-        val searched = (results as? UiState.Ready)?.data?.query
+        val type = { value: String ->
+            text = value
+            vm.type(value)
+        }
         val submit = { query: String ->
             text = query
             vm.search(query)
         }
-        Column(Modifier.fillMaxSize()) {
-            TvTextField(
-                value = text,
-                onValueChange = {
-                    text = it
-                    vm.onQueryChange(it)
-                },
-                placeholder = stringResource(R.string.music_search_hint),
-                imeAction = ImeAction.Search,
-                onAction = { submit(text) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (suggestions.isNotEmpty() && text.trim() != searched) {
-                Spacer(Modifier.height(12.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(suggestions) { suggestion ->
-                        OutlinedButton(onClick = { submit(suggestion) }) { Text(suggestion, maxLines = 1) }
-                    }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            val found = results
-            if (found != null) {
-                Loadable(found, onRetry = { vm.search() }) { data ->
-                    MusicGrid(data.videos, vm::loadMore, onPlay, onOpenChannel) {
-                        if (data.videos.isEmpty() && !data.hasMore) {
-                            item(span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
-                                Text(stringResource(R.string.search_empty), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(24.dp))
+        val keys = remember { FocusRequester() }
+        // O mesmo teclado da Busca (2026-12-11): os clipes vêm sozinhos enquanto digita.
+        Row(Modifier.fillMaxSize().downEntersKeys(keys)) {
+            SearchKeyboard(text, stringResource(R.string.music_search_hint), suggestions, keys, onType = type, onSuggestion = submit)
+            Spacer(Modifier.width(32.dp))
+            Box(Modifier.weight(1f).onFocusChanged { if (it.hasFocus) vm.settle() }) {
+                val found = results
+                if (found != null) {
+                    Loadable(found, onRetry = { vm.search(text) }) { data ->
+                        MusicGrid(data.videos, vm::loadMore, onPlay, onOpenChannel, columns = 3) {
+                            if (data.videos.isEmpty() && !data.hasMore) {
+                                item(span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
+                                    Text(stringResource(R.string.search_empty), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(24.dp))
+                                }
                             }
                         }
                     }
+                } else {
+                    // Antes de buscar, os clipes do Histórico, sem título nem texto (pedido do Johan, 2026-12-03).
+                    MusicGrid(shelf.fromHistory.orEmpty(), onNearEnd = {}, onPlay, onOpenChannel, columns = 3)
                 }
-            } else {
-                // Antes de buscar, os clipes do Histórico, sem título nem texto (pedido do Johan, 2026-12-03).
-                MusicGrid(shelf.fromHistory.orEmpty(), onNearEnd = {}, onPlay, onOpenChannel)
             }
         }
     }
@@ -1528,6 +1619,7 @@ object TvUi : Screens {
         onNearEnd: () -> Unit,
         onPlay: (Video) -> Unit,
         onOpenChannel: (Channel) -> Unit,
+        columns: Int = 4,
         header: LazyGridScope.() -> Unit = {},
     ) {
         val grid = rememberLazyGridState()
@@ -1536,7 +1628,7 @@ object TvUi : Screens {
         val scope = rememberCoroutineScope()
         LazyVerticalGrid(
             state = grid,
-            columns = GridCells.Fixed(4),
+            columns = GridCells.Fixed(columns),
             horizontalArrangement = Arrangement.spacedBy(GridGapX),
             verticalArrangement = Arrangement.spacedBy(GridGapY),
             contentPadding = PaddingValues(bottom = 48.dp, top = 8.dp),
@@ -1650,6 +1742,7 @@ object TvUi : Screens {
         onPlay: (Video) -> Unit,
         onOpenChannel: (Channel) -> Unit,
         onOpenPlaylist: (Playlist) -> Unit,
+        columns: Int = 4,
     ) {
         val grid = rememberLazyGridState()
         NearEnd(grid, data.items.size, onNearEnd)
@@ -1657,7 +1750,7 @@ object TvUi : Screens {
         val scope = rememberCoroutineScope()
         LazyVerticalGrid(
             state = grid,
-            columns = GridCells.Fixed(4),
+            columns = GridCells.Fixed(columns),
             horizontalArrangement = Arrangement.spacedBy(GridGapX),
             verticalArrangement = Arrangement.spacedBy(GridGapY),
             contentPadding = PaddingValues(bottom = 48.dp, top = 8.dp),
