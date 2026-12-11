@@ -37,8 +37,8 @@ object LibraryRepository {
             val gen = generation
             AppScope.async(Dispatchers.IO) {
                 try {
-                    val group = EngineDirect.myPlaylists()
-                    val list = group?.mediaItems.orEmpty().mapNotNull { it.toPlaylist() }
+                    val group = EngineDirect.myPlaylists().orFail("the playlists")
+                    val list = group.mediaItems.orEmpty().mapNotNull { it.toPlaylist() }
                     synchronized(lock) {
                         if (generation == gen) lastPlaylists = System.currentTimeMillis() to list
                     }
@@ -80,7 +80,7 @@ object LibraryRepository {
     }
 
     /** Histórico da conta (o que foi assistido), do mais recente para o mais antigo. */
-    suspend fun history(): VideoPage = io { Engine.content.history.toPage() }
+    suspend fun history(): VideoPage = io { Engine.content.history.orFail("the history").toPage() }
 
     /**
      * Tira [video] do histórico da conta. No Histórico, o menu de cada cartão traz o pedido
@@ -93,7 +93,7 @@ object LibraryRepository {
     }
 
     /** Recomendações da conta (o "Início" do YouTube), ainda sem os nossos filtros. */
-    suspend fun recommended(): VideoPage = io { Engine.content.recommended.toPage(home = true) }
+    suspend fun recommended(): VideoPage = io { Engine.content.recommended.orFail("the recommendations").toPage(home = true) }
 
     /** Próxima página de uma lista (playlist, feed etc.). */
     suspend fun more(page: VideoPage): VideoPage {

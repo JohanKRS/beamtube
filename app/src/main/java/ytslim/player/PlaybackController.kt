@@ -992,24 +992,17 @@ class PlaybackController(
  * ocupa até ~130 MB nos 50 s à frente que o Media3 guarda; o teto de 80 MB (uns 25 s de 4K, minutos
  * em 1080p) deixa memória para o resto do app numa TV com pouca RAM.
  *
- * O limiar de início ([BUFFER_FOR_PLAYBACK_MS]) e de retomada ([BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS])
- * é menor que o padrão do Media3 (2,5 s / 5 s) para o primeiro quadro e os saltos na barra saírem
- * mais rápido, mantendo os mesmos 50 s de buffer máximo.
+ * O começo e a volta depois de uma parada ficam no padrão do Media3 1.11, que já é baixo: 1 s de
+ * vídeo para começar e 2 s para voltar (`DEFAULT_BUFFER_FOR_PLAYBACK_MS` e
+ * `..._AFTER_REBUFFER_MS`). Os 2,5 s e 5 s eram o padrão do ExoPlayer 2; pôr 1,2 s e 2,5 s aqui
+ * deixaria o começo mais lento, e não mais rápido.
  */
 @OptIn(UnstableApi::class)
 internal object LoadRules {
     const val TOUCH_BACK_BUFFER_MS = 15_000
     const val TV_TARGET_BYTES = 80 * 1024 * 1024
-    const val BUFFER_FOR_PLAYBACK_MS = 1_200
-    const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 2_500
 
     fun create(tv: Boolean): DefaultLoadControl = DefaultLoadControl.Builder().apply {
-        setBufferDurationsMs(
-            DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
-            DefaultLoadControl.DEFAULT_MAX_BUFFER_MS,
-            BUFFER_FOR_PLAYBACK_MS,
-            BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
-        )
         if (tv) setTargetBufferBytes(TV_TARGET_BYTES) else setBackBuffer(TOUCH_BACK_BUFFER_MS, /* retainBackBufferFromKeyframe = */ true)
     }.build()
 }
