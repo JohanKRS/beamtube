@@ -222,6 +222,21 @@ class RelatedVideosTest {
     }
 
     @Test
+    fun freshUploadWithoutDescriptionOrNeighborsCanUseAnotherChapter() = runBlocking {
+        val title = "Uma despedida inesperada"
+        val chapters = listOf("Introdução", "Sonda Cassini", "Patrocínio do canal", "Anéis de Saturno")
+        val topic = requireNotNull(RelatedTopic.from(title, null, chapters, emptyList()))
+        val source = RelatedVideos.Source("now", title, emptyList(), topic)
+        val calls = mutableListOf<String>()
+        val results = RelatedVideos.collect(source, SearchFilters(), ContentFilters(), now) { request ->
+            calls += request.title
+            if (calls.size == 1) page() else page(video("saturn", "A origem dos anéis de Saturno"))
+        }
+        assertEquals(listOf("sonda cassini", "aneis saturno"), calls)
+        assertEquals(listOf("saturn"), shown(results))
+    }
+
+    @Test
     fun freshUploadWithOnlyItselfAndCopiesGetsOlderResultsAboutItsSubject() = runBlocking {
         val title = "URGENTE! SpaceX Starship hoje | 13/12/2026"
         val calls = mutableListOf<String>()

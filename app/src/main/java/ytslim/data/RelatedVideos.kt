@@ -121,14 +121,10 @@ object RelatedVideos {
         val query: String get() = topic?.query ?: title
     }
 
-    private suspend fun source(videoId: String, cardTitle: String): Source {
-        val metadata = try {
-            WatchPages.get(videoId)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (e: Exception) {
-            return Source(videoId, cardTitle, emptyList(), null, failure = e)
-        }
+    // A página é lida por demanda pelo motor. Tanto a rede quanto a conversão podem falhar.
+    // Uma página inválida não pode derrubar o app em segundo plano ao abrir o menu.
+    private suspend fun source(videoId: String, cardTitle: String): Source = try {
+        val metadata = WatchPages.get(videoId)
         val title = cardTitle.ifBlank { metadata.title.orEmpty() }
         val groups = metadata.suggestions.orEmpty().filterNotNull()
         val beside = groups.flatMap { group -> group.mediaItems.orEmpty().mapNotNull { it?.toVideo() } }
@@ -136,7 +132,11 @@ object RelatedVideos {
             title, metadata.description, metadata.chapters.orEmpty().mapNotNull { it?.title },
             candidates(videoId, title, beside),
         )
-        return Source(videoId, title, beside, topic, groups.firstOrNull { it.nextPageKey != null })
+        Source(videoId, title, beside, topic, groups.firstOrNull { it.nextPageKey != null })
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (e: Exception) {
+        Source(videoId, cardTitle, emptyList(), null, failure = e)
     }
 
     /** Com o menu aberto, antecipa só a consulta principal, compartilhada com [first]. */

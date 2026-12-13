@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -56,9 +57,6 @@ class RelatedViewModel(private val videoId: String, private val title: String) :
 
     private var job: Job? = null
 
-    /** Páginas pedidas sozinhas desde o último pedido da pessoa ([fillScreen]). */
-    private var autoPages = 0
-
     init {
         reload()
     }
@@ -73,7 +71,6 @@ class RelatedViewModel(private val videoId: String, private val title: String) :
 
     fun reload() {
         job?.cancel()
-        autoPages = 0
         raw.value = Raw.Loading
         val filters = _filters.value
         job = viewModelScope.launch {
@@ -81,11 +78,11 @@ class RelatedViewModel(private val videoId: String, private val title: String) :
                 RelatedVideos.first(videoId, title, filters, SettingsRepository.current().filters)
             }
             ensureActive()
-            raw.value = result.fold(
-                { Raw.Loaded(listOf(it.videos), it, loadingMore = false) },
-                { Raw.Error(it.toMessage()) },
-            )
-            fillScreen()
+            val first = result.getOrElse {
+                raw.value = Raw.Error(it.toMessage())
+                return@launch
+            }
+            fillScreen(Raw.Loaded(listOf(first.videos), first, loadingMore = false), filters)
         }
     }
 
@@ -101,41 +98,41 @@ class RelatedViewModel(private val videoId: String, private val title: String) :
     }
 
     fun loadMore() {
-        autoPages = 0
-        more()
-    }
-
-    private fun more() {
         val loaded = raw.value as? Raw.Loaded ?: return
         if (!loaded.lastPage.hasMore || loaded.loadingMore || job?.isActive == true) return
         raw.value = loaded.copy(loadingMore = true)
         val filters = _filters.value
         job = viewModelScope.launch {
-            // Sem rede, a lista para onde está, com o "Load more" para tentar de novo.
-            val next = runCatching { RelatedVideos.more(loaded.lastPage, filters) }.getOrNull()
-            ensureActive()
-            raw.value = if (next == null) {
-                loaded.copy(loadingMore = false)
-            } else {
-                Raw.Loaded(loaded.pages + listOf(next.videos), next, loadingMore = false)
-            }
-            if (next != null) fillScreen()
+            val next = nextPage(loaded, filters)
+            if (next == null) raw.value = loaded else fillScreen(next, filters)
         }
+    }
+
+    /** Se a rede falhar mantém os resultados e o botão de carregar mais para tentar de novo. */
+    private suspend fun nextPage(loaded: Raw.Loaded, filters: SearchFilters): Raw.Loaded? {
+        val next = runCatching { RelatedVideos.more(loaded.lastPage, filters) }.getOrNull()
+        currentCoroutineContext().ensureActive()
+        return next?.let { Raw.Loaded(loaded.pages + listOf(it.videos), it, loadingMore = false) }
     }
 
     /**
      * Mesmo sem filtros, uma estreia pode deixar a primeira página vazia depois de retirar o
-     * próprio vídeo e as cópias. Não depende da rolagem de uma grade vazia para pedir a próxima.
+     * próprio vídeo e as cópias. Enquanto houver tentativas, mostra os resultados parciais ou
+     * mantém o carregamento inicial. Uma troca de filtro cancela toda a sequência.
      */
-    private suspend fun fillScreen() {
-        if (autoPages >= MAX_AUTO_PAGES) return
-        val loaded = raw.value as? Raw.Loaded ?: return
-        if (!loaded.lastPage.hasMore) return
-        val shown = withContext(Dispatchers.Default) { RelatedVideos.keep(videoId, loaded.pages, contentFilters.value).size }
-        if (shown >= (if (_filters.value.isDefault) RelatedVideos.MIN_RESULTS else MIN_ON_SCREEN)) return
-        autoPages++
-        job = null
-        more()
+    private suspend fun fillScreen(first: Raw.Loaded, filters: SearchFilters) {
+        var loaded = first
+        val minimum = if (filters.isDefault) RelatedVideos.MIN_RESULTS else MIN_ON_SCREEN
+        for (attempt in 1..MAX_AUTO_PAGES) {
+            if (!loaded.lastPage.hasMore) break
+            val shown = withContext(Dispatchers.Default) {
+                RelatedVideos.keep(videoId, loaded.pages, contentFilters.value).size
+            }
+            if (shown >= minimum) break
+            if (shown > 0) raw.value = loaded.copy(loadingMore = true)
+            loaded = nextPage(loaded, filters) ?: break
+        }
+        raw.value = loaded
     }
 
     private companion object {

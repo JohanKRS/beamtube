@@ -6,6 +6,7 @@ package ytslim.data
  */
 internal class RelatedTopic private constructor(
     val query: String,
+    private val otherChapter: String?,
     private val weights: Map<String, Int>,
     private val phrases: Set<Pair<String, String>>,
     private val titleKeys: Set<String>,
@@ -73,14 +74,20 @@ internal class RelatedTopic private constructor(
             }
             val best = pairs.maxByOrNull { (a, b) -> weights.getValue(a.key) + weights.getValue(b.key) } ?: return null
             val anchors = listOf(best.first, best.second)
-            if (heading.isNotEmpty() && anchors.none { weights.getValue(it.key) >= STRONG } &&
+            // Uma estreia pode ter capítulos detalhados antes de ter sugestões ou uma
+            // descrição completa. Dois capítulos informativos já dão contexto próprio.
+            val hasChapters = sections.count { it.size >= 2 } >= 2
+            if (!hasChapters && heading.isNotEmpty() && anchors.none { weights.getValue(it.key) >= STRONG } &&
                 anchors.none { it.key in votes || (descriptionWords[it.key] ?: 0) > 1 }
             ) return null
             val anchorKeys = anchors.map(Word::key)
             val extra = terms.filter { (weights[it.key] ?: 0) >= STRONG && it.key !in anchorKeys }
                 .sortedByDescending { weights[it.key] }.take(2)
             val query = (anchors + extra).joinToString(" ") { it.text }
-            return RelatedTopic(query, weights, pairs.mapTo(HashSet()) { it.first.key to it.second.key }, heading)
+            val otherChapter = sections.firstOrNull { line ->
+                line.size >= 2 && line.none { it.key in anchorKeys }
+            }?.take(2)?.joinToString(" ") { it.text }
+            return RelatedTopic(query, otherChapter, weights, pairs.mapTo(HashSet()) { it.first.key to it.second.key }, heading)
         }
 
         /**
@@ -92,6 +99,7 @@ internal class RelatedTopic private constructor(
             val primary = TopicRules.normalize(topic?.query ?: title)
             val core = topic?.query?.split(' ')?.take(2)?.joinToString(" ")
             if (core != null && core != primary) return core
+            topic?.otherChapter?.let { return it }
             val terms = words(title).filterNot { it.text in NEWS }.distinctBy(Word::key)
             if (topic != null && terms.none { it.key in topic.weights }) return null
             val shorter = terms.take(3).joinToString(" ") { it.text }
