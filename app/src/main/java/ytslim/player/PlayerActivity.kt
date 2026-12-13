@@ -1628,12 +1628,15 @@ class PlayerActivity : ComponentActivity() {
                     flash("2×", R.drawable.ic_skip_ahead, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
                 }
 
-                override fun onDoubleTap(e: MotionEvent): Boolean {
+                // onDoubleTap recebe o primeiro DOWN. Aqui vale o instante do segundo toque,
+                // mesmo se a thread da tela demorar para processar os eventos enfileirados.
+                override fun onDoubleTapEvent(e: MotionEvent): Boolean {
+                    if (e.actionMasked != MotionEvent.ACTION_DOWN) return true
                     doubleTap = true
                     endHold(suggest = false)
                     when (val zone = TouchRules.zone(e.x, playerView.width)) {
                         TouchRules.Zone.PLAY_PAUSE -> togglePlay()
-                        else -> seek(zone)
+                        else -> seek(zone, e.eventTime)
                     }
                     return true
                 }
@@ -1659,11 +1662,11 @@ class PlayerActivity : ComponentActivity() {
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                 doubleTap = false
                 val zone = TouchRules.zone(event.x, playerView.width)
-                streakTap = zone != TouchRules.Zone.PLAY_PAUSE && zone == streakZone && SystemClock.uptimeMillis() < streakUntil
+                streakTap = zone != TouchRules.Zone.PLAY_PAUSE && zone == streakZone && event.eventTime < streakUntil
             }
             val streak = streakZone
             if (streakTap && streak != null) {
-                if (event.actionMasked == MotionEvent.ACTION_UP) seek(streak)
+                if (event.actionMasked == MotionEvent.ACTION_UP) seek(streak, event.downTime)
             } else {
                 detector.onTouchEvent(event)
             }
@@ -1685,8 +1688,7 @@ class PlayerActivity : ComponentActivity() {
         if (suggest) offerJump(now, now)
     }
 
-    private fun seek(zone: TouchRules.Zone) {
-        val now = SystemClock.uptimeMillis()
+    private fun seek(zone: TouchRules.Zone, now: Long) {
         streakSeconds = if (zone == streakZone && now < streakUntil) streakSeconds + STEP_SECONDS else STEP_SECONDS
         streakZone = zone
         streakUntil = now + TouchRules.STREAK_MS

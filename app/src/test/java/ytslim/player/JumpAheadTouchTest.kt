@@ -38,7 +38,7 @@ class JumpAheadTouchTest {
     private val video = Video()
     private val button: View get() = activity.findViewById(R.id.player_jump_ahead)
     private val bar: ChapterTimeBar get() = view.findViewById(R.id.exo_progress)
-    private val gestures = mutableListOf<String>()
+    private var nextTap = 0L
     private val main get() = shadowOf(Looper.getMainLooper())
 
     @Before
@@ -54,18 +54,18 @@ class JumpAheadTouchTest {
     }
 
     private fun touch(x: Float = 0.8f, holdMs: Long = 40, cancel: Boolean = false) {
-        val down = SystemClock.uptimeMillis()
-        fun send(action: Int) {
-            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, view.width * x, view.height * 0.4f, 0)
+        // Os toques rápidos chegam em sequência. O relógio global do Robolectric também é
+        // adiantado pelas outras threads, então marcamos os instantes nos próprios eventos.
+        val down = if (nextTap == 0L || holdMs >= 500) SystemClock.uptimeMillis() else nextTap
+        fun send(action: Int, time: Long) {
+            val event = MotionEvent.obtain(down, time, action, view.width * x, view.height * 0.4f, 0)
             activity.dispatchTouchEvent(event)
             event.recycle()
         }
-        send(MotionEvent.ACTION_DOWN)
-        main.idleFor(Duration.ofMillis(holdMs))
-        send(if (cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP)
-        main.idleFor(Duration.ofMillis(70))
-        gestures += "x=$x t=$down ${view.width}×${view.height} button=${button.isShown} " +
-            "at ${button.x},${button.y} seeks=${video.seeks} speeds=${video.speeds}"
+        send(MotionEvent.ACTION_DOWN, down)
+        if (holdMs >= 500) main.idleFor(Duration.ofMillis(holdMs))
+        send(if (cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP, down + holdMs)
+        nextTap = down + holdMs + 70
     }
 
     @Test
@@ -76,7 +76,7 @@ class JumpAheadTouchTest {
         assertTrue(button.isShown)
         button.performClick()
         assertEquals(listOf(110_000L, 173_000L), video.seeks)
-        assertFalse(gestures.joinToString(), button.isShown)
+        assertFalse(button.isShown)
     }
 
     @Test
@@ -84,10 +84,10 @@ class JumpAheadTouchTest {
         touch()
         touch()
         touch()
-        assertEquals(gestures.joinToString(), listOf(110_000L, 120_000L), video.seeks)
+        assertEquals(listOf(110_000L, 120_000L), video.seeks)
         assertTrue(button.isShown)
         main.idleFor(Duration.ofSeconds(5))
-        assertFalse(gestures.joinToString(), button.isShown)
+        assertFalse(button.isShown)
         assertFalse(button.performClick())
         assertEquals(2, video.seeks.size)
     }
@@ -97,20 +97,21 @@ class JumpAheadTouchTest {
         touch(x = 0.2f)
         touch(x = 0.2f)
         assertEquals(listOf(90_000L), video.seeks)
-        assertFalse(gestures.joinToString(), button.isShown)
+        assertFalse(button.isShown)
         bar.skipSpans = emptyList()
         main.idleFor(Duration.ofSeconds(1))
+        nextTap = 0L
         touch()
         touch()
         assertEquals(listOf(90_000L, 100_000L), video.seeks)
-        assertFalse(gestures.joinToString(), button.isShown)
+        assertFalse(button.isShown)
     }
 
     @Test
     fun aHoldRestoresSpeedAndOnlyOffersTheJumpOnRelease() {
         touch(holdMs = 800, cancel = true)
         assertEquals(listOf(2f, 1f), video.speeds)
-        assertFalse(gestures.joinToString(), button.isShown)
+        assertFalse(button.isShown)
         touch(holdMs = 800)
         assertEquals(listOf(2f, 1f, 2f, 1f), video.speeds)
         assertTrue(button.isShown)
