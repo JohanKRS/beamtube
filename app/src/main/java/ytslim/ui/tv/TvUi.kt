@@ -13,11 +13,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -132,6 +131,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -159,8 +159,6 @@ import androidx.tv.material3.Border
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
-import androidx.tv.material3.CardBorder
-import androidx.tv.material3.CardColors
 import androidx.tv.material3.CardDefaults
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
@@ -379,7 +377,9 @@ private val CardShape = RoundedCornerShape(14.dp)
  * Os cantos das miniaturas. Um card da grade da TV tem metade da largura do card do celular, e com
  * os mesmos 14 dp o canto parecia o dobro (achado do Johan, 2026-12-02): 8 dp dá a mesma proporção.
  */
-private val ThumbShape = RoundedCornerShape(8.dp)
+internal val ThumbRadius = 8.dp
+internal val ThumbShape = RoundedCornerShape(ThumbRadius)
+internal val OkKeys = setOf(android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)
 private val PillShape = RoundedCornerShape(28.dp)
 private val DialogShape = RoundedCornerShape(16.dp)
 private val MenuShape = RoundedCornerShape(22.dp)
@@ -393,17 +393,9 @@ private val GroupShapeTop = RoundedCornerShape(topStart = GroupCorner, topEnd = 
 private val GroupShapeBottom = RoundedCornerShape(bottomStart = GroupCorner, bottomEnd = GroupCorner)
 private val GroupShapeMiddle = RectangleShape
 
-private val GlowCardShape = CardDefaults.shape(ThumbShape)
-private val GlowCardScale = CardDefaults.scale(focusedScale = 1.06f)
 private val CircleCardShape = CardDefaults.shape(CircleShape)
 private val UserCardScale = CardDefaults.scale(focusedScale = 1.12f)
 private val ThumbRatioModifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f)
-
-/** Cores e contorno do [TvUi.GlowCard] cacheados por tema, evitando alocação por card na rolagem. */
-@androidx.compose.runtime.Immutable
-private class GlowCardStyle(val colors: CardColors, val border: CardBorder)
-
-private val LocalGlowCardStyle = compositionLocalOf<GlowCardStyle?> { null }
 
 private val TitleBarStyle = TypeScale.titleLarge.copy(fontSize = 22.sp, letterSpacing = (-0.2).sp)
 private val ChannelTabLabels = listOf(R.string.channel_videos, R.string.channel_playlists, R.string.channel_channels)
@@ -412,7 +404,6 @@ private val ChannelTabLabels = listOf(R.string.channel_videos, R.string.channel_
 @Stable
 object TvUi : Screens {
     private const val TAG = "BeamTube"
-    private val OkKeys = setOf(android.view.KeyEvent.KEYCODE_DPAD_CENTER, android.view.KeyEvent.KEYCODE_ENTER, android.view.KeyEvent.KEYCODE_NUMPAD_ENTER)
     private val GridGapX = 20.dp
 
     /** Quantos quadros esperar pelo primeiro card antes de desistir de pôr o foco nele. */
@@ -437,14 +428,8 @@ object TvUi : Screens {
 
     @Composable
     override fun Theme(content: @Composable () -> Unit) {
-        val cardColors = CardDefaults.colors(containerColor = Look.Surface)
-        val focusedBorder = remember(Look.accent) { Border(BorderStroke(3.dp, Look.GlowSoft), shape = ThumbShape) }
-        val cardBorder = CardDefaults.border(focusedBorder = focusedBorder)
-        val cardStyle = remember(cardColors, cardBorder) { GlowCardStyle(cardColors, cardBorder) }
         MaterialTheme(colorScheme = remember(Look.accent, Look.tones) { colors() }, typography = Type) {
-            CompositionLocalProvider(LocalGlowCardStyle provides cardStyle) {
-                Surface(modifier = Modifier.fillMaxSize(), shape = RectangleShape) { content() }
-            }
+            Surface(modifier = Modifier.fillMaxSize(), shape = RectangleShape) { content() }
         }
     }
 
@@ -3444,7 +3429,7 @@ object TvUi : Screens {
     /**
      * Card com o foco da TV: cresce 6% e ganha um contorno claro, sem brilho em volta (pedido do
      * Johan, 2026-11-03: brilho só no ícone do canto; e a sombra borrada pesava nas TVs de 32
-     * bits). Com [onLongClick], o OK curto e o longo são medidos pelo app ([OkHold]), e não pelo Card.
+     * bits). Com [onLongClick], o OK curto e o longo são medidos pelo app ([OkHold]).
      */
     @Composable
     private fun GlowCard(
@@ -3453,50 +3438,46 @@ object TvUi : Screens {
         onLongClick: (() -> Unit)? = null,
         content: @Composable () -> Unit,
     ) {
-        val interaction = remember { MutableInteractionSource() }
-        val hold = onLongClick?.let { rememberOkHold(interaction, scope ?: rememberCoroutineScope(), onClick, it) }
-        val style = LocalGlowCardStyle.current
-        val colors = style?.colors ?: CardDefaults.colors(containerColor = Look.Surface)
-        val border = style?.border ?: CardDefaults.border(
-            focusedBorder = remember(Look.accent) { Border(BorderStroke(3.dp, Look.GlowSoft), shape = ThumbShape) },
-        )
+        val owner = scope ?: rememberCoroutineScope()
+        val focus = remember(owner) { TvCardFocus(owner) }
+        val hold = onLongClick?.let { rememberOkHold(focus, owner, onClick, it) }
         val holdModifier = remember(hold) { if (hold != null) Modifier.okHold(hold) else Modifier }
-        Card(
-            onClick = onClick,
-            modifier = ThumbRatioModifier.then(holdModifier),
-            shape = GlowCardShape,
-            colors = colors,
-            scale = GlowCardScale,
-            border = border,
-            interactionSource = interaction,
+        DisposableEffect(focus, hold) {
+            onDispose {
+                hold?.cancel()
+                focus.dispose()
+            }
+        }
+        // Um único alvo de foco e clique, inclusive para a acessibilidade. A própria miniatura
+        // já mostra o foco e o estado apertado, sem um observador de interações por card.
+        Box(
+            ThumbRatioModifier.then(focus.modifier).then(holdModifier)
+                .background(Look.Surface)
+                .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick),
         ) { content() }
     }
 
-    /** O [OkHold] de um card, com o "apertado" passado para o [interaction] dele. */
+    /** O [OkHold] de um card, com o "apertado" passado direto para a camada da miniatura. */
     @Composable
     private fun rememberOkHold(
-        interaction: MutableInteractionSource,
+        focus: TvCardFocus,
         scope: CoroutineScope,
         onClick: () -> Unit,
         onLongClick: () -> Unit,
     ): OkHold {
         val click by rememberUpdatedState(onClick)
         val longClick by rememberUpdatedState(onLongClick)
-        return remember(interaction, scope) {
-            var press: PressInteraction.Press? = null
+        return remember(focus, scope) {
             OkHold(
                 scope,
-                onPress = { down ->
-                    press?.let { interaction.tryEmit(PressInteraction.Release(it)) }
-                    press = if (down) PressInteraction.Press(Offset.Zero).also { interaction.tryEmit(it) } else null
-                },
+                onPress = focus::press,
                 onClick = { click() },
                 onLongClick = { longClick() },
             )
         }
     }
 
-    /** Todas as teclas de OK vão para o [hold], antes do Card; o foco saindo cancela o OK apertado. */
+    /** Todas as teclas de OK vão para o [hold] antes do clique. Sair do card cancela o OK. */
     private fun Modifier.okHold(hold: OkHold): Modifier =
         onFocusChanged { if (!it.hasFocus) hold.cancel() }
             .onPreviewKeyEvent { event ->

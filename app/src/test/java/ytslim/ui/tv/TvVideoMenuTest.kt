@@ -38,12 +38,12 @@ class TvVideoMenuTest {
     private val played = mutableListOf<String>()
     private val related = mutableListOf<String>()
 
-    private fun open() {
+    private fun open(count: Int = 8) {
         compose.setContent {
             CompositionLocalProvider(LocalOpenRelated provides { related += it.id }) {
                 TvUi.Theme {
                     TvUi.VideoGrid(
-                        content = VideoListContent((1..8).map(::video), hasMore = false, loadingMore = false),
+                        content = VideoListContent((1..count).map(::video), hasMore = false, loadingMore = false),
                         emptyText = "",
                         onNearEnd = {},
                         onPlay = { played += it.id },
@@ -72,6 +72,23 @@ class TvVideoMenuTest {
         compose.mainClock.advanceTimeBy(OkHold.HOLD_MS + 100)
         compose.runOnUiThread { compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER)) }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun scrollingDownAndBackPlaysOnlyTheFocusedVideo() {
+        open(count = 72)
+        fun press(code: Int) {
+            compose.runOnUiThread {
+                compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+            }
+            compose.waitForIdle()
+        }
+        // Começa no segundo card. Mantém a coluna ao atravessar várias telas nos dois sentidos.
+        repeat(7) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
+        repeat(3) { press(KeyEvent.KEYCODE_DPAD_UP) }
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("v18"), played)
     }
 
     @Test
