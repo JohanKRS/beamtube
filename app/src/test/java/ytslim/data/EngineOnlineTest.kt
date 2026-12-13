@@ -209,7 +209,7 @@ class EngineOnlineTest {
 
     /**
      * Os relacionados do menu do toque longo (1.0.15; do mesmo assunto desde a 1.0.16): a lista ao
-     * lado do vídeo, a busca pelo título, o que fica depois das regras ([RelatedVideos.keep]) e a
+     * lado do vídeo, a busca por assunto, o que fica depois das regras ([RelatedVideos.keep]) e a
      * página seguinte pela continuação da busca.
      */
     @Test
@@ -226,8 +226,8 @@ class EngineOnlineTest {
         kept.forEach { println("[online]   ${it.id} | ${it.title} | ${it.channelName}") }
         assertTrue("poucos relacionados: ${kept.size}", kept.size >= 10)
         assertTrue("o próprio vídeo na lista", kept.none { it.id == RELATED_VIDEO })
-        // Do assunto: quase todos têm alguma palavra do título (a busca às vezes traz um sinônimo).
-        val words = TitleWords.of(title)
+        // O assunto pode vir dos capítulos e da descrição, inclusive sem repetir o título.
+        val words = TitleWords.of(title) + TitleWords.of(first.topic?.query.orEmpty())
         val onTopic = kept.count { video -> TitleWords.of(video.title).any { it in words } }
         assertTrue("fora do assunto: ${kept.size - onTopic} de ${kept.size}", onTopic * 10 >= kept.size * 8)
         assertTrue("sem a página seguinte", first.hasMore)
@@ -244,7 +244,7 @@ class EngineOnlineTest {
 
     /**
      * Os relacionados com filtros (1.0.17, pedido do Johan): mais de 20 minutos e deste ano. A busca
-     * pelo título vem filtrada pelo YouTube, a lista ao lado é filtrada pelo app, e a página
+     * por assunto vem filtrada pelo YouTube, a lista ao lado é filtrada pelo app, e a página
      * seguinte segue os mesmos filtros. "Newest" põe a primeira página em ordem de data.
      */
     @Test

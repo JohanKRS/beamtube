@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,17 +21,16 @@ import ytslim.data.RelatedVideos
 import ytslim.data.SearchFilters
 import ytslim.data.SettingsRepository
 import ytslim.data.Video
-import ytslim.data.VideoPage
 
 /**
  * Os vídeos relacionados a [videoId], de título [title] (o menu do toque longo, 1.0.15; do mesmo
  * assunto desde a 1.0.16). A primeira página costuma já ter chegado quando a tela abre: o menu
- * pediu a página do vídeo e a busca pelo título assim que apareceu. As outras vêm conforme a lista
+ * começou a pedir a página do vídeo e a busca por assunto. As outras vêm conforme a lista
  * rola. Os filtros (canais bloqueados, tópicos de "see less") valem na hora
  * de mostrar, fora da thread da tela.
  *
  * Os filtros de data, duração e ordem (pedido do Johan, 2026-11-30: "filtrar por duração, data,
- * essas coisas que nem tem no Explorar") vão para a busca pelo título, que o YouTube já devolve
+ * essas coisas que nem tem no Explorar") vão para a busca por assunto, que o YouTube já devolve
  * filtrada; da lista ao lado do vídeo, o app olha cada um. A tela abre com os da última vez
  * ([RelatedVideos.filters]), e mudar um filtro busca de novo.
  */
@@ -38,7 +38,7 @@ class RelatedViewModel(private val videoId: String, private val title: String) :
     private sealed interface Raw {
         data object Loading : Raw
         data class Error(val message: String) : Raw
-        data class Loaded(val pages: List<List<Video>>, val lastPage: VideoPage, val loadingMore: Boolean) : Raw
+        data class Loaded(val pages: List<List<Video>>, val lastPage: RelatedVideos.Page, val loadingMore: Boolean) : Raw
     }
 
     private val raw = MutableStateFlow<Raw>(Raw.Loading)
@@ -77,7 +77,11 @@ class RelatedViewModel(private val videoId: String, private val title: String) :
         raw.value = Raw.Loading
         val filters = _filters.value
         job = viewModelScope.launch {
-            raw.value = runCatching { RelatedVideos.first(videoId, title, filters) }.fold(
+            val result = runCatching {
+                RelatedVideos.first(videoId, title, filters, SettingsRepository.current().filters)
+            }
+            ensureActive()
+            raw.value = result.fold(
                 { Raw.Loaded(listOf(it.videos), it, loadingMore = false) },
                 { Raw.Error(it.toMessage()) },
             )
@@ -109,6 +113,7 @@ class RelatedViewModel(private val videoId: String, private val title: String) :
         job = viewModelScope.launch {
             // Sem rede, a lista para onde está, com o "Load more" para tentar de novo.
             val next = runCatching { RelatedVideos.more(loaded.lastPage, filters) }.getOrNull()
+            ensureActive()
             raw.value = if (next == null) {
                 loaded.copy(loadingMore = false)
             } else {
@@ -119,16 +124,15 @@ class RelatedViewModel(private val videoId: String, private val title: String) :
     }
 
     /**
-     * Com filtros, a tela pode ficar com poucos vídeos (o "30 minutos ou mais" corta parte da busca;
-     * a lista ao lado quase nunca passa por "Today"): o app pede mais algumas páginas sozinho, até
-     * encher a primeira tela, sem passar de [MAX_AUTO_PAGES].
+     * Mesmo sem filtros, uma estreia pode deixar a primeira página vazia depois de retirar o
+     * próprio vídeo e as cópias. Não depende da rolagem de uma grade vazia para pedir a próxima.
      */
     private suspend fun fillScreen() {
-        if (_filters.value.isDefault || autoPages >= MAX_AUTO_PAGES) return
+        if (autoPages >= MAX_AUTO_PAGES) return
         val loaded = raw.value as? Raw.Loaded ?: return
         if (!loaded.lastPage.hasMore) return
         val shown = withContext(Dispatchers.Default) { RelatedVideos.keep(videoId, loaded.pages, contentFilters.value).size }
-        if (shown >= MIN_ON_SCREEN) return
+        if (shown >= (if (_filters.value.isDefault) RelatedVideos.MIN_RESULTS else MIN_ON_SCREEN)) return
         autoPages++
         job = null
         more()
