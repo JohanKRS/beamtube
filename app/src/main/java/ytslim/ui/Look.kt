@@ -69,8 +69,8 @@ object Look {
     val Pressed: Color get() = if (accent.duo) Text else Glow
     val GlowSoft: Color get() = Color(accent.soft)
 
-    /** O ligado com o foco na TV ([Accent.lift]): a cor de destaque clareada (2026-12-11). */
-    val GlowLift: Color get() = Color(accent.lift)
+    /** O ligado na TV ([Accent.strong]): a cor de destaque mais forte; o foco é a [Glow] (2026-12-13). */
+    val GlowStrong: Color get() = Color(accent.strong)
     /**
      * A luz da marca (o logotipo e a fresta do menu lateral e do trilho do tablet): sempre a prata,
      * qualquer que seja a cor de destaque (1.0.22, pedido do Johan: "eu gosto do logo prateado", e com

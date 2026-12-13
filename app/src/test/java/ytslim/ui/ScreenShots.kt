@@ -2792,8 +2792,35 @@ class ScreenShots {
     @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvQualityFocusChosen() = playerShot("player-tv-quality-focus-chosen", tv = true, quality = true, panelFocus = 3)
     @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvQualityFocusOther() = playerShot("player-tv-quality-focus-other", tv = true, quality = true, panelFocus = 1)
 
-    /** As linhas do modo dormir com o foco na primeira (2026-12-11: o contorno creme, como os outros focos). */
+    /** As linhas do modo dormir com o foco na primeira (contorno na cor do tema, como os outros focos dos painéis). */
     @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvSleepRowFocus() = playerShot("player-tv-sleep-row-focus", tv = true, sleep = true, panelFocus = 0)
+
+    /**
+     * Os tons da barra nas outras cores de destaque (2026-12-13, pedido do Johan: o foco na cor do tema
+     * e o ligado num tom mais forte dela): com tudo ligado e o foco na legenda (parado, ligado e ligado
+     * com foco) e com tudo desligado e o foco nela (parado e foco).
+     */
+    private fun accentStateShot(accent: Accent, on: Boolean) {
+        Look.accent = accent
+        stateShot("${accent.name.lowercase().replace('_', '-')}-${if (on) "on" else "off"}-captions", on, ytslim.R.id.player_captions)
+    }
+
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvAccentAmberOn() = accentStateShot(Accent.AMBER, true)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvAccentAmberOff() = accentStateShot(Accent.AMBER, false)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvAccentGreenOn() = accentStateShot(Accent.GREEN, true)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvAccentGreenOff() = accentStateShot(Accent.GREEN, false)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvAccentTealOn() = accentStateShot(Accent.TEAL, true)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvAccentTealOff() = accentStateShot(Accent.TEAL, false)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvAccentBlueOn() = accentStateShot(Accent.BLUE, true)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvAccentBlueOff() = accentStateShot(Accent.BLUE, false)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvAccentVioletOn() = accentStateShot(Accent.VIOLET, true)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvAccentVioletOff() = accentStateShot(Accent.VIOLET, false)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvAccentRedOn() = accentStateShot(Accent.RED, true)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvAccentRedOff() = accentStateShot(Accent.RED, false)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvAccentSilverOn() = accentStateShot(Accent.SILVER, true)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvAccentSilverOff() = accentStateShot(Accent.SILVER, false)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvAccentSilverRedOn() = accentStateShot(Accent.SILVER_RED, true)
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun playerTvAccentSilverRedOff() = accentStateShot(Accent.SILVER_RED, false)
 
     /**
      * A resolução escolhida no vermelho (1.0.23, achado do Johan): no rosa claro da paleta nova, como
