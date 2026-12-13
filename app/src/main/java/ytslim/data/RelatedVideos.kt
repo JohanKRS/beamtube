@@ -1,9 +1,12 @@
 package ytslim.data
 
+import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemMetadata
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
@@ -15,32 +18,34 @@ import java.util.concurrent.ConcurrentHashMap
 internal class Prefetched<K : Any, T : Any>(private val load: suspend (K) -> T) {
     private class Entry<V>(val at: Long, val value: Deferred<V>)
 
-    private val entries = object : LinkedHashMap<K, Entry<T>>(KEPT, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, Entry<T>>?) = size > KEPT
+    // As sugestões do YouTube podem ser personalizadas. Um perfil não reutiliza as de outro.
+    private val entries = object : LinkedHashMap<Pair<String, K>, Entry<T>>(KEPT, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<String, K>, Entry<T>>?) = size > KEPT
     }
 
     /** Começa a pedir [key], por trás (no máximo uma vez enquanto a resposta vale). */
     fun prefetch(key: K) {
-        entry(key)
+        entry(Users.slot to key)
     }
 
     /** A resposta de [key]: a já pedida, ou uma nova. Falhou: a próxima vez pede de novo. */
     suspend fun get(key: K): T {
-        val entry = entry(key)
+        val scoped = Users.slot to key
+        val entry = entry(scoped)
         return try {
             entry.value.await()
         } catch (e: Throwable) {
-            synchronized(entries) { if (entries[key] === entry) entries.remove(key) }
+            synchronized(entries) { if (entries[scoped] === entry && entry.value.isCancelled) entries.remove(scoped) }
             throw e
         }
     }
 
-    private fun entry(key: K): Entry<T> {
+    private fun entry(key: Pair<String, K>): Entry<T> {
         val now = System.currentTimeMillis()
         return synchronized(entries) {
             // Um pedido que falhou também conta como cancelado: pede de novo.
             entries[key]?.takeIf { now - it.at < MAX_AGE_MS && !it.value.isCancelled }
-                ?: Entry(now, AppScope.async(Dispatchers.IO) { load(key) }).also { entries[key] = it }
+                ?: Entry(now, AppScope.async(Dispatchers.IO) { load(key.second) }).also { entries[key] = it }
         }
     }
 
@@ -60,11 +65,11 @@ internal val WatchPages = Prefetched<String, MediaItemMetadata> { videoId ->
     Engine.mediaItems.getMetadata(videoId) ?: error("no video page")
 }
 
-/** Uma busca pelo título de um vídeo, com os filtros da tela dos relacionados. */
+/** Uma busca pelo assunto ou pelo título, com os filtros da tela dos relacionados. */
 internal data class TitleSearch(val title: String, val filters: SearchFilters)
 
 /**
- * A busca do YouTube pelo título de um vídeo: a primeira página, só vídeos, com a data, a duração e
+ * A busca do YouTube por texto: a primeira página, só vídeos, com a data, a duração e
  * a ordem dos filtros (o YouTube filtra a busca, e o app ainda confere cada vídeo: ver
  * [RelatedVideos.firstPage]).
  */
@@ -75,13 +80,9 @@ internal val TitleSearches = Prefetched<TitleSearch, SearchPage> { (title, filte
 /**
  * Os vídeos relacionados a um vídeo, no menu do toque longo (pedido do Johan, 2026-11-29).
  *
- * Só a lista que o YouTube põe ao lado do vídeo não basta: ela mistura o assunto do vídeo com o
- * que faz sucesso e, com a conta, com o gosto da pessoa (xadrez e carros ao lado de uma aula de
- * redes neurais). O Johan quer "os vídeos sobre aquele tema" (2026-11-29, testando a 1.0.15). Então
- * a tela junta duas fontes:
- * - a busca do YouTube pelo título do vídeo, que é o assunto dele, e que dá as páginas seguintes;
- * - da lista ao lado, só os vídeos com palavras do título em comum ([blend]): os da mesma série e
- *   os do mesmo assunto, sem o resto.
+ * A página que o menu abre já traz descrição, capítulos e os vídeos ao lado. Usamos os primeiros
+ * para montar uma busca pelo assunto e conferir os últimos. Sem metadados suficientes, continuam
+ * valendo a busca pelo título e a combinação original do player ([blend]).
  */
 object RelatedVideos {
     /**
@@ -97,42 +98,139 @@ object RelatedVideos {
             lastFilters[Users.slot] = value
         }
 
-    /**
-     * O menu do toque longo abriu: a página do vídeo começa a vir (os relacionados e o canal) e,
-     * com os relacionados no menu ([related]), a busca pelo título, com os filtros da última vez.
-     */
-    fun prefetch(video: Video, related: Boolean = true) {
-        WatchPages.prefetch(video.id)
-        if (related && video.title.isNotBlank()) TitleSearches.prefetch(TitleSearch(video.title, filters))
+    /** A continuação leva o assunto junto, inclusive se outra tela abrir por cima desta. */
+    class Page internal constructor(
+        internal val videoId: String,
+        internal val results: VideoPage,
+        internal val topic: RelatedTopic?,
+        internal val original: String,
+        internal val fromSearch: Boolean,
+    ) {
+        val videos: List<Video> get() = results.videos
+        val hasMore: Boolean get() = results.hasMore
     }
 
-    /**
-     * A primeira página, com os filtros [filters]. Sem a busca (ela falhou), fica a lista do
-     * YouTube como veio (só com o que passa pelos filtros), para a tela não ficar vazia; sem as
-     * duas, o erro.
-     */
-    suspend fun first(videoId: String, title: String, filters: SearchFilters = SearchFilters()): VideoPage = withContext(Dispatchers.Default) {
-        val watch = async { runCatching { WatchPages.get(videoId) } }
-        val search = async { if (title.isBlank()) null else runCatching { TitleSearches.get(TitleSearch(title, filters)) } }
-        val page = watch.await()
-        val groups = page.getOrNull()?.suggestions.orEmpty().filterNotNull()
+    internal class Source(
+        val videoId: String,
+        val title: String,
+        val beside: List<Video>,
+        val topic: RelatedTopic?,
+        val next: MediaGroup? = null,
+        val failure: Exception? = null,
+    ) {
+        val query: String get() = topic?.query ?: title
+    }
+
+    // A página é lida por demanda pelo motor. Tanto a rede quanto a conversão podem falhar.
+    // Uma página inválida não pode derrubar o app em segundo plano ao abrir o menu.
+    private suspend fun source(videoId: String, cardTitle: String): Source = try {
+        val metadata = WatchPages.get(videoId)
+        val title = cardTitle.ifBlank { metadata.title.orEmpty() }
+        val groups = metadata.suggestions.orEmpty().filterNotNull()
         val beside = groups.flatMap { group -> group.mediaItems.orEmpty().mapNotNull { it?.toVideo() } }
-        val found = search.await()?.getOrNull()
-        val now = System.currentTimeMillis()
-        if (found == null) {
-            page.getOrThrow()
-            return@withContext VideoPage(filtered(beside, filters, now), next = groups.firstOrNull { it.nextPageKey != null })
-        }
-        val results = found.items.mapNotNull { (it as? SearchItem.VideoItem)?.video }
-        VideoPage(firstPage(videoId, title, beside, results, filters, now), next = found.next)
+        val topic = RelatedTopic.from(
+            title, metadata.description, metadata.chapters.orEmpty().mapNotNull { it?.title },
+            candidates(videoId, title, beside),
+        )
+        Source(videoId, title, beside, topic, groups.firstOrNull { it.nextPageKey != null })
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (e: Exception) {
+        Source(videoId, cardTitle, emptyList(), null, failure = e)
     }
 
-    /** As próximas, pela continuação da busca (ou da lista do YouTube, quando a busca falhou), com os filtros da primeira. */
-    suspend fun more(page: VideoPage, filters: SearchFilters = SearchFilters()): VideoPage {
-        val next = LibraryRepository.more(page)
-        if (filters.isDefault) return next
-        val videos = withContext(Dispatchers.Default) { filtered(next.videos, filters, System.currentTimeMillis()) }
-        return VideoPage(videos, next.next)
+    /** Com o menu aberto, antecipa só a consulta principal, compartilhada com [first]. */
+    fun prefetch(video: Video, related: Boolean = true) {
+        if (!related) return WatchPages.prefetch(video.id)
+        val slot = Users.slot
+        val selected = filters
+        AppScope.launch(Dispatchers.Default) {
+            if (slot != Users.slot) return@launch
+            val query = source(video.id, video.title).query
+            if (query.isNotBlank() && slot == Users.slot) TitleSearches.prefetch(TitleSearch(query, selected))
+        }
+    }
+
+    suspend fun first(
+        videoId: String,
+        title: String,
+        filters: SearchFilters = SearchFilters(),
+        contentFilters: ContentFilters = ContentFilters(),
+    ): Page = withContext(Dispatchers.Default) {
+        collect(source(videoId, title), filters, contentFilters, System.currentTimeMillis()) { TitleSearches.get(it) }
+    }
+
+    /**
+     * Vídeos recém-publicados podem não ter vizinhos e a busca pode trazer só o próprio vídeo.
+     * Conta o que sobraria na tela e, se preciso, faz no máximo mais uma consulta. Não depende
+     * de o card ter uma data legível nem restringe candidatos à idade do original.
+     */
+    internal suspend fun collect(
+        source: Source,
+        filters: SearchFilters,
+        contentFilters: ContentFilters,
+        nowMs: Long,
+        search: suspend (TitleSearch) -> SearchPage,
+    ): Page {
+        suspend fun find(query: String): SearchPage? {
+            if (query.isBlank()) return null
+            return try {
+                search(TitleSearch(query, filters))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        fun SearchPage?.videos() = this?.items.orEmpty().mapNotNull { (it as? SearchItem.VideoItem)?.video }
+        fun combine(found: List<Video>) = firstPage(
+            source.videoId, source.title, source.beside, found, filters, nowMs, source.topic,
+        )
+        val primary = find(source.query)
+        val found = primary.videos()
+        var results = combine(found)
+        val count = keep(source.videoId, listOf(results), contentFilters).size
+        val extra = if (count < MIN_RESULTS) {
+            RelatedTopic.broaderQuery(source.title, source.topic)?.let { find(it) }
+        } else null
+        if (extra != null) results = combine(found + extra.videos())
+        if (primary == null && extra == null) {
+            source.failure?.let { throw it }
+            // Sem uma busca nem assunto confiável, ainda há a lista nativa do YouTube.
+            if (source.topic == null) results = filtered(candidates(source.videoId, source.title, source.beside), filters, nowMs)
+        }
+        val cursor = extra?.next ?: primary?.next
+        val next = cursor ?: source.next?.takeIf { (primary == null && extra == null) || count < MIN_RESULTS }
+        return Page(source.videoId, VideoPage(results, next), source.topic, source.title, fromSearch = cursor != null)
+    }
+
+    /** A ordenação só atua sobre a página que acabou de chegar. */
+    suspend fun more(page: Page, filters: SearchFilters = SearchFilters()): Page {
+        val next = LibraryRepository.more(page.results)
+        return withContext(Dispatchers.Default) {
+            val videos = candidates(page.videoId, page.original, next.videos)
+            val ranked = when {
+                page.topic == null && !page.fromSearch -> blend(page.videoId, page.original, videos, emptyList())
+                page.topic == null -> videos
+                page.fromSearch -> page.topic.rank(emptyList(), videos)
+                else -> page.topic.rank(videos, emptyList())
+            }
+            val results = VideoPage(filtered(ranked, filters, System.currentTimeMillis()), next.next)
+            Page(page.videoId, results, page.topic, page.original, page.fromSearch)
+        }
+    }
+
+    private fun copyTitle(title: String) = TopicRules.normalize(title).takeIf { it.length >= MIN_COPY_LENGTH }
+
+    private fun isCopy(title: String, original: String?) = original != null && TopicRules.normalize(title).contains(original)
+
+    private fun candidates(videoId: String, title: String, videos: List<Video>): List<Video> {
+        val original = copyTitle(title)
+        return videos.filter {
+            it.id != videoId && it.title.isNotBlank() && it.playlistId == null && !it.isShorts && !it.isLive && !it.isUpcoming &&
+                !isCopy(it.title, original)
+        }
     }
 
     /**
@@ -151,7 +249,14 @@ object RelatedVideos {
         found: List<Video>,
         filters: SearchFilters,
         nowMs: Long,
+        topic: RelatedTopic? = null,
     ): List<Video> {
+        if (topic != null) {
+            val keep = FeedFilter.matcher(filters, nowMs)
+            val near = candidates(videoId, title, beside).filter(keep)
+            val search = candidates(videoId, title, found).filter(keep)
+            return ordered(topic.rank(near, search), filters.sort)
+        }
         if (filters.isDefault) return blend(videoId, title, beside, found)
         val keep = FeedFilter.matcher(filters, nowMs)
         return ordered(blend(videoId, title, beside.filter(keep), found.filter(keep)), filters.sort)
@@ -201,7 +306,7 @@ object RelatedVideos {
     /**
      * O que entra na tela: sem o próprio vídeo, sem repetidos, sem mixes e playlists (listas, não
      * um vídeo), sem Shorts nem lives (que só aparecem na busca), sem canais bloqueados e sem os
-     * tópicos de "see less", como nas Recomendações. A ordem é a de [blend], sem subir os tópicos
+     * tópicos de "see less", como nas Recomendações. Mantém a ordem de relevância ou a escolhida, sem subir os tópicos
      * de "see more": aqui o que vale é o vídeo de onde se veio.
      */
     fun keep(videoId: String, pages: List<List<Video>>, filters: ContentFilters): List<Video> {
@@ -217,6 +322,7 @@ object RelatedVideos {
 
     /** Um título mais curto que isso aparece dentro de outros sem ser cópia ("Intro", "Vlog 12"). */
     private const val MIN_COPY_LENGTH = 16
+    internal const val MIN_RESULTS = 4
 }
 
 /**
@@ -229,10 +335,12 @@ internal object TitleWords {
     fun of(title: String): Set<String> = ofNormalized(TopicRules.normalize(title))
 
     fun ofNormalized(normalized: String): Set<String> =
-        normalized.split(' ').asSequence()
-            .filter { it.length >= 3 && it !in COMMON && !it.all(Char::isDigit) }
-            .map { if (it.length > 4 && it.endsWith('s')) it.dropLast(1) else it }
-            .toSet()
+        normalized.split(' ').mapNotNullTo(LinkedHashSet(), ::key)
+
+    fun key(word: String): String? {
+        if (word.length < 3 || word in COMMON || word.all(Char::isDigit)) return null
+        return if (word.length > 4 && word.endsWith('s')) word.dropLast(1) else word
+    }
 
     private val COMMON = setOf(
         // inglês

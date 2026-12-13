@@ -1,5 +1,6 @@
 package ytslim.data
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -179,5 +180,156 @@ class RelatedVideosTest {
         )
         val before = SearchFilters(beforeYear = year - 2)
         assertEquals(listOf("old"), RelatedVideos.firstPage("now", neural, emptyList(), found, before, now).map { it.id })
+    }
+
+    private fun page(vararg videos: Video) = SearchPage(videos.map { SearchItem.VideoItem(it) }, null)
+
+    private fun shown(result: RelatedVideos.Page, filters: ContentFilters = ContentFilters()) =
+        RelatedVideos.keep("now", listOf(result.videos), filters).map { it.id }
+
+    @Test
+    fun chapterAndDescriptionBeatTheHeadlineAndUnrelatedHistory() {
+        val title = "Você não vai acreditar no que aconteceu!"
+        val near = listOf(
+            video("chess", "Jogo de xadrez que você não vai acreditar"),
+            video("space", "Buracos negros supermassivos"),
+            video("light", "As lentes gravitacionais de Einstein"),
+        )
+        val description = """
+            Aproveite o desconto com o cupom XADREZ
+            https://xadrez.com/xadrez
+            Buracos negros e lentes gravitacionais
+            Inscreva-se no canal de xadrez
+        """.trimIndent()
+        val topic = requireNotNull(RelatedTopic.from(title, description, listOf("Intro", "Buracos negros", "Lentes gravitacionais"), near))
+        assertEquals("buracos negros lentes gravitacionais", topic.query)
+        val found = listOf(video("vague", "Como funciona a gravidade"), near[1])
+        val ranked = RelatedVideos.firstPage("now", title, near, found, SearchFilters(), now, topic)
+        // Nas duas fontes primeiro, outro capítulo mesmo sem palavras do título, depois a busca.
+        assertEquals(listOf("space", "light", "vague"), ranked.map { it.id })
+    }
+
+    @Test
+    fun searchNeedsNeitherWatchNextNorWordsFromTheTitle() {
+        val title = "Você não vai acreditar!"
+        val topic = requireNotNull(RelatedTopic.from(title, "Impressão 3D", emptyList(), emptyList()))
+        assertEquals("impressao 3d", topic.query)
+        assertEquals(null, RelatedTopic.broaderQuery(title, topic))
+        assertEquals(null, RelatedTopic.from(title, "Patrocínio da loja\nhttps://youtube.com/a", listOf("Início", "Encerramento"), emptyList()))
+        assertEquals(null, RelatedTopic.from("Saturno", "Muito obrigado por assistir", emptyList(), emptyList()))
+        assertEquals(null, RelatedTopic.broaderQuery("Audi RS6", null))
+        assertEquals(null, RelatedTopic.broaderQuery("🔥 2026", null))
+    }
+
+    @Test
+    fun chapterIndexInDescriptionDoesNotTurnTheScreenResolutionIntoTheSubject() {
+        // Caso de next_chapters.json do motor. A descrição repete os capítulos no fim.
+        val title = "GTX 1050 Ti | Spider-Man Miles Morales"
+        val chapters = listOf("1080p Very Low", "1080p Very Low / FSR 2.1 Quality", "1080p Low", "1080p Medium")
+        val description = """
+            Spider-Man Miles Morales tested on the GTX 1050Ti
+            Timestamps
+            1080p Very Low - 0:50
+            01:20 1080p Very Low / FSR 2.1 Quality
+            1080p Low - 2:00
+            1080p Medium - 3:00
+        """.trimIndent()
+        val topic = requireNotNull(RelatedTopic.from(title, description, chapters, emptyList()))
+        assertEquals("spider man miles morales", topic.query)
+        val results = listOf(video("other", "Another game in 1080p Low"), video("game", "Spider-Man Miles Morales on PC"))
+        assertEquals("game", topic.rank(emptyList(), results).first().id)
+    }
+
+    @Test
+    fun keepTheNumberThatIdentifiesTheGameButNotTheEpisodeNumberOrDate() {
+        val title = "Persona 3 Reload | Episódio 12 | 13/12/2026"
+        val topic = requireNotNull(RelatedTopic.from(title, "Persona 3 Reload Gameplay", emptyList(), emptyList()))
+        assertEquals("persona 3 reload", topic.query)
+        val found = listOf(video("wrong", "Persona 5"), video("right", "Persona 3"))
+        assertEquals("right", topic.rank(emptyList(), found).first().id)
+        assertEquals("gtx 1050", RelatedTopic.broaderQuery("GTX 1050 hoje 2026-12-13", null))
+    }
+
+    @Test
+    fun freshUploadWithoutDescriptionOrNeighborsCanUseAnotherChapter() = runBlocking {
+        val title = "Uma despedida inesperada"
+        val chapters = listOf("Introdução", "Sonda Cassini", "Patrocínio do canal", "Anéis de Saturno")
+        val topic = requireNotNull(RelatedTopic.from(title, null, chapters, emptyList()))
+        val source = RelatedVideos.Source("now", title, emptyList(), topic)
+        val calls = mutableListOf<String>()
+        val results = RelatedVideos.collect(source, SearchFilters(), ContentFilters(), now) { request ->
+            calls += request.title
+            if (calls.size == 1) page() else page(video("saturn", "A origem dos anéis de Saturno"))
+        }
+        assertEquals(listOf("sonda cassini", "aneis saturno"), calls)
+        assertEquals(listOf("saturn"), shown(results))
+    }
+
+    @Test
+    fun freshUploadWithOnlyItselfAndCopiesGetsOlderResultsAboutItsSubject() = runBlocking {
+        val title = "URGENTE! SpaceX Starship hoje | 13/12/2026"
+        val calls = mutableListOf<String>()
+        val source = RelatedVideos.Source("now", title, emptyList(), null)
+        val result = RelatedVideos.collect(source, SearchFilters(), ContentFilters(), now) { request ->
+            calls += request.title
+            if (request.title == title) page(
+                video("now", title, info = "1 hour ago"), video("dub", "[Dub] $title"), video("short", shorts = true),
+                video("live", live = true), video("mix", playlistId = "RDmix"),
+            ) else page(video("older", "Construção da Starship", info = "2 years ago"))
+        }
+        assertEquals(listOf(title, "spacex starship"), calls)
+        assertEquals(listOf("older"), shown(result))
+    }
+
+    @Test
+    fun sparseResultsBroadenTheSubjectOnceWithoutDroppingFiltersOrGoodMatches() = runBlocking {
+        val title = "Episódio 42"
+        val topic = requireNotNull(RelatedTopic.from(
+            title, "Redes neurais e aprendizado profundo", listOf("Redes neurais", "Aprendizado profundo"), emptyList(),
+        ))
+        val source = RelatedVideos.Source("now", title, emptyList(), topic)
+        val filters = SearchFilters(duration = SearchDuration.AT_LEAST_30, date = UploadDate.TODAY, sort = SortBy.DATE)
+        val content = ContentFilters(blocked = listOf(BlockedChannel("UC_spam", "Spam")))
+        val calls = mutableListOf<TitleSearch>()
+        val keeper = video("one", "Redes neurais", minutes = 40, info = "8 hours ago")
+        val result = RelatedVideos.collect(source, filters, content, now) { request ->
+            calls += request
+            if (calls.size == 1) page(
+                keeper, keeper, video("shorter", minutes = 25, info = "4 hours ago"),
+                video("promoted", channel = "Spam", minutes = 55, info = "5 hours ago"),
+                video("old", minutes = 66, info = "3 days ago"),
+            ) else page(
+                keeper, video("other", "Aprendizado profundo", minutes = 30, info = "2 hours ago"),
+                video("old2", minutes = 30, info = "4 days ago"), video("missing", minutes = 50),
+            )
+        }
+        assertEquals(listOf(TitleSearch("redes neurais aprendizado profundo", filters), TitleSearch("redes neurais", filters)), calls)
+        assertEquals(listOf("other", "one"), shown(result, content))
+    }
+
+    @Test
+    fun enoughUsableResultsSkipTheSecondSearch() = runBlocking {
+        val title = "Novas baterias de estado sólido em 2026"
+        var calls = 0
+        val result = RelatedVideos.collect(RelatedVideos.Source("now", title, emptyList(), null), SearchFilters(), ContentFilters(), now) {
+            calls++
+            page(video("a"), video("b"), video("c"), video("d"))
+        }
+        assertEquals(1, calls)
+        assertEquals(listOf("a", "b", "c", "d"), shown(result))
+    }
+
+    @Test
+    fun missingSearchDoesNotEraseTheOtherSourceOrTriggerEndlessRetries() = runBlocking {
+        val title = "Como fazer pão caseiro hoje"
+        val near = listOf(video("b", "Pão caseiro integral"))
+        val source = RelatedVideos.Source("now", title, near, null)
+        var calls = 0
+        val result = RelatedVideos.collect(source, SearchFilters(), ContentFilters(), now) {
+            calls++
+            throw java.io.IOException("offline")
+        }
+        assertEquals(2, calls)
+        assertEquals(listOf("b"), shown(result))
     }
 }
