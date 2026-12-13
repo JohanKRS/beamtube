@@ -294,18 +294,13 @@
                     style="@style/PlayerTime"
                     android:layout_marginStart="6dp" />
 
-                <!--
-                  As marcas claras na barra são onde começam os trechos que o público pula: avançar
-                  dentro de um deles, ou logo antes, vai para o fim dele (PlayerActivity.jumpAhead).
-                -->
+                <!-- A barra pinta os trechos sugeridos e marca com uma bolinha o destino na TV. -->
                 <ytslim.player.ChapterTimeBar
                     android:id="@id/exo_progress"
                     android:layout_width="0dp"
                     android:layout_height="@dimen/player_time_bar_height"
                     android:layout_weight="1"
                     android:focusable="true"
-                    app:ad_marker_color="@color/player_icon"
-                    app:ad_marker_width="3dp"
                     app:bar_height="@dimen/player_bar_height"
                     app:buffered_color="#61F3EFE4"
                     app:played_color="?attr/beamAccent"
@@ -463,5 +458,17 @@
             android:gravity="center"
             android:textColor="@color/player_text_secondary"
             android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/player_preview_jump"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="3dp"
+            android:accessibilityLiveRegion="polite"
+            android:fontFamily="@font/outfit_semibold"
+            android:gravity="center"
+            android:textColor="@color/player_icon"
+            android:textSize="13sp"
+            android:visibility="gone" />
     </LinearLayout>
 </FrameLayout>

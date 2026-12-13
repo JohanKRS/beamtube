@@ -9,6 +9,9 @@
     <color name="player_text_secondary">#C9C6BD</color>
     <!-- O ponto do botão LIVE no ponto ao vivo: o vermelho do YouTube. -->
     <color name="player_live">#FF0000</color>
+    <!-- Trechos que o público costuma pular. Dourado quando o destaque se aproxima do turquesa. -->
+    <color name="player_jump">#39E8CC</color>
+    <color name="player_jump_gold">#FFD166</color>
 
     <!--
       Margens da tela, o título e os tamanhos dos botões. Compactos desde 2026-11-03 (pedido do

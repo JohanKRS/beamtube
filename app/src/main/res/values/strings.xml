@@ -243,6 +243,9 @@
     <string name="player_saved_to">Saved to %1$s</string>
     <string name="player_removed_from">Removed from %1$s</string>
     <string name="player_jumped_ahead">Jumped ahead</string>
+    <string name="player_jump_ahead">Jump ahead</string>
+    <string name="player_jump_to">→  Jump ahead to %1$s</string>
+    <string name="player_jump_confirm">Press OK to skip this section</string>
     <string name="player_scrub_ok">Jump here</string>
     <string name="player_scrub_back_key">Back</string>
     <string name="player_scrub_cancel">Cancel</string>

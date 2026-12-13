@@ -2,6 +2,8 @@ package ytslim.player
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Region
 import android.os.Build
@@ -12,6 +14,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.DefaultTimeBar
 import androidx.media3.ui.TimeBar
 import ytslim.R
+import ytslim.data.SkipRules
+import ytslim.ui.Accent
+import ytslim.ui.Look
 import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.math.abs
 
@@ -46,6 +51,27 @@ class ChapterTimeBar(context: Context, attrs: AttributeSet?) : DefaultTimeBar(co
     /** O mesmo cálculo do DefaultTimeBar: metade do maior círculo, arredondada para cima. */
     val inset = (resources.getDimensionPixelSize(R.dimen.player_scrubber_dragged) + 1) / 2
     private val gap = resources.getDimension(R.dimen.player_chapter_gap)
+    private val jumpPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val density = resources.displayMetrics.density
+    private val jumpColor = context.getColor(
+        when (Look.accent) {
+            Accent.TEAL, Accent.GREEN, Accent.BLUE -> R.color.player_jump_gold
+            else -> R.color.player_jump
+        },
+    )
+
+    /** A bolinha branca é uma oferta. Só outra pressão da direita leva a prévia até ela. */
+    internal var jumpTargetMs: Long? = null
+        private set
+    internal var jumpSelected = false
+        private set
+    internal var skipSpans: List<SkipRules.Span> = emptyList()
+        set(value) {
+            if (field == value) return
+            if (jumpTargetMs != null || jumpSelected) cancelKeyScrub()
+            field = value
+            invalidate()
+        }
 
     /** Chamado quando a posição mostrada muda (o PlayerControlView atualiza enquanto os controles estão na tela). */
     var onPosition: ((Long) -> Unit)? = null
@@ -101,7 +127,11 @@ class ChapterTimeBar(context: Context, attrs: AttributeSet?) : DefaultTimeBar(co
                 val held = if (event.repeatCount > 0) (event.eventTime - event.downTime).coerceAtLeast(0) else 0
                 val step = if (keyIncrement != C.TIME_UNSET) maxOf(keyIncrement, ScrubRules.stepMs(held, length)) else length / 20
                 val from = if (keyScrubbing) scrubAt else shown
-                val to = (from + if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) -step else step).coerceIn(0, length)
+                val right = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+                // Segurar a tecla continua acelerando, sem aceitar a oferta por repetição.
+                val tap = right && event.repeatCount == 0
+                val jump = if (tap) jumpTargetMs else null
+                val to = jump ?: (from + if (right) step else -step).coerceIn(0, length)
                 // Parado numa ponta, a tecla segue para o foco (como no DefaultTimeBar), mas não no
                 // meio de um arrastar: lá ela não faz nada, para não desistir sem querer.
                 if (to == from) return keyScrubbing || super.onKeyDown(keyCode, event)
@@ -109,6 +139,8 @@ class ChapterTimeBar(context: Context, attrs: AttributeSet?) : DefaultTimeBar(co
                     keyScrubbing = true
                     listeners.forEach { it.onScrubStart(this, from) }
                 }
+                jumpSelected = jump != null
+                jumpTargetMs = if (tap && jump == null) SkipRules.suggestion(skipSpans, from, to, length) else null
                 super.setPosition(to)
                 listeners.forEach { it.onScrubMove(this, to) }
                 invalidate()
@@ -138,6 +170,8 @@ class ChapterTimeBar(context: Context, attrs: AttributeSet?) : DefaultTimeBar(co
 
     private fun finishKeyScrub(canceled: Boolean) {
         keyScrubbing = false
+        jumpTargetMs = null
+        jumpSelected = false
         val position = scrubAt
         if (canceled) super.setPosition(shown)
         listeners.forEach { it.onScrubStop(this, position, canceled) }
@@ -166,6 +200,7 @@ class ChapterTimeBar(context: Context, attrs: AttributeSet?) : DefaultTimeBar(co
     }
 
     override fun setDuration(duration: Long) {
+        if (keyScrubbing && (scrubAt > duration || (jumpTargetMs ?: -1L) >= duration)) cancelKeyScrub()
         length = duration
         super.setDuration(duration)
     }
@@ -190,7 +225,7 @@ class ChapterTimeBar(context: Context, attrs: AttributeSet?) : DefaultTimeBar(co
     override fun onDraw(canvas: Canvas) {
         if (length <= 0 || width <= 0) return super.onDraw(canvas)
         val thick = isFocused && focusedHeight > barHeight
-        if (starts.isEmpty() && !thick) return super.onDraw(canvas)
+        if (starts.isEmpty() && skipSpans.isEmpty() && !thick) return super.onDraw(canvas)
         val middle = height / 2f
         val half = (if (thick) focusedHeight else barHeight) / 2f
         val barLeft = paddingLeft + inset
@@ -227,7 +262,33 @@ class ChapterTimeBar(context: Context, attrs: AttributeSet?) : DefaultTimeBar(co
         } else {
             super.onDraw(canvas)
         }
+        // Ainda sob o recorte dos capítulos. Deixar o círculo do Media3 inteiro e distinguir
+        // a parte já vista do trecho da que ainda falta, mesmo com a barra em foco.
+        if (skipSpans.isNotEmpty()) {
+            val radius = if (scrubbing || isFocused) inset.toFloat() else 6f * density
+            clipOut(canvas, head - radius, 0f, head + radius, height.toFloat())
+            for (span in skipSpans) {
+                if (span.startMs < 0 || span.endMs >= length || span.startMs >= span.endMs) continue
+                val left = barLeft + barWidth * (span.startMs * invDuration)
+                val right = barLeft + barWidth * (span.endMs * invDuration)
+                jumpPaint.color = jumpColor
+                if (left < head) {
+                    jumpPaint.alpha = 155
+                    canvas.drawRect(left, middle - half, minOf(right, head), middle + half, jumpPaint)
+                    jumpPaint.alpha = 255
+                }
+                if (right > head) canvas.drawRect(maxOf(left, head), middle - half, right, middle + half, jumpPaint)
+            }
+        }
         canvas.restore()
+        // Fora dos recortes para a bolinha aparecer também sobre uma troca de capítulo.
+        jumpTargetMs?.let { target ->
+            val x = xOf(target)
+            jumpPaint.color = Color.BLACK
+            canvas.drawCircle(x, middle, 5.5f * density, jumpPaint)
+            jumpPaint.color = Color.WHITE
+            canvas.drawCircle(x, middle, 4f * density, jumpPaint)
+        }
     }
 
     private fun clipOut(canvas: Canvas, left: Float, top: Float, right: Float, bottom: Float) {
