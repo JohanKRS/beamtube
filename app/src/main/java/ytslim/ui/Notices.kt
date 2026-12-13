@@ -113,13 +113,14 @@ fun CoroutineScope.openChannelOf(video: Video, res: Resources, onOpenChannel: (C
 fun metaAfterChannel(info: String?, channelName: String?, published: String?): String? {
     val parts = Handles.parts(info)
     val channel = channelName?.let(Handles::clean)?.ifEmpty { null }
-    val normChannel = channel?.let(TopicRules::normalize)?.ifEmpty { null }
     val rest = parts.filterIndexed { index, part ->
         if (channel == null) return@filterIndexed true
         if (part.equals(channel, ignoreCase = true)) return@filterIndexed false
         // Colaboração na linha do YouTube ("3Blue1Brown and PolyaMath • 500K views"): o canal já
         // aparece na primeira linha do card, então o pedaço inicial sai da segunda.
         if (index == 0 && parts.size >= 2) {
+            // A primeira parte quase sempre é o nome exato, já resolvido acima.
+            val normChannel = TopicRules.normalize(channel).ifEmpty { null }
             val collab = if (normChannel != null) {
                 val normPart = TopicRules.normalize(part)
                 normPart == normChannel || normPart.startsWith("$normChannel ")

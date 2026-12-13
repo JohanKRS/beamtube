@@ -242,6 +242,34 @@ class EarlyRequestsTest {
     }
 
     @Test
+    fun leavingThePlayerCancelsItsPendingRequestEvenAfterTake() = runTest {
+        val released = CompletableDeferred<Unit>()
+        val early = EarlyRequests(
+            scope = backgroundScope,
+            now = { testScheduler.currentTime },
+            maxAgeMs = MAX_AGE_MS, kept = 3, dwellMs = DWELL_MS, pauseMs = PAUSE_MS,
+            usable = { _: String -> true },
+            request = { id, _ ->
+                try {
+                    if (id == "old") kotlinx.coroutines.awaitCancellation()
+                    id
+                } finally {
+                    if (id == "old") released.complete(Unit)
+                }
+            },
+        )
+        early.asked("old")
+        val loading = async { early.take("old") }
+        runCurrent()
+        assertTrue(loading.isActive)
+        loading.cancel()
+        runCurrent()
+        assertTrue(released.isCompleted)
+        early.asked("new")
+        assertEquals("new", early.take("new"))
+    }
+
+    @Test
     fun thePlayerWaitsForAGuessStillRunning() = runTest {
         val early = early()
         held["a"] = CompletableDeferred()

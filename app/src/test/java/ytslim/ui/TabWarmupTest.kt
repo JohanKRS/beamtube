@@ -5,6 +5,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -15,6 +18,33 @@ import ytslim.data.Video
  * miniaturas da primeira tela.
  */
 class TabWarmupTest {
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun crossingMusicOrSearchingDoesNotStartTheHistoryScan() = runTest {
+        val listeners = MutableStateFlow(0)
+        val results = MutableStateFlow<String?>(null)
+        val calls = mutableListOf<String>()
+        val waiter = launch {
+            awaitMusicHistory(listeners, results)
+            calls += "history"
+        }
+        listeners.value = 1
+        advanceTimeBy(200)
+        listeners.value = 0
+        advanceTimeBy(800)
+        assertEquals(emptyList<String>(), calls)
+        results.value = "search"
+        listeners.value = 1
+        advanceTimeBy(800)
+        assertEquals(emptyList<String>(), calls)
+        results.value = null
+        advanceTimeBy(349)
+        assertEquals(emptyList<String>(), calls)
+        advanceTimeBy(2)
+        assertEquals(listOf("history"), calls)
+        waiter.join()
+    }
+
     private fun video(id: String, thumbnail: String? = "https://x/$id.jpg") = Video(
         id = id, title = "Video $id", channelName = "Channel", channelId = "UC1", thumbnailUrl = thumbnail, info = null,
         published = "1 day ago", durationMs = 600_000, isLive = false, isUpcoming = false, isShorts = false,

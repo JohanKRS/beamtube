@@ -40,11 +40,12 @@ fun MetaLine(
             val only = ch ?: restMeasurable?.measure(loose)
             return@Layout layout(constraints.constrainWidth(only?.width ?: 0), constraints.constrainHeight(only?.height ?: 0)) { only?.place(0, 0) }
         }
-        if (!stacked) {
+        // O texto dos detalhes tem uma linha só. Medido com a largura da linha inteira, já
+        // serve nas duas posições. Se for truncado, não cabe ao lado do canal de todo modo.
+        val r = restMeasurable.measure(loose)
+        if (!stacked && ch.width + r.width < max) {
             val sep = separatorPart.first().measure(Constraints())
-            val restWidth = restMeasurable.maxIntrinsicWidth(Constraints.Infinity)
-            if (ch.width + sep.width + restWidth <= max) {
-                val r = restMeasurable.measure(loose.copy(maxWidth = (max - ch.width - sep.width).coerceAtLeast(0)))
+            if (ch.width + sep.width + r.width <= max) {
                 val height = maxOf(ch.height, r.height, sep.height)
                 return@Layout layout(constraints.constrainWidth(ch.width + sep.width + r.width), constraints.constrainHeight(height)) {
                     ch.place(0, (height - ch.height) / 2)
@@ -53,7 +54,6 @@ fun MetaLine(
                 }
             }
         }
-        val r = restMeasurable.measure(loose)
         val y = (ch.height + lineGap.roundToPx()).coerceAtLeast(0)
         layout(constraints.constrainWidth(maxOf(ch.width, r.width)), constraints.constrainHeight(maxOf(ch.height, y + r.height))) {
             ch.place(0, 0)

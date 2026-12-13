@@ -16,9 +16,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -31,10 +34,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import ytslim.data.AppScope
+import ytslim.AppVisibility
 import ytslim.data.Channel
 import ytslim.data.EngineWarmup
 import ytslim.data.FirstRun
@@ -51,6 +56,7 @@ import ytslim.player.PlaybackController
 import ytslim.player.PlayerActivity
 import ytslim.ui.mobile.MobileUi
 import ytslim.ui.tv.TvUi
+import ytslim.ui.tv.TvTabPreview
 
 /**
  * Raiz da interface. A navegação e os ViewModels são os mesmos na TV e no celular;
@@ -220,6 +226,7 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
                 // anterior, ela só lê um arquivo e prepara o próximo sorteio por trás. Uma aba de cada
                 // vez, e de cada lista só as miniaturas da primeira tela ([TabWarmup]).
                 val appContext = LocalContext.current.applicationContext
+                val tvWidth = if (ui === TvUi && !guest) TvUi.tabThumbnailWidth() else null
                 LaunchedEffect(Unit) {
                     // Rede HTTP/2 do player e consulta aos decodificadores de hardware não tocam na thread da tela:
                     // aquecem já no início, antes mesmo de as outras abas terminarem.
@@ -235,15 +242,25 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
                         if (savedRead.compareAndSet(false, true)) launch { SavedVideos.refresh() }
                         EngineWarmup.start(delayMs = EngineWarmup.AFTER_LISTS_MS)
                         // As miniaturas da primeira tela de cada lista, assim que ela abre por trás.
-                        fun warm(state: StateFlow<UiState<VideoListContent>>) = state.also {
-                            launch { TabWarmup.firstScreen(it).collect { urls -> Thumbnails.prefetch(appContext, urls) } }
+                        val preview = tvWidth?.let { TvTabPreview(appContext) }
+                        fun warm(which: HomeTab, state: StateFlow<UiState<VideoListContent>>) = state.also {
+                            launch {
+                                entry.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                                    TabWarmup.firstScreen(state).collectLatest { urls ->
+                                        Thumbnails.prefetch(appContext, urls)
+                                        if (preview != null && urls.isNotEmpty()) {
+                                            preview.observe(which, urls, snapshotFlow { tab to tvWidth.value })
+                                        }
+                                    }
+                                }
+                            }
                         }
                         // As Playlists por último: sem lista guardada, são as que esperam a rede.
                         TabWarmup.oneAtATime(
                             listOf(
-                                { warm(vms[RecommendedViewModel::class].state) },
-                                { warm(vms[ExploreViewModel::class].state) },
-                                { warm(vms[HistoryViewModel::class].state) },
+                                { warm(HomeTab.RECOMMENDED, vms[RecommendedViewModel::class].state) },
+                                { warm(HomeTab.EXPLORE, vms[ExploreViewModel::class].state) },
+                                { warm(HomeTab.HISTORY, vms[HistoryViewModel::class].state) },
                                 { vms[PlaylistsViewModel::class].state },
                             ),
                         )
@@ -269,7 +286,8 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
                 // O botão dos filtros da Explore, na moldura, e a fileira deles, na Explore (1.0.8).
                 val exploreFilters = remember { ExploreFilterBar() }
                 val session = LocalSession.current
-                CompositionLocalProvider(LocalExploreFilterBar provides exploreFilters) {
+                val visit by AppVisibility.tabVisit.collectAsStateWithLifecycle()
+                CompositionLocalProvider(LocalExploreFilterBar provides exploreFilters, LocalTabVisit provides visit) {
                     ui.Home(tab = tab, onTab = { tab = it }, onReload = reload) { current ->
                         // Com o processo vivo (trocar aba, girar a tela, mudar idioma), cada aba
                         // mantém a rolagem; se o Android matou o processo enquanto o app ficou fora,
@@ -280,7 +298,7 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
                                 HomeTab.SUBSCRIPTIONS -> ui.Feed(viewModel<FeedViewModel>(), onPlay = play, onOpenChannel = openChannel)
                                 HomeTab.RECOMMENDED -> ui.Recommended(viewModel<RecommendedViewModel>(), onPlay = play, onOpenChannel = openChannel)
                                 HomeTab.EXPLORE -> ui.Explore(viewModel<ExploreViewModel>(), onPlay = play, onOpenChannel = openChannel)
-                                HomeTab.MUSIC -> ui.Music(viewModel<MusicViewModel>(), onPlay = playRadio, onOpenChannel = openChannel)
+                                HomeTab.MUSIC -> ui.Music(viewModel { MusicViewModel(tv = ui === TvUi) }, onPlay = playRadio, onOpenChannel = openChannel)
                                 HomeTab.SEARCH -> ui.Search(
                                     vm = viewModel<SearchViewModel>(),
                                     onPlay = play,

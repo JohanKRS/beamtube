@@ -160,8 +160,10 @@ object TopicRules {
      * Dentro de cada página, os vídeos de tópicos preferidos sobem para o começo; a ordem do
      * YouTube se mantém entre eles. Uma página nova não mexe na ordem das que já estão na tela.
      */
-    fun recommend(pages: List<List<Video>>, filters: ContentFilters): List<Video> {
-        val seen = HashSet<String>()
+    fun recommend(pages: List<List<Video>>, filters: ContentFilters): List<Video> =
+        recommend(pages, filters, HashSet())
+
+    internal fun recommend(pages: List<List<Video>>, filters: ContentFilters, seen: MutableSet<String>): List<Video> {
         val excluded = filters.excludedIndex
         val preferredIdx = filters.preferredIndex
         val needText = !excluded.isEmpty || !preferredIdx.isEmpty
@@ -181,4 +183,33 @@ object TopicRules {
 
     /** Palavras-chave digitadas pelo usuário, separadas por vírgula. */
     fun parseKeywords(text: String): List<String> = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+}
+
+/**
+ * As Recomendações chegam em páginas imutáveis. Contar para pedir mais, mostrar a lista e
+ * preparar a próxima abertura usam a mesma seleção. Só refiltra o começo se as páginas ou
+ * os filtros mudarem. Uma instância por ViewModel, usada apenas em Dispatchers.Default.
+ */
+internal class RecommendedVideos {
+    private var previous: List<List<Video>> = emptyList()
+    private var previousFilters: ContentFilters? = null
+    private var videos: List<Video> = emptyList()
+    private val seen = HashSet<String>()
+
+    @Synchronized
+    fun shown(pages: List<List<Video>>, filters: ContentFilters): List<Video> {
+        val sameFilters = previousFilters == filters
+        if (sameFilters && pages === previous) return videos
+        val appended = sameFilters && previous.size <= pages.size && previous.indices.all { pages[it] === previous[it] }
+        if (!appended) {
+            seen.clear()
+            videos = TopicRules.recommend(pages, filters, seen)
+        } else if (previous.size < pages.size) {
+            val added = TopicRules.recommend(pages.subList(previous.size, pages.size), filters, seen)
+            if (added.isNotEmpty()) videos = videos + added
+        }
+        previous = pages
+        previousFilters = filters
+        return videos
+    }
 }

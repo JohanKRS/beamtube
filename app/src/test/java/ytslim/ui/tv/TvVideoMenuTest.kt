@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
@@ -38,12 +39,12 @@ class TvVideoMenuTest {
     private val played = mutableListOf<String>()
     private val related = mutableListOf<String>()
 
-    private fun open() {
+    private fun open(count: Int = 8) {
         compose.setContent {
             CompositionLocalProvider(LocalOpenRelated provides { related += it.id }) {
                 TvUi.Theme {
                     TvUi.VideoGrid(
-                        content = VideoListContent((1..8).map(::video), hasMore = false, loadingMore = false),
+                        content = VideoListContent((1..count).map(::video), hasMore = false, loadingMore = false),
                         emptyText = "",
                         onNearEnd = {},
                         onPlay = { played += it.id },
@@ -72,6 +73,35 @@ class TvVideoMenuTest {
         compose.mainClock.advanceTimeBy(OkHold.HOLD_MS + 100)
         compose.runOnUiThread { compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER)) }
         compose.waitForIdle()
+    }
+
+    @Test
+    fun scrollingDownAndBackPlaysOnlyTheFocusedVideo() {
+        open(count = 72)
+        fun press(code: Int) {
+            compose.runOnUiThread {
+                compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+                compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+            }
+            compose.waitForIdle()
+        }
+        // Começa no segundo card. Mantém a coluna ao atravessar várias telas nos dois sentidos.
+        fun checkColumn(card: Int) {
+            val focused = compose.onNode(isFocused()).fetchSemanticsNode()
+            val title = compose.onNodeWithText("Video v$card").fetchSemanticsNode()
+            assertEquals("coluna do vídeo $card", title.positionInRoot.x, focused.positionInRoot.x, 8f)
+        }
+        checkColumn(2)
+        repeat(7) {
+            press(KeyEvent.KEYCODE_DPAD_DOWN)
+            checkColumn(2 + 4 * (it + 1))
+        }
+        repeat(3) {
+            press(KeyEvent.KEYCODE_DPAD_UP)
+            checkColumn(30 - 4 * (it + 1))
+        }
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("v18"), played)
     }
 
     @Test

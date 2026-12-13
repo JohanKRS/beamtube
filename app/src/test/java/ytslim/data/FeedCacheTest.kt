@@ -48,6 +48,15 @@ class FeedCacheTest {
     }
 
     @Test
+    fun restoredCardsRebuildTheirKeyAndCopiesUseTheNewPlaylistIndex() = runBlocking {
+        FeedCache.saveFeed(listOf(timed("abc", 3)))
+        FeedCache.forget()
+        val card = FeedCache.read()!!.feed.single().video
+        assertEquals("abc0", card.rowKey)
+        assertEquals("abc9", card.copy(playlistIndex = 9).rowKey)
+    }
+
+    @Test
     fun anOldFeedOrSigningOutShowsNothing() = runBlocking {
         FeedCache.saveFeed(listOf(timed("a", 1)))
         val later = System.currentTimeMillis() + FeedCache.MAX_AGE_MS + 60_000

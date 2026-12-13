@@ -9,6 +9,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import coil3.Image
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -16,22 +19,27 @@ import coil3.decode.DecodeResult
 import coil3.decode.Decoder
 import coil3.fetch.SourceFetchResult
 import coil3.request.CachePolicy
-import coil3.request.Disposable
 import coil3.request.ImageRequest
 import coil3.request.Options
-import kotlinx.coroutines.FlowPreview
+import coil3.request.SuccessResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import ytslim.data.SearchItem
 import ytslim.data.Video
 
-/**
- * Miniaturas. O Coil já guarda as imagens na memória e no disco; aqui o app adianta o download
- * das miniaturas de cada página que chega, para elas aparecerem na hora ao rolar a lista.
- */
+/** Só os pedidos adiantados entram na fila. As imagens na tela vão direto para o Coil. */
 object Thumbnails {
     private const val MAX_REMEMBERED = 3000
-    private val requested = HashSet<String>()
+    private val downloaded = HashSet<String>()
+    private val slots = Semaphore(4)
 
     /** Imagem vazia devolvida pelo [DiskOnlyDecoder] (o prefetch não grava na memória, só no disco). */
     private object EmptyImage : Image {
@@ -53,81 +61,122 @@ object Thumbnails {
         }
     }
 
-    /** Baixa para o cache de disco (sem ocupar a memória) as miniaturas que ainda não foram pedidas. */
-    fun prefetch(context: Context, urls: List<String?>) {
-        enqueue(context, urls)
+    /** Primeira tela de uma aba carregada por trás. */
+    suspend fun prefetch(context: Context, urls: List<String>) = coroutineScope {
+        for (url in urls) if (url.isNotBlank()) launch { fetch(context, url) }
     }
 
-    internal fun enqueue(context: Context, urls: List<String?>): Map<String, Disposable> {
-        val fresh = synchronized(requested) {
-            if (requested.size > MAX_REMEMBERED) requested.clear()
-            urls.filterNotNull().filter { it.isNotBlank() && requested.add(it) }
-        }
-        if (fresh.isEmpty()) return emptyMap()
-        val loader = SingletonImageLoader.get(context)
-        val out = HashMap<String, Disposable>(fresh.size)
-        fresh.forEach { url ->
-            out[url] = loader.enqueue(
-                ImageRequest.Builder(context)
+    /** O limite é do app inteiro, inclusive durante o aquecimento das abas. Só lembra sucessos. */
+    internal suspend fun fetch(context: Context, url: String) {
+        if (known(url)) return
+        slots.withPermit {
+            if (known(url)) return
+            withContext(Dispatchers.IO) {
+                val request = ImageRequest.Builder(context)
                     .data(url)
                     .decoderFactory(DiskOnlyDecoder)
                     .memoryCachePolicy(CachePolicy.DISABLED)
-                    .listener(
-                        onCancel = { forget(url) },
-                        onError = { _, _ -> forget(url) },
-                    )
-                    .build(),
-            )
+                    .build()
+                if (SingletonImageLoader.get(context).execute(request) is SuccessResult) {
+                    synchronized(downloaded) {
+                        if (downloaded.size >= MAX_REMEMBERED) downloaded.clear()
+                        downloaded.add(url)
+                    }
+                }
+            }
         }
-        return out
     }
 
-    private fun forget(url: String) {
-        synchronized(requested) { requested.remove(url) }
-    }
+    private fun known(url: String) = synchronized(downloaded) { url in downloaded }
 }
+
+@Composable
+fun PrefetchThumbnails(videos: List<Video>, grid: LazyGridState, headerCount: Int = 0) =
+    PrefetchImages(videos, grid, headerCount) { it.thumbnailUrl }
+
+/** Um resultado de canal ou playlist também ocupa um índice na grade. */
+@Composable
+internal fun PrefetchSearchThumbnails(items: List<SearchItem>, grid: LazyGridState) =
+    PrefetchImages(items, grid, 0) { item ->
+        when (item) {
+            is SearchItem.VideoItem -> item.video.thumbnailUrl
+            is SearchItem.ChannelItem -> item.channel.thumbnailUrl
+            is SearchItem.PlaylistItem -> item.playlist.thumbnailUrl
+        }
+    }
+
+internal data class ThumbnailViewport<T>(val items: List<T>, val first: Int, val last: Int)
 
 /**
- * Adianta as miniaturas dos [AHEAD] vídeos logo depois dos que estão na tela, conforme a lista rola (a
- * tela vem primeiro). Antes, cada página que chegava adiantava a lista inteira: no Watch later, com as
- * páginas carregando à frente, eram centenas de miniaturas de uma vez, disputando a rede e o
- * processador com as que estavam na tela.
+ * Acompanha também a seta segurada na TV e a rolagem contínua no celular. A cada intervalo
+ * interessa só a posição mais recente. Um debounce sempre recomeçava e só baixava ao parar.
  */
-@OptIn(FlowPreview::class)
 @Composable
-fun PrefetchThumbnails(videos: List<Video>, grid: LazyGridState) {
+private fun <T> PrefetchImages(items: List<T>, grid: LazyGridState, headerCount: Int, url: (T) -> String?) {
     val context = LocalContext.current.applicationContext
-    val current by rememberUpdatedState(videos)
-    LaunchedEffect(grid) {
-        delay(400)
-        val active = HashMap<String, Disposable>()
-        try {
-            // O índice do último item na tela (cabeçalhos contam, mas a janela é folgada) e a lista atual.
-            snapshotFlow { (grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) to current }
-                .distinctUntilChanged()
-                .debounce(SCROLL_DEBOUNCE_MS)
-                .collect { (last, list) ->
-                    val from = (last + 1).coerceAtMost(list.size)
-                    val to = (from + AHEAD).coerceAtMost(list.size)
-                    val urls = ArrayList<String>(to - from)
-                    for (i in from until to) list[i].thumbnailUrl?.takeIf { it.isNotBlank() }?.let(urls::add)
-                    val wanted = urls.toHashSet()
-                    val it = active.entries.iterator()
-                    while (it.hasNext()) {
-                        val (url, job) = it.next()
-                        if (job.isDisposed || url !in wanted) {
-                            job.dispose()
-                            it.remove()
-                        }
-                    }
-                    active.putAll(Thumbnails.enqueue(context, urls))
-                }
-        } finally {
-            active.values.forEach(Disposable::dispose)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val current by rememberUpdatedState(items)
+    LaunchedEffect(grid, headerCount, lifecycle) {
+        // A tela de listas continua composta atrás do player. Ao abrir o vídeo libera a rede.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            delay(400)
+            val positions = snapshotFlow {
+                val visible = grid.layoutInfo.visibleItemsInfo
+                ThumbnailViewport(current, visible.firstOrNull()?.index ?: 0, visible.lastOrNull()?.index ?: -1)
+            }
+            followThumbnails(positions, headerCount, url) { Thumbnails.fetch(context, it) }
         }
     }
 }
 
-/** Quantas miniaturas adiantar além da tela: umas duas telas na TV e no tablet, mais no celular. */
+internal suspend fun <T> followThumbnails(
+    positions: Flow<ThumbnailViewport<T>>,
+    headerCount: Int,
+    url: (T) -> String?,
+    fetch: suspend (String) -> Unit,
+) = coroutineScope {
+    val active = HashMap<String, Job>()
+    var previous = -1
+    var backwards = false
+    positions.conflate().collect { (list, first, last) ->
+        if (first != previous) backwards = first < previous
+        previous = first
+        val window = thumbnailWindow(list.size, first, last, headerCount, backwards)
+        val wanted = LinkedHashSet<String>()
+        for (i in window.ahead) url(list[i])?.takeIf { it.isNotBlank() }?.let(wanted::add)
+        // A imagem que acabou de entrar na tela pode estar sendo baixada para o card
+        // pelo mesmo pedido do Coil. Não o interromper no momento em que ele mais conta.
+        val keep = HashSet(wanted)
+        for (i in window.visible) url(list[i])?.let(keep::add)
+        val iterator = active.entries.iterator()
+        while (iterator.hasNext()) {
+            val (key, job) = iterator.next()
+            if (key !in keep || job.isCancelled) {
+                job.cancel()
+                iterator.remove()
+            }
+        }
+        for (key in wanted) {
+            if (key !in active) active[key] = launch { fetch(key) }
+        }
+        delay(UPDATE_MS)
+    }
+}
+
+internal data class ThumbnailWindow(val visible: IntRange, val ahead: IntProgression)
+
+/** Índices dos dados, sem o cabeçalho e sem o rodapé da grade. O mais próximo vem primeiro. */
+internal fun thumbnailWindow(size: Int, first: Int, last: Int, headers: Int, backwards: Boolean): ThumbnailWindow {
+    if (last < first || size == 0) return ThumbnailWindow(IntRange.EMPTY, IntRange.EMPTY)
+    val start = (first - headers).coerceIn(0, size)
+    val end = (last + 1 - headers).coerceIn(start, size)
+    val ahead = if (backwards) {
+        start - 1 downTo maxOf(0, start - AHEAD)
+    } else {
+        end until minOf(size, end + AHEAD)
+    }
+    return ThumbnailWindow(start until end, ahead)
+}
+
 private const val AHEAD = 24
-private const val SCROLL_DEBOUNCE_MS = 150L
+private const val UPDATE_MS = 120L

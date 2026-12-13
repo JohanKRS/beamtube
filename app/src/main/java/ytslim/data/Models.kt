@@ -38,7 +38,10 @@ data class Video(
      * o app manda quando o canal está bloqueado ([ChannelFeedback]). Não é guardado no aparelho.
      */
     @Transient val notRecommend: NotRecommend? = null,
-)
+) {
+    /** Mesma chave nas grades e no arrastar. O mesmo vídeo pode aparecer duas vezes na playlist. */
+    @Transient val rowKey: String = id + playlistIndex
+}
 
 /**
  * O pedido "Don't recommend channel" de um card do Início. O cliente de TV manda o token no menu
@@ -76,17 +79,17 @@ sealed interface SearchItem {
 
     @Immutable
     data class VideoItem(val video: Video) : SearchItem {
-        override val key get() = "v:" + video.id
+        override val key = "v:" + video.id
     }
 
     @Immutable
     data class ChannelItem(val channel: Channel) : SearchItem {
-        override val key get() = "c:" + channel.id
+        override val key = "c:" + channel.id
     }
 
     @Immutable
     data class PlaylistItem(val playlist: Playlist) : SearchItem {
-        override val key get() = "p:" + playlist.browseId
+        override val key = "p:" + playlist.browseId
     }
 }
 
@@ -191,6 +194,10 @@ object Handles {
     /** "Veritasium • @veritasium" vira "Veritasium". Só com o @, o nome sem ele. */
     fun channelName(raw: String?): String? {
         if (raw.isNullOrEmpty()) return null
+        // O campo de autor normalmente já vem só com o nome.
+        if ('•' !in raw && '·' !in raw && '\u00A0' !in raw) {
+            return clean(raw).removePrefix("@").ifBlank { null }
+        }
         val parts = parts(raw)
         return parts.firstOrNull { !it.startsWith("@") } ?: parts.firstOrNull()?.removePrefix("@")?.ifBlank { null }
     }
@@ -239,9 +246,14 @@ object Handles {
      * - quando [info] não tem canal (página de canal), usa [author] (se não for selo ou detalhe).
      */
     fun resolveChannelName(author: String?, info: String?): String? {
-        val fromInfo = channelFromInfo(info)
         val fromAuthor = channelName(author)?.takeUnless { isNonTimeMeta(it) || isRelativeTime(it) }
-        if (fromAuthor == null) return fromInfo
+            ?: return channelFromInfo(info)
+        // O caso comum dos cards: o nome já resolvido pelo motor abre a linha de detalhes.
+        // Não separar e classificar o mesmo nome de novo. Exigir a palavra inteira (ex.: A e AB).
+        if (info != null && info.startsWith(fromAuthor, ignoreCase = true) &&
+            (info.length == fromAuthor.length || info[fromAuthor.length] == ' ')
+        ) return fromAuthor
+        val fromInfo = channelFromInfo(info)
         if (fromInfo == null) return fromAuthor
         if (fromAuthor.equals(fromInfo, ignoreCase = true) || fromInfo.startsWith("$fromAuthor ", ignoreCase = true)) {
             return fromAuthor

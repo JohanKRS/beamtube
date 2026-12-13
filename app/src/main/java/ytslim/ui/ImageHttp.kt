@@ -15,6 +15,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import ytslim.data.MediaImageClient
 import ytslim.data.awaitResponse
+import ytslim.isTv
 
 /**
  * As miniaturas e as fotos dos canais. Vêm pelo OkHttp que o motor já traz (o 3.12), que fala
@@ -24,8 +25,8 @@ import ytslim.data.awaitResponse
  * Dois pedidos da mesma imagem ao mesmo tempo (o adiantado de [Thumbnails] e o da tela) baixam uma
  * vez só.
  *
- * As imagens que chegam da rede ou do disco entram num esmaecer curto ([FADE_MS]); as que já estão na
- * memória (as adiantadas, ao voltar para uma tela) aparecem direto, sem animação.
+ * Na TV, mostrar cada miniatura assim que ficar pronta evita misturar as imagens de uma fileira
+ * inteira por vários quadros enquanto a lista rola. No toque, mantém o esmaecer curto ([FADE_MS]).
  */
 object ImageHttp {
     private const val FADE_MS = 120
@@ -40,7 +41,7 @@ object ImageHttp {
                 ),
             )
         }
-        .crossfade(FADE_MS)
+        .apply { if (!context.isTv()) crossfade(FADE_MS) }
         .build()
 }
 

@@ -2,6 +2,9 @@ package ytslim.ui.tv
 
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -22,7 +25,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import ytslim.data.Video
+import ytslim.VisibilityTracker
+import ytslim.data.FeedRules
+import ytslim.data.Playlist
 import ytslim.ui.HomeTab
+import ytslim.ui.LocalTabVisit
 import ytslim.ui.VideoListContent
 
 /**
@@ -51,28 +58,38 @@ class TvListTopTest {
 
     private var content by mutableStateOf(VideoListContent(old, hasMore = false, loadingMore = false))
     private var tab by mutableStateOf(HomeTab.SUBSCRIPTIONS)
+    private val visibility = VisibilityTracker()
 
     private fun open(sideMenu: Boolean = false, saveTabs: Boolean = false) {
         TvLayouts.select(if (sideMenu) TvLayout.SIDE_MENU else TvLayout.TOP_TABS)
+        visibility.started(0)
         compose.setContent {
-            TvUi.Theme {
-                val tabStates = rememberSaveableStateHolder()
-                TvUi.Home(tab, onTab = { tab = it }, onReload = {}) { current ->
-                    if (saveTabs) {
-                        tabStates.SaveableStateProvider(current.name) {
-                            if (current == HomeTab.SUBSCRIPTIONS) {
-                                TvUi.VideoGrid(content, "", {}, {}, null, takeFocus = false, onFocusTaken = {})
-                            } else {
-                                TvUi.VideoGrid(VideoListContent(fresh, hasMore = false, loadingMore = false), "", {}, {}, null, takeFocus = false, onFocusTaken = {})
-                            }
-                        }
-                    } else {
-                        TvUi.VideoGrid(content, "", {}, {}, null, takeFocus = false, onFocusTaken = {})
-                    }
-                }
+            val visit by visibility.tabVisit.collectAsState()
+            CompositionLocalProvider(LocalTabVisit provides visit) {
+                TvUi.Theme { Home(saveTabs) }
             }
         }
         compose.waitForIdle()
+    }
+
+    @Composable
+    private fun Home(saveTabs: Boolean) {
+        val tabStates = rememberSaveableStateHolder()
+        TvUi.Home(tab, onTab = { tab = it }, onReload = {}) { current ->
+            if (saveTabs) {
+                tabStates.SaveableStateProvider(current.name) {
+                    if (current == HomeTab.SUBSCRIPTIONS) {
+                        TvUi.VideoGrid(content, "", {}, {}, null, takeFocus = false, onFocusTaken = {})
+                    } else if (current == HomeTab.PLAYLISTS) {
+                        TvUi.PlaylistGrid(old.map { Playlist(it.id, null, null, it.title, null, null) }) {}
+                    } else {
+                        TvUi.VideoGrid(VideoListContent(fresh, hasMore = false, loadingMore = false), "", {}, {}, null, takeFocus = false, onFocusTaken = {})
+                    }
+                }
+            } else {
+                TvUi.VideoGrid(content, "", {}, {}, null, takeFocus = false, onFocusTaken = {})
+            }
+        }
     }
 
     /** O foco no primeiro card da grade, como quando a página abre. */
@@ -124,6 +141,61 @@ class TvListTopTest {
         compose.waitForIdle()
         compose.onNodeWithText("Video new1").assertIsDisplayed()
         assertFocusedCardIs("Video new1")
+    }
+
+    @Test
+    fun wakingTheTvResetsRecommendationsAndTabsThatWereOutOfView() {
+        open(saveTabs = true)
+        focusFirstCard()
+        press(KeyEvent.KEYCODE_DPAD_DOWN, times = 4)
+        press(KeyEvent.KEYCODE_BACK)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        check(tab == HomeTab.RECOMMENDED)
+        focusFirstCard()
+        press(KeyEvent.KEYCODE_DPAD_DOWN, times = 4)
+        assertFocusedCardIs("Video fresh17")
+        // A tela desligou sem parar a Activity e nenhum dado mudou.
+        visibility.screenOff()
+        visibility.screenOn()
+        compose.waitForIdle()
+        check(tab == HomeTab.RECOMMENDED)
+        compose.onNodeWithText("Video fresh1").assertIsDisplayed()
+        assertFocusedCardIs("Video fresh1")
+        press(KeyEvent.KEYCODE_BACK)
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Video old1").assertIsDisplayed()
+        assertFocusedCardIs("Video old1")
+    }
+
+    @Test
+    fun recommendationsKeepTheirPlaceOnShortTripsButResetAfterTenMinutes() {
+        tab = HomeTab.RECOMMENDED
+        open(saveTabs = true)
+        focusFirstCard()
+        press(KeyEvent.KEYCODE_DPAD_DOWN, times = 4)
+        visibility.stopped(0)
+        visibility.started(120_000)
+        compose.waitForIdle()
+        assertFocusedCardIs("Video fresh17")
+        visibility.stopped(150_000)
+        visibility.started(150_000 + FeedRules.AWAY_REFRESH_MS)
+        compose.waitForIdle()
+        assertFocusedCardIs("Video fresh1")
+    }
+
+    @Test
+    fun playlistGridAlsoReturnsToTheFirstCardAfterStandby() {
+        tab = HomeTab.PLAYLISTS
+        open(saveTabs = true)
+        focusFirstCard()
+        press(KeyEvent.KEYCODE_DPAD_DOWN, times = 4)
+        assertFocusedCardIs("Video old17")
+        visibility.screenOff()
+        visibility.screenOn()
+        compose.waitForIdle()
+        compose.onNodeWithText("Video old1").assertIsDisplayed()
+        assertFocusedCardIs("Video old1")
     }
 
     /**

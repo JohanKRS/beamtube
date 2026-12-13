@@ -98,8 +98,12 @@ class TabFocusTest {
         compose.waitForIdle()
         focusFirstCard()
         press(KeyEvent.KEYCODE_DPAD_UP)
+        fun tabCenters() = listOf("Subscriptions", "Recommended", "Explore", "Music", "Playlists", "History")
+            .map { compose.onNodeWithText(it).fetchSemanticsNode().boundsInRoot.center.x }
+        val centers = tabCenters()
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertEquals(HomeTab.RECOMMENDED, tab)
+        assertEquals(centers, tabCenters())
         // E descer e subir de novo volta para a aba nova.
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         press(KeyEvent.KEYCODE_DPAD_RIGHT, times = 3)

@@ -31,6 +31,7 @@ class VisibilityTrackerTest {
         tracker.stopped(1_200) // o início sai de vista
         assertNull(tracker.started(900_000)) // voltar: o início reaparece
         tracker.stopped(900_200) // o player fecha
+        assertEquals(0L, tracker.tabVisit.value)
         // O app nunca saiu da tela: a próxima volta conta a partir de quando ele sair de verdade.
         tracker.stopped(1_000_000)
         assertEquals(500_000L, tracker.started(1_500_000))
@@ -41,6 +42,7 @@ class VisibilityTrackerTest {
         tracker.started(0)
         tracker.stoppedForChange()
         assertNull(tracker.started(10))
+        assertEquals(0L, tracker.tabVisit.value)
     }
 
     @Test
@@ -57,5 +59,57 @@ class VisibilityTrackerTest {
         tracker.stopped(0)
         val away = tracker.started(2 * 60_000L)!!
         assertEquals(false, FeedRules.refreshesAfterAway(away))
+        assertEquals(0L, tracker.tabVisit.value)
+    }
+
+    @Test
+    fun everyLongReturnResetsTheTabsEvenWithNoNetwork() {
+        tracker.started(0)
+        tracker.stopped(100)
+        tracker.started(100 + FeedRules.AWAY_REFRESH_MS - 1)
+        assertEquals(0L, tracker.tabVisit.value)
+        repeat(2) { index ->
+            val now = (index + 2L) * FeedRules.AWAY_REFRESH_MS
+            tracker.stopped(now)
+            tracker.started(now + FeedRules.AWAY_REFRESH_MS)
+            assertEquals(index + 1L, tracker.tabVisit.value)
+        }
+    }
+
+    @Test
+    fun sleepingTvCanKeepTheActivityStarted() {
+        tracker.started(0)
+        tracker.screenOn()
+        assertEquals(0L, tracker.tabVisit.value)
+        tracker.screenOff()
+        tracker.screenOn()
+        tracker.screenOn()
+        assertEquals(1L, tracker.tabVisit.value)
+    }
+
+    @Test
+    fun wakingBeforeTheFirstActivityDoesNotHideTheNextLongReturn() {
+        tracker.screenOff()
+        tracker.screenOn()
+        tracker.started(0)
+        val firstVisit = tracker.tabVisit.value
+        tracker.stopped(100)
+        tracker.started(1_000_000)
+        assertEquals(firstVisit + 1, tracker.tabVisit.value)
+    }
+
+    @Test
+    fun wakingAndReturningInEitherOrderOnlyResetOnce() {
+        tracker.started(0)
+        tracker.stopped(100)
+        tracker.screenOff()
+        tracker.screenOn()
+        tracker.started(1_000_000)
+        assertEquals(1L, tracker.tabVisit.value)
+        tracker.screenOff()
+        tracker.stopped(1_001_000)
+        tracker.started(2_000_000)
+        tracker.screenOn()
+        assertEquals(2L, tracker.tabVisit.value)
     }
 }

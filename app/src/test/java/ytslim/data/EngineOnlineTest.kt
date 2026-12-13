@@ -1,8 +1,6 @@
 package ytslim.data
 
-import android.net.Uri
 import androidx.media3.common.C
-import androidx.media3.exoplayer.dash.manifest.DashManifestParser
 import androidx.test.core.app.ApplicationProvider
 import com.liskovsoft.mediaserviceinterfaces.data.SearchOptions
 import kotlinx.coroutines.async
@@ -180,7 +178,7 @@ class EngineOnlineTest {
                     println("[online]     storyboard: ${board?.let { "${it.cols}x${it.rows} a cada ${it.intervalMs} ms, ${it.url(0)}" } ?: "nenhum"}")
                     if (stream is Stream.DashManifest) {
                         manifests++
-                        val manifest = DashManifestParser().parse(Uri.EMPTY, stream.xml.inputStream())
+                        val manifest = stream.manifest
                         val sets = manifest.getPeriod(0).adaptationSets
                         val video = sets.filter { it.type == C.TRACK_TYPE_VIDEO }
                         val audioLanguages = sets.filter { it.type == C.TRACK_TYPE_AUDIO }

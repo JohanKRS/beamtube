@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -45,8 +46,9 @@ import ytslim.data.Video
  * cada vez, até [MusicShelf.LIMIT] clipes ou [MAX_PAGES] páginas, e o que é mais velho entra embaixo.
  */
 @OptIn(FlowPreview::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-class MusicViewModel private constructor(preset: Pair<Shelf, UiState<Results>?>?) : ViewModel() {
+class MusicViewModel private constructor(preset: Pair<Shelf, UiState<Results>?>?, private val tv: Boolean = false) : ViewModel() {
     constructor() : this(null)
+    internal constructor(tv: Boolean) : this(null, tv)
 
     /** Para as fotos de tela: a página já com [shelf] e [results], sem ler o Histórico. */
     internal constructor(shelf: Shelf, results: UiState<Results>?) : this(shelf to results)
@@ -131,6 +133,9 @@ class MusicViewModel private constructor(preset: Pair<Shelf, UiState<Results>?>?
     private suspend fun readHistory() {
         val saved = runCatching { ListCache.read(SCANNED) ?: ListCache.read(HISTORY) }.getOrNull()?.videos.orEmpty()
         account.value = saved
+        // Passar pela Music a caminho das Playlists não deve iniciar até oito páginas de rede.
+        // A lista local aparece de imediato. O coletor só existe enquanto a aba está na tela.
+        if (tv) awaitMusicHistory(_shelf.subscriptionCount, _results)
         var page = runCatching { LibraryRepository.history() }.getOrNull() ?: return
         val fresh = ArrayList<Video>()
         var pages = 1
@@ -144,6 +149,9 @@ class MusicViewModel private constructor(preset: Pair<Shelf, UiState<Results>?>?
             }
             account.value = combined
             if (!page.hasMore || pages >= MAX_PAGES || hasEnough) break
+            if (tv && (_shelf.subscriptionCount.value == 0 || _results.value != null)) {
+                awaitMusicHistory(_shelf.subscriptionCount, _results)
+            }
             page = runCatching { LibraryRepository.more(page) }.getOrNull() ?: break
             pages++
         }
@@ -270,4 +278,13 @@ class MusicViewModel private constructor(preset: Pair<Shelf, UiState<Results>?>?
         /** Páginas do Histórico da conta, no máximo, para achar os clipes. */
         const val MAX_PAGES = 8
     }
+}
+
+/** Espera só ao entrar na Music da TV ou voltar aos clipes, nunca entre páginas visíveis. */
+@OptIn(FlowPreview::class)
+internal suspend fun awaitMusicHistory(subscribers: StateFlow<Int>, results: StateFlow<*>) {
+    combine(subscribers, results) { count, search -> count > 0 && search == null }
+        .distinctUntilChanged()
+        .debounce { if (it) 350L else 0L }
+        .first { it }
 }

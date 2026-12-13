@@ -13,6 +13,15 @@ class HandlesTest {
     }
 
     @Test
+    fun aPlainAuthorMustMatchAWholeNameAndStillLosesDirectionMarks() {
+        assertEquals("ABC", Handles.resolveChannelName("AB", "ABC • 18K • 5 days ago"))
+        assertEquals("AB", Handles.resolveChannelName("AB", "ab and XYZ • 18K • 5 days ago"))
+        assertEquals("ABC", Handles.channelName("  \u200E@ABC\u200E  "))
+        assertNull(Handles.channelName(" \u200E "))
+        assertNull(Handles.resolveChannelName("4K", "4K • 3K views"))
+    }
+
+    @Test
     fun aHandleAloneLosesTheAt() {
         assertEquals("veritasium", Handles.channelName("@veritasium"))
         assertNull(Handles.channelName("@"))

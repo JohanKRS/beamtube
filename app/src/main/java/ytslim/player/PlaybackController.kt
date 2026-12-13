@@ -25,7 +25,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.exoplayer.dash.DashMediaSource
-import androidx.media3.exoplayer.dash.manifest.DashManifestParser
 import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.MergingMediaSource
@@ -38,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -358,6 +358,9 @@ class PlaybackController(
             val settingsDeferred = async { SettingsRepository.current() }
             val result = runCatching { PlaybackRepository.load(videoId) }
                 .getOrElse { PlaybackResult.Unplayable(it.message) }
+            // Trocar de vídeo ou fechar a tela não é falha de reprodução. Um erro da carga
+            // anterior poderia até pular mais um vídeo da sequência.
+            ensureActive()
             if (readyInMs < 0) readyInMs = SystemClock.elapsedRealtime() - requestedAt
             when (result) {
                 is PlaybackResult.Unplayable -> {
@@ -408,6 +411,26 @@ class PlaybackController(
         climbJob?.cancel()
         stutters = 0
         rebuffers = 0
+        val (source, hasCaption) = withContext(Dispatchers.IO) { prepareSource(result, settings) }
+        val captionsOn = hasCaption && settings.captionsOn
+        // Cada vídeo começa com as regras padrão: o que o usuário mudar vale só para o atual.
+        player.trackSelectionParameters = TrackRules.defaults(
+            player.trackSelectionParameters,
+            originalAudioLabel = result.info.originalAudioLabel,
+            captionsOn = captionsOn,
+        )
+        player.setMediaSource(source, startPositionMs)
+        player.prepare()
+        if (preparedInMs < 0) preparedInMs = SystemClock.elapsedRealtime() - requestedAt
+        // Daqui em diante, o próprio player segura o processador enquanto toca.
+        letSleep()
+        _controls.update { it.copy(captionsAvailable = hasCaption, captionsOn = captionsOn) }
+        _state.value = State.Playing(result.info)
+        if (!result.info.isLive) prefetchNextNearEnd()
+    }
+
+    /** Escolhe a legenda e monta as fontes fora da thread da tela. O DASH já vem lido. */
+    private fun prepareSource(result: PlaybackResult.Ready, settings: ytslim.data.Settings): Pair<MediaSource, Boolean> {
         val options = if (result.info.isLive) emptyList() else SubtitleRules.options(
             captions = result.info.captions,
             // O idioma do app (Settings > Language, que troca o padrão do Java) ou o do aparelho.
@@ -418,7 +441,6 @@ class PlaybackController(
         // junto mesmo desligada: ligar pelo botão é na hora.
         val option = SubtitleRules.choose(options, settings.captionLanguage)
         val caption = option?.caption
-        val captionsOn = caption != null && settings.captionsOn
         // As faixas que o vídeo tem (h: feita por pessoa, a: automática), para conferir pelo ADB.
         val tracks = result.info.captions.filterNot { it.translated }.joinToString { "${if (it.auto) "a" else "h"}:${it.language}" }
         Log.i(
@@ -426,24 +448,9 @@ class PlaybackController(
             "captions: ${option?.let { it.language + if (caption?.translated == true) " (translated)" else "" } ?: "none"}, " +
                 "wanted ${settings.captionLanguage}, client ${result.info.clientName}, tracks [$tracks]",
         )
-        // Cada vídeo começa com as regras padrão: o que o usuário mudar vale só para o atual.
-        player.trackSelectionParameters = TrackRules.defaults(
-            player.trackSelectionParameters,
-            originalAudioLabel = result.info.originalAudioLabel,
-            captionsOn = captionsOn,
-        )
         // Se for uma tradução automática e ela não vier (o YouTube tem recusado com 429), a legenda de verdade.
         val fallbacks = option?.let { SubtitleRules.fallbacks(it, options, result.info.captions) }.orEmpty()
-        // Monta o HttpEngine e lê o manifesto DASH fora da thread da tela.
-        val source = withContext(Dispatchers.IO) { buildSource(result, caption, fallbacks) }
-        player.setMediaSource(source, startPositionMs)
-        player.prepare()
-        if (preparedInMs < 0) preparedInMs = SystemClock.elapsedRealtime() - requestedAt
-        // Daqui em diante, o próprio player segura o processador enquanto toca.
-        letSleep()
-        _controls.update { it.copy(captionsAvailable = caption != null, captionsOn = captionsOn) }
-        _state.value = State.Playing(result.info)
-        if (!result.info.isLive) prefetchNextNearEnd()
+        return buildSource(result, caption, fallbacks) to (caption != null)
     }
 
     /** Quantas faixas de legenda o player tem e qual tocou (deve haver uma só, a escolhida), para o ADB. */
@@ -486,10 +493,7 @@ class PlaybackController(
         val http: DataSource.Factory = MediaHttp.factory(app, result.userAgent)
         val item = MediaItem.Builder().setMediaId(result.info.videoId).build()
         val main = when (val stream = result.stream) {
-            is Stream.DashManifest -> {
-                val manifest = DashManifestParser().parse(Uri.EMPTY, stream.xml.inputStream())
-                DashMediaSource.Factory(http).createMediaSource(manifest, item)
-            }
+            is Stream.DashManifest -> DashMediaSource.Factory(http).createMediaSource(stream.manifest, item)
             is Stream.DashUrl -> DashMediaSource.Factory(http)
                 .createMediaSource(item.buildUpon().setUri(stream.url).build())
             is Stream.HlsUrl -> HlsMediaSource.Factory(http)

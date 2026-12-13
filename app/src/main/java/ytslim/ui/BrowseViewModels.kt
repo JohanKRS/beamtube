@@ -34,6 +34,7 @@ import ytslim.data.FeedRepository
 import ytslim.data.LibraryRepository
 import ytslim.data.ListCache
 import ytslim.data.RecentSearches
+import ytslim.data.RecommendedVideos
 import ytslim.data.Users
 import ytslim.data.Channel
 import ytslim.data.Playlist
@@ -85,12 +86,14 @@ class RecommendedViewModel : ViewModel(), Refreshable {
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, ContentFilters())
 
+    private val recommendations = RecommendedVideos()
+
     // Os filtros olham o título de cada vídeo: fora da thread da tela, para a rolagem não engasgar.
     val state: StateFlow<UiState<VideoListContent>> = combine(raw, filters, ::content)
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, UiState.Loading)
 
-    private fun shown(pages: List<List<Video>>, filters: ContentFilters): List<Video> = TopicRules.recommend(pages, filters)
+    private fun shown(pages: List<List<Video>>, filters: ContentFilters): List<Video> = recommendations.shown(pages, filters)
 
     private fun content(raw: Raw, filters: ContentFilters): UiState<VideoListContent> = when (raw) {
         Raw.Loading -> UiState.Loading

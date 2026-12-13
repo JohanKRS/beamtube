@@ -1,5 +1,7 @@
 package ytslim.ui.tv
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.outlined.Search
@@ -18,22 +21,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.graphics.Color
-import androidx.tv.material3.ClickableSurfaceColors
 import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.ClickableSurfaceShape
 import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Surface
@@ -111,15 +119,13 @@ internal object TvKeyboard {
         keyHeight: Dp = 34.dp,
         gap: Dp = 4.dp,
     ) {
-        val shape = ClickableSurfaceDefaults.shape(KeyShape)
-        val colors = keyColors()
         Column(modifier, verticalArrangement = Arrangement.spacedBy(gap)) {
             rows.forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                     row.forEach { cap ->
                         val width = keyWidth * cap.span + gap * (cap.span - 1f)
                         val click = remember(cap, onKey) { { onKey(cap) } }
-                        Key(cap, shape, colors, Modifier.width(width).height(keyHeight), click)
+                        Key(cap, Modifier.width(width).height(keyHeight), click)
                     }
                 }
             }
@@ -129,8 +135,6 @@ internal object TvKeyboard {
     @Composable
     private fun Key(
         cap: Cap,
-        shape: ClickableSurfaceShape,
-        colors: ClickableSurfaceColors,
         modifier: Modifier,
         onClick: () -> Unit,
     ) {
@@ -140,37 +144,36 @@ internal object TvKeyboard {
             Action.CLEAR -> stringResource(R.string.keyboard_clear)
             null -> null
         }
-        // Como os filtros e os outros botões da TV: cinza um pouco mais claro que o fundo, e creme no
-        // foco, sem crescer (as teclas ficam coladas).
-        Surface(
-            onClick = onClick,
-            modifier = if (label != null) modifier.semantics { contentDescription = label } else modifier,
-            shape = shape,
-            colors = colors,
-            scale = NoScale,
-        ) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                when (cap.action) {
-                    null -> Text(cap.text.orEmpty(), style = MaterialTheme.typography.titleMedium)
-                    Action.SPACE -> KeyIcon(Icons.Outlined.SpaceBar)
-                    Action.DELETE -> KeyIcon(Icons.AutoMirrored.Outlined.Backspace)
-                    Action.CLEAR -> Text(label.orEmpty(), style = MaterialTheme.typography.labelMedium)
+        // 39 teclas na abertura da Busca e da Music. Só mudam duas cores, sem escala, sombra
+        // ou observadores de interações. O clickable mantém o OK, o toque e a acessibilidade.
+        var focused by remember { mutableStateOf(false) }
+        var pressed by remember { mutableStateOf(false) }
+        val ink = if (focused) Look.Ground else Look.Text
+        val background = if (pressed) Look.Sub else if (focused) Look.Text else Look.Surface
+        val key = if (label != null) modifier.semantics { contentDescription = label } else modifier
+        Box(
+            key.background(background, KeyShape)
+                .onFocusChanged {
+                    focused = it.isFocused
+                    if (!focused) pressed = false
                 }
+                .onPreviewKeyEvent {
+                    if (it.nativeKeyEvent.keyCode in OkKeys) pressed = it.type == KeyEventType.KeyDown
+                    false
+                }
+                .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            when (cap.action) {
+                null -> BasicText(cap.text.orEmpty(), style = MaterialTheme.typography.titleMedium, color = { ink })
+                Action.SPACE -> KeyIcon(Icons.Outlined.SpaceBar, ink)
+                Action.DELETE -> KeyIcon(Icons.AutoMirrored.Outlined.Backspace, ink)
+                Action.CLEAR -> BasicText(label.orEmpty(), style = MaterialTheme.typography.labelMedium, color = { ink })
             }
         }
     }
 
     private val NoScale = ClickableSurfaceDefaults.scale(focusedScale = 1f)
-
-    @Composable
-    private fun keyColors() = ClickableSurfaceDefaults.colors(
-        containerColor = Look.Surface,
-        contentColor = Look.Text,
-        focusedContainerColor = Look.Text,
-        focusedContentColor = Look.Ground,
-        pressedContainerColor = Look.Sub,
-        pressedContentColor = Look.Ground,
-    )
 
     /**
      * Uma sugestão embaixo do teclado: uma linha baixa (as do menu, de 44 dp, não cabiam quatro), com
@@ -201,7 +204,7 @@ internal object TvKeyboard {
     }
 
     @Composable
-    private fun KeyIcon(icon: ImageVector) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+    private fun KeyIcon(icon: ImageVector, color: Color) {
+        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
     }
 }

@@ -126,8 +126,8 @@ class SignInViewModel : ViewModel() {
  * Uma lista de vídeos na tela, com paginação.
  *
  * @param cached a lista guardada no aparelho ([ListCache]), na tela até a da conta chegar.
- * @param jumpToTop muda quando a lista deve voltar ao começo (as Inscrições atualizadas sozinhas
- * depois de o app ficar um tempo fora): a grade sobe até o primeiro vídeo.
+ * @param jumpToTop muda quando o conteúdo exige voltar ao começo (por exemplo, ao retirar as
+ * fileiras antigas das Recomendações). A volta ao app é tratada à parte por [ListTop].
  */
 @Immutable
 data class VideoListContent(
@@ -149,14 +149,12 @@ class FeedViewModel : ViewModel(), Refreshable {
         data class Error(val message: String) : Raw
         /**
          * [cached]: o feed guardado no aparelho ([FeedCache]), na tela até o novo chegar.
-         * [jump]: o [VideoListContent.jumpToTop] desta lista.
          */
         data class Loaded(
             val feed: List<Timed>,
             val lastPage: VideoPage,
             val loadingMore: Boolean,
             val cached: Boolean = false,
-            val jump: Int = 0,
         ) : Raw
     }
 
@@ -185,15 +183,13 @@ class FeedViewModel : ViewModel(), Refreshable {
             val keepExtra = { t: Timed -> keep(t) && !TopicRules.isExcluded(t.video, prefs.filters) }
             val complete = !raw.lastPage.hasMore && !raw.cached
             val videos = FeedMerge.merge(raw.feed.filter(keep), extras.filter(keepExtra), feedComplete = complete)
-            UiState.Ready(VideoListContent(videos, raw.lastPage.hasMore, raw.loadingMore, jumpToTop = raw.jump))
+            UiState.Ready(VideoListContent(videos, raw.lastPage.hasMore, raw.loadingMore))
         }
     }
 
     private var loadJob: Job? = null
     private var extrasJob: Job? = null
 
-    /** Quantas vezes a lista voltou ao começo sozinha ([Raw.Loaded.jump]). */
-    private var jumps = 0
     private val _refreshing = MutableStateFlow(false)
     override val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
 
@@ -222,8 +218,8 @@ class FeedViewModel : ViewModel(), Refreshable {
     override fun refresh() = load(quiet = raw.value is Raw.Loaded)
 
     /**
-     * @param afterAway a volta depois de um tempo fora: a lista nova sobe ao começo, e a leitura
-     * tenta de novo algumas vezes (a TV recém-ligada leva uns segundos para voltar ao Wi-Fi).
+     * @param afterAway tenta de novo se o Wi-Fi ainda não voltou. O [ListTop] já levou a aba
+     * ao começo. Se a pessoa desceu durante a espera, a resposta não deve puxá-la de novo.
      */
     private fun load(quiet: Boolean, afterAway: Boolean = false) {
         loadJob?.cancel()
@@ -236,8 +232,7 @@ class FeedViewModel : ViewModel(), Refreshable {
                 { page ->
                     val feed = withContext(Dispatchers.Default) { FeedMerge.estimate(page.videos, System.currentTimeMillis()) }
                     AppScope.launch { FeedCache.saveFeed(feed) }
-                    if (afterAway) jumps++
-                    Raw.Loaded(feed, page, loadingMore = false, jump = jumps)
+                    Raw.Loaded(feed, page, loadingMore = false)
                 },
                 // Sem rede, a lista que está na tela (a guardada, ou a de antes do puxar) fica.
                 { if (quiet) raw.value else Raw.Error(it.toMessage()) },
@@ -279,7 +274,7 @@ class FeedViewModel : ViewModel(), Refreshable {
                 val startAt = loaded.feed.lastOrNull()?.atMs ?: System.currentTimeMillis()
                 FeedMerge.estimate(next?.videos.orEmpty().filter { known.add(it.id) }, System.currentTimeMillis(), startAt)
             }
-            raw.value = Raw.Loaded(loaded.feed + added, next ?: VideoPage(emptyList(), null), loadingMore = false, jump = loaded.jump)
+            raw.value = Raw.Loaded(loaded.feed + added, next ?: VideoPage(emptyList(), null), loadingMore = false)
             fillScreen()
         }
     }

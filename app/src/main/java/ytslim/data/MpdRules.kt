@@ -1,21 +1,26 @@
 package ytslim.data
 
-/** Ajustes no MPD que o motor monta para os vídeos normais. */
-internal object MpdRules {
-    private val CAPTION_SET = Regex(
-        """<AdaptationSet\b[^>]*\bmimeType="text/[^"]*"[^>]*>.*?</AdaptationSet>\s*""",
-        RegexOption.DOT_MATCHES_ALL,
-    )
+import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.dash.manifest.DashManifest
+import androidx.media3.exoplayer.dash.manifest.DashManifestParser
+import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo
+import com.liskovsoft.mediaserviceinterfaces.data.MediaSubtitle
+import com.liskovsoft.youtubeapi.formatbuilders.mpdbuilder.YouTubeMPDBuilder
 
+/** O mesmo gerador de createMpdStream do motor, só com áudio e vídeo. */
+@OptIn(UnstableApi::class)
+internal object MpdRules {
     /**
-     * Tira as legendas do MPD (1.0.12). O motor põe nele uma faixa para cada legenda do vídeo e para
-     * cada tradução automática do YouTube (passam de cem), cada uma com a URL inteira. O player não usa
-     * nenhuma: a legenda vai à parte, só a do idioma escolhido ([SubtitleRules]). Sem elas o MPD fica
-     * bem menor, e a única legenda que o player vê é a escolhida.
+     * O player carrega a legenda escolhida à parte. Montar no XML mais de cem traduções, cada uma
+     * com a URL inteira, para depois removê-las com regex, atrasava o primeiro quadro. Só o gerador
+     * vê a lista vazia. A seleção de idioma e as alternativas continuam com a lista original.
      */
-    fun withoutCaptions(xml: ByteArray): ByteArray {
-        val text = xml.toString(Charsets.UTF_8)
-        val stripped = CAPTION_SET.replace(text, "")
-        return if (stripped.length == text.length) xml else stripped.toByteArray(Charsets.UTF_8)
+    fun parse(info: MediaItemFormatInfo): DashManifest? {
+        val tracks = object : MediaItemFormatInfo by info {
+            override fun getSubtitles(): List<MediaSubtitle> = emptyList()
+        }
+        return YouTubeMPDBuilder.from(tracks).build()?.use { DashManifestParser().parse(Uri.EMPTY, it) }
     }
 }
