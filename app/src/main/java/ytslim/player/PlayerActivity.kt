@@ -1607,6 +1607,9 @@ class PlayerActivity : ComponentActivity() {
      */
     @SuppressLint("ClickableViewAccessibility")
     private fun bindTouchGestures() {
+        // O segundo toque já executou o avanço ou retrocesso no DOWN. Não pode contar
+        // como o começo de uma aceleração, mesmo se o dedo demorar para sair.
+        var doubleTap = false
         val detector = GestureDetector(
             this,
             object : GestureDetector.SimpleOnGestureListener() {
@@ -1616,7 +1619,7 @@ class PlayerActivity : ComponentActivity() {
 
                 override fun onLongPress(e: MotionEvent) {
                     val player = screenPlayer
-                    if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || floating || !player.isPlaying ||
+                    if (doubleTap || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || floating || !player.isPlaying ||
                         !player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH) || player.isCurrentMediaItemLive || player.isPlayingAd
                     ) return
                     dismissJump()
@@ -1626,6 +1629,8 @@ class PlayerActivity : ComponentActivity() {
                 }
 
                 override fun onDoubleTap(e: MotionEvent): Boolean {
+                    doubleTap = true
+                    endHold(suggest = false)
                     when (val zone = TouchRules.zone(e.x, playerView.width)) {
                         TouchRules.Zone.PLAY_PAUSE -> togglePlay()
                         else -> seek(zone)
@@ -1652,6 +1657,7 @@ class PlayerActivity : ComponentActivity() {
                 return@setOnTouchListener true
             }
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                doubleTap = false
                 val zone = TouchRules.zone(event.x, playerView.width)
                 streakTap = zone != TouchRules.Zone.PLAY_PAUSE && zone == streakZone && SystemClock.uptimeMillis() < streakUntil
             }
@@ -2010,6 +2016,7 @@ class PlayerActivity : ComponentActivity() {
         seekBadge.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
         val params = seekBadge.layoutParams as FrameLayout.LayoutParams
         params.gravity = gravity
+        params.topMargin = if (gravity and Gravity.VERTICAL_GRAVITY_MASK == Gravity.TOP) dp(24) else 0
         val side = (playerView.width * 0.12f).toInt()
         params.marginStart = side
         params.marginEnd = side

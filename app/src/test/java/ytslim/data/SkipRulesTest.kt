@@ -65,6 +65,7 @@ class SkipRulesTest {
         assertNull(SkipRules.suggestion(spans, 100_000, 90_000, 600_000))
         assertNull(SkipRules.suggestion(spans, 150_000, 160_000, 600_000))
         assertEquals(160_000L, SkipRules.suggestion(spans, 145_000, 155_000, 600_000))
+        assertEquals(emptyList<SkipRules.Span>(), SkipRules.spans(sponsored + HeatSegment(852_000, 8_520, Float.NaN)))
     }
 
     @Test

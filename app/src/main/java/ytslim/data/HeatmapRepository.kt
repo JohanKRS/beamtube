@@ -80,7 +80,7 @@ object HeatmapRepository {
             HeatSegment(
                 startMs = m.startMillis?.longOrNull ?: return@mapNotNull null,
                 durationMs = m.durationMillis?.longOrNull ?: 0,
-                intensity = m.intensityScoreNormalized?.floatOrNull ?: 0f,
+                intensity = m.intensityScoreNormalized?.floatOrNull ?: return emptyList(),
             )
         }.sortedBy { it.startMs }
     }

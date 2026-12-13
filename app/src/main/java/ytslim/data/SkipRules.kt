@@ -56,7 +56,8 @@ object SkipRules {
 
     /** Os vales: de onde a audiência despenca até onde ela volta à mediana. */
     fun spans(segments: List<HeatSegment>): List<Span> {
-        if (segments.size < 5) return emptyList()
+        // Sem uma intensidade válida até um único ponto poderia prender a busca do fim do vale.
+        if (segments.size < 5 || segments.any { it.intensity !in 0f..1f || it.startMs < 0 }) return emptyList()
         val median = median(segments)
         if (median <= 0f) return emptyList()
         val low = median * VALLEY
