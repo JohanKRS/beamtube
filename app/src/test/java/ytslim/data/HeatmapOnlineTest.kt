@@ -16,7 +16,7 @@ class HeatmapOnlineTest {
         println("[online] heatmap: ${segments.size} trechos")
         assertEquals(100, segments.size)
         assertTrue(segments.all { it.intensity in 0f..1f })
-        println("[online] trechos que o avanço pula: ${SkipRules.valleys(segments)}")
+        println("[online] trechos sugeridos: ${SkipRules.spans(segments).map { it.startMs to it.endMs }}")
         println("[online] capítulos: ${markers.chapters}")
         assertTrue(markers.chapters.size >= 2)
     }

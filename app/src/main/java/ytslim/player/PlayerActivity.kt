@@ -91,6 +91,7 @@ import ytslim.data.Published
 import ytslim.data.Rating
 import ytslim.data.SettingsRepository
 import ytslim.data.ShelfVideos
+import ytslim.data.SkipRules
 import ytslim.data.Storyboard
 import ytslim.data.UpNext
 import ytslim.data.Video
@@ -144,6 +145,8 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var captionsView: SubtitleView
     private lateinit var captionLift: CaptionLift
     private lateinit var seekBadge: TextView
+    private var jumpButton: View? = null
+    private val hideJump = Runnable { dismissJump() }
     private lateinit var sleepPanel: View
     private lateinit var qualityButton: TextView
     private lateinit var liveButton: TextView
@@ -167,6 +170,7 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var previewImage: ImageView
     private lateinit var previewChapter: TextView
     private lateinit var previewTime: TextView
+    private lateinit var previewJump: TextView
     private var endScreen: EndScreen? = null
     private var exoControllerView: View? = null
     private var exoContentFrame: View? = null
@@ -230,8 +234,6 @@ class PlayerActivity : ComponentActivity() {
     /** As resoluções que o painel de qualidade mostra agora. */
     private var qualityHeights: List<Int> = emptyList()
 
-    /** Os trechos que o avanço pula inteiros, marcados agora na barra de tempo. */
-    private var shownSkipSpots: List<Long> = emptyList()
     private var showingLive = false
     private var showingAtLive: Boolean? = null
     private val liveTicking = MutableStateFlow(false)
@@ -305,6 +307,7 @@ class PlayerActivity : ComponentActivity() {
     private var streakUntil = 0L
     private var streakSeconds = 0
     private var streakTap = false
+    private var speedBeforeHold: Float? = null
 
     private val closePanelOnBack = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() = closePanel()
@@ -488,6 +491,7 @@ class PlayerActivity : ComponentActivity() {
         val state = controller.state.value
         val video = controller.videoId
         if (video != null && video != loadingVideo && state !is PlaybackController.State.Failed) {
+            clearJump()
             loadingVideo = video
             loading.start(controller.thumbnailHint ?: NowPlaying.artworkUrl(video))
             return
@@ -559,16 +563,21 @@ class PlayerActivity : ComponentActivity() {
             likeButton.setActive(page.rating == Rating.LIKED)
             dislikeButton.setActive(page.rating == Rating.DISLIKED)
         }
-        if (controls.skipSpots != shownSkipSpots) {
-            shownSkipSpots = controls.skipSpots
-            playerView.setExtraAdGroupMarkers(controls.skipSpots.toLongArray(), BooleanArray(controls.skipSpots.size))
-        }
+        renderSkipSpans(controls)
         if (controls.chapters != chapters) {
             chapters = controls.chapters
             timeBar.setChapters(chapters.map { it.startMs })
             showChapter(controller.player.currentPosition)
         }
         renderCaptions(controls)
+    }
+
+    private fun renderSkipSpans(controls: PlaybackController.Controls) {
+        val spans = if (showingLive || PlayQueue.isRadio) emptyList() else controls.skipSpans
+        if (timeBar.skipSpans != spans) {
+            dismissJump()
+            timeBar.skipSpans = spans
+        }
     }
 
     /**
@@ -611,6 +620,7 @@ class PlayerActivity : ComponentActivity() {
                     setSlim(false)
                 }
                 captionLift.setOpen(visibility == View.VISIBLE)
+                positionJumpButton()
                 hideControlsOnBack.isEnabled = !touch && visibility == View.VISIBLE
             },
         )
@@ -673,6 +683,7 @@ class PlayerActivity : ComponentActivity() {
         val live = player.isCurrentMediaItemLive
         if (live != showingLive) {
             showingLive = live
+            renderSkipSpans(controller.controls.value)
             showingAtLive = null
             positionView.visibility = if (live) View.GONE else View.VISIBLE
             durationView.visibility = if (live) View.GONE else View.VISIBLE
@@ -831,6 +842,7 @@ class PlayerActivity : ComponentActivity() {
 
     /** Abre [panel] (fechando o outro) ou fecha, se ele já estiver aberto. */
     private fun togglePanel(panel: View) {
+        dismissJump()
         if (openPanel == panel) return closePanel()
         closePanel(focusButton = false)
         if (panel == sleepPanel) renderSleep()
@@ -925,6 +937,7 @@ class PlayerActivity : ComponentActivity() {
             return
         }
         if (endHandled) return
+        clearJump()
         endHandled = true
         if (!turnOffWhenDone || !canTurnOff) return afterEnd()
         if (!ScreenOffService.enabled) {
@@ -1039,14 +1052,6 @@ class PlayerActivity : ComponentActivity() {
             if (event.keyCode != KeyEvent.KEYCODE_BACK) wantShelf()
             if (tvKey(event)) return true
         }
-        // A tecla de avançar do controle remoto também pula o trecho (sem ele, o PlayerView avança 10 s).
-        if (event.keyCode == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
-            ::controller.isInitialized
-        ) {
-            val player = controller.player
-            val from = player.currentPosition
-            if (jumpAhead(from, from + player.seekForwardIncrement)) return true
-        }
         return super.dispatchKeyEvent(event)
     }
 
@@ -1068,6 +1073,24 @@ class PlayerActivity : ComponentActivity() {
         val key = event.keyCode
         val first = event.repeatCount == 0
         val shelf = shelf
+        // A tecla dedicada de avanço também pode escolher a bolinha, sem efetivar um pulo
+        // enquanto a prévia aguarda OK. Fora dos trechos, o Media3 mantém o avanço habitual.
+        if (key == KeyEvent.KEYCODE_MEDIA_FAST_FORWARD && openPanel == null && shelf?.open != true && timeBar.isEnabled) {
+            val from = screenPlayer.currentPosition
+            if (timeBar.keyScrubbing || first && jumpTarget(from, from + TouchRules.SEEK_STEP_MS) != null) {
+                if (!playerView.isControllerFullyVisible) setSlim(true)
+                playerView.showController()
+                if (timeBar.requestFocus()) return timeBar.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, event)
+                setSlim(false)
+            }
+        }
+        // Um OK mantido não pode confirmar e depois pausar na primeira repetição.
+        if (timeBar.keyScrubbing && timeBar.isFocused &&
+            (key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER || key == KeyEvent.KEYCODE_NUMPAD_ENTER)
+        ) {
+            swallowedKey = key
+            return timeBar.onKeyDown(key, event)
+        }
         return when {
             shelf != null && shelf.open -> shelfKey(shelf, key, first)
             openPanel != null -> panelKey(key) || (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT) && openKey(key, first)
@@ -1416,7 +1439,12 @@ class PlayerActivity : ComponentActivity() {
 
         override fun onRenderedFirstFrame() = loading.firstFrame()
 
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) dismissJump()
+        }
+
         override fun onEvents(player: Player, events: Player.Events) {
+            if (events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION)) clearJump()
             if (events.containsAny(Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_VIDEO_SIZE_CHANGED)) {
                 updateMiniPlayer()
             }
@@ -1461,6 +1489,7 @@ class PlayerActivity : ComponentActivity() {
         floating = on
         if (on) {
             floatingPlayer = WeakReference(this)
+            clearJump()
             closePanel(focusButton = false)
             seekBadge.animate().cancel()
             seekBadge.visibility = View.GONE
@@ -1574,11 +1603,14 @@ class PlayerActivity : ComponentActivity() {
      * Toques no vídeo ([TouchRules]): um toque mostra ou esconde os controles (o PlayerView faz
      * isso no performClick); dois toques nos lados voltam ou avançam 10 s, e cada toque a mais do
      * mesmo lado logo em seguida soma outros 10 s; dois toques no meio pausam ou tocam. Avançar
-     * dentro de um trecho que o público pula, ou logo antes dele, vai para o fim do trecho ([jumpAhead]).
+     * perto de um trecho que o público costuma pular oferece o botão temporário de pular.
      * Arrastar para baixo fecha o player ([SwipeToClose]).
      */
     @SuppressLint("ClickableViewAccessibility")
     private fun bindTouchGestures() {
+        // O segundo toque já executou o avanço ou retrocesso no DOWN. Não pode contar
+        // como o começo de uma aceleração, mesmo se o dedo demorar para sair.
+        var doubleTap = false
         val detector = GestureDetector(
             this,
             object : GestureDetector.SimpleOnGestureListener() {
@@ -1586,10 +1618,26 @@ class PlayerActivity : ComponentActivity() {
 
                 override fun onSingleTapConfirmed(e: MotionEvent): Boolean = playerView.performClick()
 
-                override fun onDoubleTap(e: MotionEvent): Boolean {
+                override fun onLongPress(e: MotionEvent) {
+                    val player = screenPlayer
+                    if (doubleTap || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) || floating || !player.isPlaying ||
+                        !player.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH) || player.isCurrentMediaItemLive || player.isPlayingAd
+                    ) return
+                    dismissJump()
+                    speedBeforeHold = player.playbackParameters.speed
+                    player.setPlaybackSpeed(2f)
+                    flash("2×", R.drawable.ic_skip_ahead, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+                }
+
+                // onDoubleTap recebe o primeiro DOWN. Aqui vale o instante do segundo toque,
+                // mesmo se a thread da tela demorar para processar os eventos enfileirados.
+                override fun onDoubleTapEvent(e: MotionEvent): Boolean {
+                    if (e.actionMasked != MotionEvent.ACTION_DOWN) return true
+                    doubleTap = true
+                    endHold(suggest = false)
                     when (val zone = TouchRules.zone(e.x, playerView.width)) {
                         TouchRules.Zone.PLAY_PAUSE -> togglePlay()
-                        else -> seek(zone)
+                        else -> seek(zone, e.eventTime)
                     }
                     return true
                 }
@@ -1606,38 +1654,51 @@ class PlayerActivity : ComponentActivity() {
                     val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
                     detector.onTouchEvent(cancel)
                     cancel.recycle()
+                    endHold(suggest = false)
+                    dismissJump()
                     streakTap = false
                 }
                 return@setOnTouchListener true
             }
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                doubleTap = false
                 val zone = TouchRules.zone(event.x, playerView.width)
-                streakTap = zone != TouchRules.Zone.PLAY_PAUSE && zone == streakZone && SystemClock.uptimeMillis() < streakUntil
+                streakTap = zone != TouchRules.Zone.PLAY_PAUSE && zone == streakZone && event.eventTime < streakUntil
             }
             val streak = streakZone
             if (streakTap && streak != null) {
-                if (event.actionMasked == MotionEvent.ACTION_UP) seek(streak)
+                if (event.actionMasked == MotionEvent.ACTION_UP) seek(streak, event.downTime)
             } else {
                 detector.onTouchEvent(event)
+            }
+            when (event.actionMasked) {
+                MotionEvent.ACTION_UP -> endHold(suggest = true)
+                MotionEvent.ACTION_CANCEL -> endHold(suggest = false)
             }
             true
         }
     }
 
-    private fun seek(zone: TouchRules.Zone) {
-        val now = SystemClock.uptimeMillis()
+    /** Segurar acelera só até soltar o dedo. O ponto da sugestão é o de soltar. */
+    private fun endHold(suggest: Boolean) {
+        val speed = speedBeforeHold ?: return
+        speedBeforeHold = null
+        val player = screenPlayer
+        player.setPlaybackSpeed(speed)
+        val now = player.currentPosition
+        if (suggest) offerJump(now, now)
+    }
+
+    private fun seek(zone: TouchRules.Zone, now: Long) {
         streakSeconds = if (zone == streakZone && now < streakUntil) streakSeconds + STEP_SECONDS else STEP_SECONDS
         streakZone = zone
         streakUntil = now + TouchRules.STREAK_MS
-        val player = controller.player
+        val player = screenPlayer
         val from = player.currentPosition
         val to = TouchRules.seekTarget(from, player.duration, zone)
-        if (zone == TouchRules.Zone.FORWARD && jumpAhead(from, to)) {
-            // O próximo toque do mesmo lado volta a contar do zero: "+10 s" a partir do fim do trecho.
-            streakSeconds = 0
-            return
-        }
+        dismissJump()
         player.seekTo(to)
+        if (zone == TouchRules.Zone.FORWARD) offerJump(from, to)
         val back = zone == TouchRules.Zone.BACK
         flash(
             text = getString(if (back) R.string.player_seek_back else R.string.player_seek_forward, streakSeconds),
@@ -1648,19 +1709,15 @@ class PlayerActivity : ComponentActivity() {
 
     /**
      * A barra de tempo: o nome do capítulo acompanha a posição, e arrastar a barra mostra o preview
-     * ([showPreview]). Na TV, direita na barra avança o vídeo (o DefaultTimeBar arrasta e solta
-     * sozinho 1 s depois da última tecla); se o avanço começou dentro de um trecho que o público
-     * pula, ou logo antes dele, vai para o fim do trecho. Este ouvinte entra depois do do
-     * PlayerControlView, então o pulo vem depois do seek normal e fica valendo.
+     * ([showPreview]). Na TV a barra já escolheu o ponto exato antes do OK. Só o PlayerControlView
+     * faz o seek, inclusive quando o usuário confirmou a sugestão.
      */
     private fun bindScrubbing() {
         timeBar.onPosition = { if (!scrubbing) showChapter(it) }
         timeBar.addListener(
             object : TimeBar.OnScrubListener {
-                private var from = C.TIME_UNSET
-
                 override fun onScrubStart(timeBar: TimeBar, position: Long) {
-                    from = controller.player.currentPosition
+                    dismissJump()
                     scrubbing = true
                     closePanel(focusButton = false)
                     showPreview(position)
@@ -1675,14 +1732,12 @@ class PlayerActivity : ComponentActivity() {
                     if (canceled) {
                         // Desistiu do ponto (saiu da barra sem OK, 1.0.4): o tempo volta para o do vídeo,
                         // que o PlayerControlView só atualizaria no próximo tique (parado, nunca).
-                        val now = controller.player.currentPosition
+                        val now = screenPlayer.currentPosition
                         (positionView as? TextView)?.text = Util.getStringForTime(timeText, timeFormat, now)
                         showChapter(now)
                     } else {
                         showChapter(position)
                     }
-                    if (!touch && !canceled && from != C.TIME_UNSET && position > from) jumpAhead(from, position)
-                    from = C.TIME_UNSET
                     scrubChanged()
                 }
 
@@ -1714,6 +1769,14 @@ class PlayerActivity : ComponentActivity() {
         previewChapter.visibility = if (chapter != null) View.VISIBLE else View.GONE
         val formattedTime = previewTimeOf(positionMs)
         if (!TextUtils.equals(previewTime.text, formattedTime)) previewTime.text = formattedTime
+        val target = timeBar.jumpTargetMs
+        val hint = when {
+            target != null -> getString(R.string.player_jump_to, previewTimeOf(target))
+            timeBar.jumpSelected -> getString(R.string.player_jump_confirm)
+            else -> null
+        }
+        if (!TextUtils.equals(previewJump.text, hint.orEmpty())) previewJump.text = hint
+        previewJump.visibility = if (hint == null) View.GONE else View.VISIBLE
         if (positionMs != previewAt) previewStep = if (positionMs < previewAt) -1 else 1
         val board = storyboard
         val shown = board != null && showFrame(board, positionMs)
@@ -1892,20 +1955,50 @@ class PlayerActivity : ComponentActivity() {
     private fun cellSize(sheetPx: Int, count: Int, spec: Int): Float =
         if (spec > 0 && sheetPx < spec * count) spec.toFloat() else sheetPx / count.toFloat()
 
-    /**
-     * Um avanço de [from] até [to] que começa dentro de um trecho que o público pula, ou logo antes
-     * dele, vai direto para o fim do trecho, como no app do YouTube ([PlaybackController.jumpAhead]).
-     * false = avanço normal, a cargo de quem chamou.
-     */
-    private fun jumpAhead(from: Long, to: Long): Boolean {
-        val end = controller.jumpAhead(from, to) ?: return false
-        controller.player.seekTo(end)
-        flash(
-            text = getString(R.string.player_jumped_ahead),
-            icon = R.drawable.ic_skip_ahead,
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL,
-        )
-        return true
+    private fun jumpTarget(from: Long, to: Long): Long? {
+        val player = screenPlayer
+        if (!player.isCurrentMediaItemSeekable || player.isCurrentMediaItemLive || player.isPlayingAd) return null
+        return SkipRules.suggestion(timeBar.skipSpans, from, to, player.duration)
+    }
+
+    /** O toque duplo já andou 10 s. Só o toque no botão pula o resto do trecho. */
+    private fun offerJump(from: Long, to: Long) {
+        val button = jumpButton ?: return
+        val target = jumpTarget(from, to) ?: return
+        if (floating || openPanel != null || scrubbing) return
+        button.setOnClickListener {
+            dismissJump()
+            val player = screenPlayer
+            val now = player.currentPosition
+            if (now < to || now >= target || jumpTarget(from, to) != target) return@setOnClickListener
+            streakUntil = 0L
+            player.seekTo(target)
+            flash(getString(R.string.player_jumped_ahead), R.drawable.ic_skip_ahead, Gravity.END or Gravity.CENTER_VERTICAL)
+        }
+        button.visibility = View.VISIBLE
+        positionJumpButton()
+        button.postDelayed(hideJump, CONTROLS_TIMEOUT_MS.toLong())
+    }
+
+    private fun positionJumpButton() {
+        val button = jumpButton ?: return
+        if (button.visibility == View.VISIBLE) {
+            button.translationY = if (playerView.isControllerFullyVisible) -islandView.height.toFloat() else 0f
+        }
+    }
+
+    private fun dismissJump() {
+        val button = jumpButton ?: return
+        button.removeCallbacks(hideJump)
+        button.visibility = View.GONE
+        button.setOnClickListener(null)
+    }
+
+    private fun clearJump() {
+        endHold(suggest = false)
+        dismissJump()
+        timeBar.cancelKeyScrub()
+        streakUntil = 0L
     }
 
     /** O player que a tela mostra (o do [controller]; nos testes, o que a tela recebeu). */
@@ -1926,6 +2019,7 @@ class PlayerActivity : ComponentActivity() {
         seekBadge.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, 0, 0, 0)
         val params = seekBadge.layoutParams as FrameLayout.LayoutParams
         params.gravity = gravity
+        params.topMargin = if (gravity and Gravity.VERTICAL_GRAVITY_MASK == Gravity.TOP) dp(24) else 0
         val side = (playerView.width * 0.12f).toInt()
         params.marginStart = side
         params.marginEnd = side
@@ -1959,6 +2053,7 @@ class PlayerActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         if (!::controller.isInitialized) return
+        clearJump()
         // Saiu do app durante a contagem: não desliga nada.
         cancelTurnOff(announce = false)
         controller.saveProgress()
@@ -2034,6 +2129,7 @@ class PlayerActivity : ComponentActivity() {
         previewImage = playerView.findViewById<ImageView>(R.id.player_preview_image).apply { clipToOutline = true }
         previewChapter = playerView.findViewById(R.id.player_preview_chapter)
         previewTime = playerView.findViewById(R.id.player_preview_time)
+        previewJump = playerView.findViewById(R.id.player_preview_jump)
         sleepPanel = playerView.findViewById(R.id.player_sleep_panel)
         qualityButton = playerView.findViewById(R.id.player_quality_button)
         liveButton = playerView.findViewById(R.id.player_live)
@@ -2107,6 +2203,11 @@ class PlayerActivity : ComponentActivity() {
         screen = FrameLayout(this).apply {
             setBackgroundColor(Color.BLACK)
             addView(playerView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            if (touch) {
+                jumpButton = layoutInflater.inflate(R.layout.player_jump_button, this, false)
+                addView(jumpButton)
+                islandView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> positionJumpButton() }
+            }
             addView(messageView, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
         }
         return screen

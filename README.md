@@ -62,10 +62,10 @@ Most of what BeamTube adds is about the moment after you press play.
 - **Long videos are easy to find.** Search and Explore can filter for 30, 45 or 60 minutes or more,
   and "Before *year*" digs up older videos the algorithm has long forgotten.
 - **It remembers where you stopped**, on every device, and picks up from there next time.
-- **It jumps over the boring part.** When you skip forward inside a stretch that most viewers skip
-  (a sponsor read, a long intro), BeamTube jumps straight to where people start watching again and
-  says "Jumped ahead". It uses YouTube's own "most replayed" data, so there's no separate button
-  and no third-party service. The start of each of those stretches is marked on the timeline.
+- **You choose which parts to skip.** A turquoise stretch on the timeline (gold with green,
+  teal or blue themes) marks a possible sponsor read or long intro. BeamTube estimates these
+  stretches from YouTube’s “most replayed” graph when available. It works for guests and
+  free and Premium accounts without a third-party service. Suggestions can differ from YouTube’s.
 - **Chapters** show on the timeline, with the current chapter's name and a thumbnail preview while
   you scrub. On the TV, left and right only move the preview: press OK to jump there, or press Back
   to stay where you were. Hold the arrow and it goes faster.
@@ -199,6 +199,8 @@ Subscribed playlists lists them, and you can unsubscribe from there.
 - **Up next in the player.** Under the player controls there's a row with the next video from your
   list and related and recommended videos. Press Down from the buttons and it slides up while the
   video keeps playing; OK plays the one you pick.
+- **Jump ahead with the remote.** Press Right to preview the next 10 seconds. If a white dot
+  appears, press Right again to preview that spot. OK confirms the time shown and Back cancels.
 - In the player, OK pauses right away, and Left and Right bring up just the timeline with the
   preview. Back hides the controls first, and the row of buttons wraps around from Play to the
   sleep button. OK on the sleep button opens and closes its box and keeps the focus there; Up goes
@@ -211,7 +213,9 @@ Subscribed playlists lists them, and you can unsubscribe from there.
 
 ## On phones and tablets
 
-- Double-tap the sides of the video to skip 10 seconds; keep tapping to add more.
+- Double-tap either side to move 10 seconds and keep tapping to add more. Hold the video
+  to watch at 2× until you lift your finger. After moving forward, tap **Jump ahead** if
+  it appears and you want to skip the rest of the highlighted section.
 - Swipe sideways to switch tabs, pull down to refresh.
 - Long-press a video for a menu with the video on top: save it to Watch later, share its YouTube link
   with any app, see related videos, or go to the channel. In your own playlists, long-press and drag

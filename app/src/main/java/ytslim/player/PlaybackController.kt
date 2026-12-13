@@ -104,8 +104,8 @@ class PlaybackController(
         val captionsAvailable: Boolean = false,
         /** A legenda ligada (o botão aceso). */
         val captionsOn: Boolean = false,
-        /** Onde começa cada trecho que o avanço pula inteiro ([jumpAhead]), para marcar na barra de tempo. */
-        val skipSpots: List<Long> = emptyList(),
+        /** Os mesmos trechos para colorir a barra e sugerir o destino do pulo. */
+        val skipSpans: List<SkipRules.Span> = emptyList(),
         /** Os capítulos do vídeo (divisões na barra e o nome do atual); vazio sem capítulos. */
         val chapters: List<Chapter> = emptyList(),
         val page: VideoState? = null,
@@ -221,7 +221,6 @@ class PlaybackController(
 
     /** A qualidade do início foi trocada pelo app depois da escolha do Media3 (deveria ser raro agora). */
     private var switchedAtStart = false
-    private var skipSpans: List<SkipRules.Span> = emptyList()
 
     /** O vídeo aberto agora. */
     var videoId: String? = null
@@ -300,7 +299,6 @@ class PlaybackController(
         this.fromQueue = fromQueue
         _ended.value = false
         errorRetries = 0
-        skipSpans = emptyList()
         manualHeight = null
         _quality.value = Quality()
         _controls.value = Controls()
@@ -390,12 +388,8 @@ class PlaybackController(
             withTimeoutOrNull(EXTRAS_WAIT_MS) { started.first { it } }
             launch {
                 val markers = HeatmapRepository.load(videoId)
-                val (spans, spots) = withContext(Dispatchers.Default) {
-                    val computed = SkipRules.spans(markers.heat)
-                    computed to computed.map { it.startMs }
-                }
-                skipSpans = spans
-                _controls.update { it.copy(skipSpots = spots, chapters = markers.chapters) }
+                val spans = withContext(Dispatchers.Default) { SkipRules.spans(markers.heat) }
+                _controls.update { it.copy(skipSpans = spans, chapters = markers.chapters) }
             }
             if (withContext(Dispatchers.IO) { AuthRepository.isSigned() }) {
                 val page = VideoActions.state(videoId)
@@ -582,16 +576,6 @@ class PlaybackController(
             .build()
         _controls.update { it.copy(captionsOn = on) }
         scope.launch { SettingsRepository.setCaptionsOn(on) }
-    }
-
-    /**
-     * Para onde vai um avanço de [from] até [to] quando ele começa dentro de um trecho que o
-     * público pula, ou logo antes dele: o fim desse trecho ([SkipRules.valleyEnd]), se ficar além
-     * de [to]. null = avanço normal.
-     */
-    fun jumpAhead(from: Long, to: Long): Long? {
-        val end = SkipRules.valleyEndOf(skipSpans, from) ?: return null
-        return end.takeIf { it > to }
     }
 
     fun rate(target: Rating) {

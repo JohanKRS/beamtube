@@ -1,5 +1,8 @@
 package ytslim.player
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
@@ -16,6 +19,9 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.GraphicsMode
+import ytslim.R
+import ytslim.data.SkipRules
 import java.time.Duration
 
 /**
@@ -86,6 +92,74 @@ class ChapterTimeBarKeysTest {
         assertTrue(press(KeyEvent.KEYCODE_DPAD_CENTER))
         assertEquals("seek 120000", events.last())
         assertFalse(bar.keyScrubbing)
+    }
+
+    @Test
+    fun anOfferNeverChangesASingleStepOrAcceptsARepeat() {
+        bar.skipSpans = listOf(SkipRules.Span(95_000, 173_000))
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(173_000L, bar.jumpTargetMs)
+        bar.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent(10, 510, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 1))
+        assertEquals("move 120000", events.last())
+        assertEquals(null, bar.jumpTargetMs)
+        press(KeyEvent.KEYCODE_ENTER)
+        assertEquals("seek 120000", events.last())
+        assertFalse(bar.jumpSelected)
+    }
+
+    @Test
+    fun movingLeftAdjustsThePreviewAndClearsTheJump() {
+        bar.skipSpans = listOf(SkipRules.Span(95_000, 173_000))
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(bar.jumpSelected)
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertFalse(bar.jumpSelected)
+        assertEquals(null, bar.jumpTargetMs)
+        press(KeyEvent.KEYCODE_NUMPAD_ENTER)
+        assertEquals(listOf("start 100000", "move 110000", "move 173000", "move 163000", "seek 163000"), events)
+    }
+
+    @Test
+    fun replacingMarkersOrLosingFocusCancelsEvenASelectedJump() {
+        bar.skipSpans = listOf(SkipRules.Span(95_000, 173_000))
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        bar.skipSpans = emptyList()
+        assertEquals("cancel", events.last())
+        assertEquals(null, bar.jumpTargetMs)
+        bar.skipSpans = listOf(SkipRules.Span(95_000, 190_000))
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        bar.clearFocus()
+        assertEquals("cancel", events.last())
+        assertFalse(bar.jumpSelected)
+        assertFalse(events.any { it.startsWith("seek") })
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun colorsTheIntervalAndDrawsTheDestinationDotOnlyWhileOffered() {
+        bar.layout(0, 0, 800, 40)
+        bar.skipSpans = listOf(SkipRules.Span(120_000, 240_000))
+        bar.setChapters(listOf(0L, 180_000L))
+        val bitmap = Bitmap.createBitmap(800, 40, Bitmap.Config.ARGB_8888)
+        fun draw() {
+            bitmap.eraseColor(Color.TRANSPARENT)
+            bar.draw(Canvas(bitmap))
+        }
+        fun pixel(ms: Long) = bitmap.getPixel(bar.xOf(ms).toInt(), 20)
+        val accent = bar.context.getColor(R.color.player_jump)
+        draw()
+        assertEquals(accent, pixel(140_000))
+        assertEquals(accent, pixel(220_000))
+        assertFalse(pixel(180_000) == accent)
+        assertFalse(pixel(260_000) == accent)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        draw()
+        assertEquals(Color.WHITE, pixel(240_000))
+        press(KeyEvent.KEYCODE_BACK)
+        draw()
+        assertFalse(pixel(240_000) == Color.WHITE)
     }
 
     @Test
