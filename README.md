@@ -182,6 +182,8 @@ Subscribed playlists lists them, and you can unsubscribe from there.
 
 - Made for the remote: big cards, clear focus, everything reachable with the D-pad.
 - Hold OK on a video for a quick menu: save it, remove it, go to the channel, or see related videos.
+  **Related videos** uses chapters and the description when available. If a new upload has few
+  matches, BeamTube also looks for earlier videos on the same subject, keeping your filters.
 - All your subscribed channels, A to Z, are in the photo menu at the top.
 - Search is the magnifying glass to the left of Subscriptions. Back always takes you to
   Subscriptions first, and from there it closes the app.
