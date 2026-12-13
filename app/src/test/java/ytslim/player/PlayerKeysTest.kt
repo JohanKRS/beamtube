@@ -238,6 +238,30 @@ class PlayerKeysTest {
         }
     }
 
+    @Test
+    fun thePanelsBuildOptionsOnlyOnFirstOpenAndUseTheLatestSelection() {
+        val sleep = playerView.findViewById<View>(R.id.player_sleep)
+        val panel = playerView.findViewById<ViewGroup>(R.id.player_sleep_panel)
+        val initialRows = panel.childCount
+        val options = playerView.findViewById<ViewGroup>(R.id.player_quality_options)
+        val render = PlayerActivity::class.java.getDeclaredMethod("renderQuality", PlaybackController.Quality::class.java)
+            .apply { isAccessible = true }
+        render.invoke(activity, PlaybackController.Quality(listOf(1080, 720), playing = 720))
+        render.invoke(activity, PlaybackController.Quality(listOf(1080, 720), playing = 1080, manual = 1080))
+        assertEquals(0, options.childCount)
+        val quality = playerView.findViewById<View>(R.id.player_quality_button)
+        quality.performClick()
+        assertEquals(3, options.childCount)
+        assertTrue(options.findViewWithTag<View>(1080).isActivated)
+        quality.performClick()
+        focus(R.id.player_sleep)
+        sleep.performClick()
+        assertEquals(initialRows + 3, panel.childCount)
+        sleep.performClick()
+        sleep.performClick()
+        assertEquals(initialRows + 3, panel.childCount)
+    }
+
     /** 1.0.8, pedido do Johan: OK na lua só abre e fecha a caixa; o foco fica nela. */
     @Test
     fun okOnTheMoonOnlyOpensAndClosesTheBox() {

@@ -2,18 +2,20 @@ package ytslim.data
 
 import android.os.SystemClock
 import android.util.Log
+import androidx.media3.exoplayer.dash.manifest.DashManifest as Media3Manifest
 import com.liskovsoft.googlecommon.common.helpers.DefaultHeaders
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo
 import com.liskovsoft.mediaserviceinterfaces.data.MediaSubtitle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** O que o player precisa para tocar um vídeo. */
 sealed interface Stream {
-    /** MPD gerado pelo motor a partir dos formatos adaptativos (vídeos normais). */
-    class DashManifest(val xml: ByteArray) : Stream
+    /** Já lido pelo Media3 durante o pedido adiantado. Não guarda uma segunda cópia em XML. */
+    class DashManifest(val manifest: Media3Manifest) : Stream
 
     /** Manifest DASH do próprio YouTube (lives). */
     class DashUrl(val url: String) : Stream
@@ -159,7 +161,13 @@ object PlaybackRepository {
         var lowQuality: PlaybackResult.Ready? = null
         repeat(if (guess) 1 else MAX_CLIENT_SWITCHES) {
             val from = SystemClock.elapsedRealtime()
-            val attempt = engineGate.withLock { runCatching { Engine.mediaItems.getFormatInfo(videoId) } }
+            val attempt = engineGate.withLock {
+                ensureActive()
+                runCatching { Engine.mediaItems.getFormatInfo(videoId) }
+            }
+            // A chamada síncrona não para no meio. Se o usuário já saiu, poupa a montagem do MPD
+            // e, principalmente, as tentativas seguintes que atrasariam o vídeo novo.
+            ensureActive()
             val engineMs = SystemClock.elapsedRealtime() - from
             val info = attempt.getOrNull()
             val client = info?.clientInfo?.clientName
@@ -189,6 +197,7 @@ object PlaybackRepository {
                 }
             }
             // Erro, só SABR (o Media3 não toca), só o arquivo único ou nada utilizável: próximo cliente.
+            ensureActive()
             if (!guess) Engine.service.switchNextClientNow()
         }
         lowQuality ?: PlaybackResult.Unplayable(lastReason)
@@ -242,7 +251,7 @@ object PlaybackRepository {
         info.isLive && info.containsHlsUrl() -> Stream.HlsUrl(info.hlsManifestUrl)
         info.isLive && info.containsDashUrl() -> Stream.DashUrl(info.dashManifestUrl)
         info.isLive -> null
-        info.containsDashFormats() -> info.createMpdStream()?.use { Stream.DashManifest(MpdRules.withoutCaptions(it.readBytes())) }
+        info.containsDashFormats() -> MpdRules.parse(info)?.let { Stream.DashManifest(it) }
         info.containsHlsUrl() -> Stream.HlsUrl(info.hlsManifestUrl)
         info.containsUrlFormats() -> info.createUrlList()?.firstOrNull()?.let { Stream.Progressive(it) }
         else -> null

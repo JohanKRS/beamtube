@@ -225,6 +225,8 @@ class PlayerActivity : ComponentActivity() {
     private var shelfJob: Job? = null
     private var shelfSlide = 0
 
+    private var sleepPanelBuilt = false
+
     /** TV: o painel de dormir em linhas ([SleepRows]); null no celular e no tablet, que usam a grade. */
     private var sleepRows: SleepRows? = null
     private var brightnessLine: SleepRows.Row? = null
@@ -233,6 +235,7 @@ class PlayerActivity : ComponentActivity() {
 
     /** As resoluções que o painel de qualidade mostra agora. */
     private var qualityHeights: List<Int> = emptyList()
+    private var latestQuality = PlaybackController.Quality()
 
     private var showingLive = false
     private var showingAtLive: Boolean? = null
@@ -365,9 +368,15 @@ class PlayerActivity : ComponentActivity() {
         published = if (restored) savedInstanceState?.getString(KEY_PUBLISHED) else intent.getStringExtra(EXTRA_PUBLISHED)
         thumbnail = (if (restored) savedInstanceState?.getString(KEY_THUMBNAIL) else intent.getStringExtra(EXTRA_THUMBNAIL))
             ?.takeIf { it.isNotBlank() }
+        val startMs = savedInstanceState?.getLong(KEY_POSITION) ?: target.startMs
+        // O tempo do card vale só para o vídeo pedido (recriada no meio da sequência, é outro).
+        val resumeMs = if (restored) 0L else target.resumeMs
+        // A leitura da posição, das preferências e do stream pode correr junto com a criação
+        // das views. Os links externos ainda passam pela escolha do histórico primeiro.
+        if (!target.external) start(videoId, startMs, saveHistory = true, title, resumeMs)
         setContentView(buildLayout(title))
         // Desde o primeiro instante, a miniatura do vídeo e o círculo: nunca a tela só preta
-        // (pedido do Johan, 2026-11-13). O pedido ao YouTube ainda nem começou a ser esperado.
+        // (pedido do Johan, 2026-11-13).
         loadingVideo = videoId
         loading.start(thumbnail ?: NowPlaying.artworkUrl(videoId))
         playerView.player = controller.player
@@ -376,18 +385,12 @@ class PlayerActivity : ComponentActivity() {
         if (touch) bindTouchGestures()
         if (miniPlayerSupported) bindMiniPlayer()
         bindScrubbing()
-        buildSleepPanel()
         // O brilho escolhido num vídeo vale para os próximos, até fechar o app (pedido do Johan, 2026-11-03).
         if (SleepBrightness.level.value < 100) setBrightness(SleepBrightness.level.value)
         onBackPressedDispatcher.addCallback(this, hideControlsOnBack)
         onBackPressedDispatcher.addCallback(this, closePanelOnBack)
 
-        val startMs = savedInstanceState?.getLong(KEY_POSITION) ?: target.startMs
-        // O tempo do card vale só para o vídeo pedido (recriada no meio da sequência, é outro).
-        val resumeMs = if (restored) 0L else target.resumeMs
         if (!target.external) {
-            // Não espera a leitura das preferências para pedir o vídeo e montar o player.
-            start(videoId, startMs, saveHistory = true, title, resumeMs)
             lifecycleScope.launch {
                 turnOffWhenDone = canTurnOff && SettingsRepository.current().turnOffWhenDone
                 renderSleep()
@@ -660,6 +663,14 @@ class PlayerActivity : ComponentActivity() {
             ?: getString(R.string.player_quality_auto)
         // Escolhida à mão: na cor de destaque, como a legenda ligada (player_icon_tint).
         qualityButton.isActivated = quality.manual != null
+        latestQuality = quality
+        if (openPanel != qualityPanel) return
+        if (quality.heights.isEmpty()) return closePanel(focusButton = false)
+        renderQualityOptions(quality)
+    }
+
+    /** As opções só precisam de views com o painel aberto. O botão continua sempre atualizado. */
+    private fun renderQualityOptions(quality: PlaybackController.Quality) {
         if (quality.heights != qualityHeights) {
             qualityHeights = quality.heights
             qualityRow.removeAllViews()
@@ -667,7 +678,6 @@ class PlayerActivity : ComponentActivity() {
             quality.heights.forEach { height ->
                 qualityRow.addView(chip(getString(R.string.player_quality_height, height), height) { chooseQuality(height) })
             }
-            if (quality.heights.isEmpty() && openPanel == qualityPanel) closePanel(focusButton = false)
         }
         qualityRow.select(quality.manual ?: AUTO_QUALITY)
     }
@@ -714,6 +724,7 @@ class PlayerActivity : ComponentActivity() {
 
     /** As opções do painel de dormir. A lista de "Then play" só aparece numa sequência de playlist. */
     private fun buildSleepPanel() {
+        sleepPanelBuilt = true
         if (!touch) return buildSleepRows()
         SleepBrightness.LEVELS.forEach { level ->
             brightnessRow.addView(chip(getString(R.string.player_brightness_level, level), level) { setBrightness(level) })
@@ -728,7 +739,6 @@ class PlayerActivity : ComponentActivity() {
         }
         endRow.addView(chip(getString(R.string.player_stay_on), false) { setTurnOff(false) })
         endRow.addView(chip(getString(R.string.player_turn_off), true) { setTurnOff(true) })
-        renderSleep()
     }
 
     /**
@@ -760,7 +770,6 @@ class PlayerActivity : ComponentActivity() {
             SleepBrightness.TV_LEVELS.map { SleepRows.Option(it, getString(R.string.player_brightness_level, it)) },
         ) { setBrightness(it as Int) }
         sleepRows = rows
-        renderSleep()
     }
 
     private fun chip(text: String, value: Any, onClick: () -> Unit): TextView =
@@ -797,6 +806,9 @@ class PlayerActivity : ComponentActivity() {
         // da playlist (1.0.24, pedido do Johan: ela ficava sempre acesa). O "When done: Turn off" fica
         // guardado e vale sempre, então não acende a lua; como a legenda, que só acende ligada.
         sleepButton.setActive(brightness < 100 || limited)
+        // Evita criar e medir todas as opções ao abrir cada vídeo e a cada mudança da fila.
+        if (openPanel != sleepPanel) return
+        if (!sleepPanelBuilt) buildSleepPanel()
         if (!touch) {
             // TV: as linhas. "Then play" só numa sequência, e "When done" só com a ação de dormir do sistema.
             brightnessLine?.select(brightness)
@@ -845,9 +857,9 @@ class PlayerActivity : ComponentActivity() {
         dismissJump()
         if (openPanel == panel) return closePanel()
         closePanel(focusButton = false)
-        if (panel == sleepPanel) renderSleep()
-        panel.visibility = View.VISIBLE
         openPanel = panel
+        if (panel == sleepPanel) renderSleep() else renderQualityOptions(latestQuality)
+        panel.visibility = View.VISIBLE
         closePanelOnBack.isEnabled = true
         // Com o painel aberto, os controles não somem sozinhos (no celular os toques não contam).
         updateTimeout()
@@ -856,7 +868,7 @@ class PlayerActivity : ComponentActivity() {
         // para o brilho confundia, e o "cima" de costume levava ao canal, no alto). [SleepRows.key].
         val focus = when (panel) {
             sleepPanel -> if (touch) brightnessRow.findViewWithTag<View>(brightness) else sleepButton
-            else -> qualityRow.findViewWithTag<View>(controller.quality.value.manual ?: AUTO_QUALITY)
+            else -> qualityRow.findViewWithTag<View>(latestQuality.manual ?: AUTO_QUALITY)
         }
         focus?.requestFocus()
     }

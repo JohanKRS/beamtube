@@ -1,34 +1,59 @@
 package ytslim.data
 
+import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
+import com.liskovsoft.mediaserviceinterfaces.data.MediaFormat
+import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.lang.reflect.Proxy
 
+/** Exercita o gerador do motor e o parser do player juntos, sem rede. */
+@UnstableApi
+@RunWith(RobolectricTestRunner::class)
 class MpdRulesTest {
-    private val video = """<AdaptationSet id="0" mimeType="video/webm" subsegmentAlignment="true"><Role schemeIdUri="urn:mpeg:DASH:role:2011" value="main" /><Representation id="248" codecs="vp9"><BaseURL>https://v/248</BaseURL></Representation></AdaptationSet>"""
-    private val audio = """<AdaptationSet id="1" mimeType="audio/mp4" lang="ja"><Representation id="140" codecs="mp4a.40.2"><BaseURL>https://v/140</BaseURL></Representation></AdaptationSet>"""
-    private fun caption(id: Int, lang: String) =
-        """<AdaptationSet id="$id" mimeType="text/vtt" lang="$lang"><Role schemeIdUri="urn:mpeg:DASH:role:2011" value="subtitle" /><Representation id="$id" bandwidth="268" codecs="wvtt"><BaseURL>https://www.youtube.com/api/timedtext?v=x&amp;lang=ja&amp;fmt=vtt&amp;tlang=$lang</BaseURL></Representation></AdaptationSet>"""
+    private inline fun <reified T> stub(crossinline get: (String) -> Any?): T =
+        Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, method, _ ->
+            get(method.name)
+        } as T
 
-    private fun mpd(vararg sets: String) =
-        """<?xml version="1.0" encoding="UTF-8"?><MPD><Period>${sets.joinToString("\n")}</Period></MPD>"""
-
-    @Test
-    fun captionsLeaveTheManifestAndTheRestStays() {
-        val xml = mpd(video, audio, caption(2, "日本語"), caption(3, "English*"))
-        val out = MpdRules.withoutCaptions(xml.toByteArray()).toString(Charsets.UTF_8)
-        assertFalse(out.contains("text/vtt"))
-        assertFalse(out.contains("timedtext"))
-        assertTrue(out.contains(video))
-        assertTrue(out.contains(audio))
-        assertEquals(mpd(video, audio), out.replace("\n</Period>", "</Period>"))
+    private fun track(id: String, video: Boolean): MediaFormat = stub { field ->
+        when (field) {
+            "getITag" -> id
+            "getUrl" -> "https://example.org/media?tag=$id&x=1"
+            "getMimeType" -> if (video) "video/webm; codecs=\"vp9\"" else "audio/mp4; codecs=\"mp4a.40.2\""
+            "getBitrate" -> if (video) "1500000" else "128000"
+            "getWidth" -> if (video) 1920 else 0
+            "getHeight" -> if (video) 1080 else 0
+            "getLanguage" -> if (video) null else "ja"
+            "getFps" -> "30"
+            "getInit" -> "0-99"
+            "getIndex" -> "100-199"
+            "isDrc", "isOtf" -> false
+            else -> null
+        }
     }
 
     @Test
-    fun aManifestWithoutCaptionsIsUntouched() {
-        val bytes = mpd(video, audio).toByteArray()
-        assertSame(bytes, MpdRules.withoutCaptions(bytes))
+    fun dashKeepsAudioAndVideoWithoutEvenReadingTheSubtitleList() {
+        val formats = listOf(track("248", true), track("140", false))
+        val info = stub<MediaItemFormatInfo> { field ->
+            when (field) {
+                "containsDashFormats" -> true
+                "getLengthSeconds" -> "420"
+                "getAdaptiveFormats" -> formats
+                "getSubtitles" -> error("The DASH builder must not request translations")
+                "isLive" -> false
+                else -> null
+            }
+        }
+        val stream = PlaybackRepository.pickStream(info) as Stream.DashManifest
+        val sets = stream.manifest.getPeriod(0).adaptationSets
+        assertEquals(listOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO), sets.map { it.type })
+        assertEquals(1080, sets.first().representations.single().format.height)
+        assertEquals("ja", sets.last().representations.single().format.language)
+        assertEquals(420_000L, stream.manifest.durationMs)
     }
 }

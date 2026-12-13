@@ -464,6 +464,11 @@ Extensão do Firefox: deixa de ser necessária para o "Assistir mais tarde", por
 
 Nenhuma no momento. Falta a rotina de atualização do motor (resto da etapa 6) e os testes no aparelho das etapas 3 a 6.
 
+## Desempenho depois da 1.0.30
+
+- **Abertura do player.** O gerador DASH do motor recebe só áudio e vídeo. A legenda continua separada, com os mesmos idiomas e alternativas. O pedido adiantado já lê o manifesto pelo Media3, sem reescrever o XML para tirar as traduções. A posição salva e as preferências começam a ser lidas enquanto a tela é criada. Os botões de resolução e de dormir continuam atualizados, mas as opções só são montadas ao abrir o painel. Sair durante a carga cancela o pedido consumido e as próximas tentativas. A chamada síncrona que já entrou no motor ainda pode terminar.
+- **Conferir no aparelho.** Abrir um vídeo logo depois de iniciar e repetir com outros vídeos, tanto no OK imediato quanto com o foco parado por 2 s na TV. Comparar a linha `first frame of` no log `BeamTube` com a versão anterior em condições iguais. O tempo `manifest` agora inclui a leitura pelo Media3. Testar a retomada, uma live, legendas automáticas e traduzidas, a troca de resolução, a lua, o próximo da playlist e sair durante a carga para abrir outro vídeo.
+
 ## Como testar a 1.0.30
 
 Pular para a frente (PR #80):

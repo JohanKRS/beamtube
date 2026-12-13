@@ -121,7 +121,12 @@ internal class EarlyRequests<T : Any>(
             taken.result.await().takeIf { !taken.guess || usable(it) }
         } catch (e: CancellationException) {
             // Se quem foi cancelado é o pedido adiantado (trocado por outro), e não quem espera, pede de novo.
-            if (!currentCoroutineContext().isActive) throw e
+            if (!currentCoroutineContext().isActive) {
+                // take tirou o pedido do mapa e é seu único consumidor. Ele roda no escopo
+                // do app e, sem o cancelamento explícito, continuaria na fila do motor.
+                taken.result.cancel()
+                throw e
+            }
             null
         } catch (e: Exception) {
             if (taken.guess) null else throw e
