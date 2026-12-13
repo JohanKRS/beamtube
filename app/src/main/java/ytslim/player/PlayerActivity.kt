@@ -763,12 +763,13 @@ class PlayerActivity : ComponentActivity() {
         }
 
     /**
-     * O botão de pular (celular e tablet): só numa sequência com próximo (a rádio da Music, ou uma
-     * playlist com o limite do "Then play" ainda não zerado). Pedido do Johan, 2026-12-03.
+     * O botão de pular: só numa sequência com próximo (a rádio da Music, ou uma playlist com o limite
+     * do "Then play" ainda não zerado). Pedido do Johan, 2026-12-03; na TV desde a 1.0.29 (pedido
+     * dele: até a 1.0.28 era só no celular e no tablet, e na TV só a fileira "Up next" pulava).
      */
     private fun renderNext() {
         if (!::nextButton.isInitialized) return
-        nextButton.visibility = if (touch && PlayQueue.active.value && PlayQueue.left.value != 0) View.VISIBLE else View.GONE
+        nextButton.visibility = if (PlayQueue.active.value && PlayQueue.left.value != 0) View.VISIBLE else View.GONE
     }
 
     /** O botão de pular: o próximo da sequência começa agora (o atual guarda onde parou). */

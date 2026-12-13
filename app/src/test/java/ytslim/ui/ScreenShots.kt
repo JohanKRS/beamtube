@@ -2908,6 +2908,11 @@ class ScreenShots {
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun playerTvMusicOpen() = playerShot("player-tv-music-open", tv = true, shelf = "open", music = true)
 
+    /** Na rádio, o pular logo depois do tocar também na TV (1.0.29, pedido do Johan), com o foco nele. */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun playerTvMusicNext() = playerShot("player-tv-music-next", tv = true, music = true, focus = ytslim.R.id.player_next)
+
     /**
      * A fila da rádio que começou em "Maluco Beleza" (a ordem da simulação de 2026-12-03 com a rádio
      * de verdade): os clipes que passam nas regras, sem o próprio.

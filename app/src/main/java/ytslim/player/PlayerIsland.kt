@@ -29,7 +29,7 @@ class PlayerIsland(root: View, private val tv: Boolean) {
         .map { root.findViewById<View>(it) }
     private val live: View = root.findViewById(R.id.player_live)
 
-    /** O botão de pular (celular, numa sequência), logo depois do tocar/pausar. */
+    /** O botão de pular (numa sequência: a rádio da Music ou uma playlist), logo depois do tocar/pausar. */
     private val next: View = root.findViewById(R.id.player_next)
 
     /** TV: o último botão da linha de baixo que teve o foco ([returnFocus]). */
@@ -44,7 +44,10 @@ class PlayerIsland(root: View, private val tv: Boolean) {
         }
     }
 
-    /** Tira a pílula de cima e põe as ações soltas na linha dos botões, depois do tocar. */
+    /**
+     * Tira a pílula de cima e põe as ações soltas na linha dos botões, depois do tocar e do pular
+     * (o pular só aparece numa sequência; na TV desde a 1.0.29, pedido do Johan).
+     */
     private fun bringActionsDown(actions: LinearLayout) {
         (actions.parent as? ViewGroup)?.removeView(actions)
         actions.background = null
@@ -52,7 +55,7 @@ class PlayerIsland(root: View, private val tv: Boolean) {
         val gap = actions.resources.getDimensionPixelSize(R.dimen.player_actions_gap)
         buttonRow.addView(
             actions,
-            1,
+            buttonRow.indexOfChild(next) + 1,
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = gap },
         )
     }

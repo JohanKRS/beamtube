@@ -105,10 +105,12 @@ class PlayerIslandTest {
         val view = controls(960, tv = true) as ViewGroup
         val row = view.findViewById<ViewGroup>(R.id.player_button_row)
         val actions = view.findViewById<View>(R.id.player_actions)
-        // Logo depois do tocar/pausar (e do LIVE, que só aparece em lives), sem a pílula, e fora do canto de cima.
+        // Logo depois do tocar/pausar (e do LIVE, que só aparece em lives, e do pular, que só aparece
+        // numa sequência), sem a pílula, e fora do canto de cima.
         assertEquals(row, actions.parent)
-        assertEquals(2, row.indexOfChild(actions))
         assertEquals(1, row.indexOfChild(view.findViewById(R.id.player_live)))
+        assertEquals(2, row.indexOfChild(view.findViewById(R.id.player_next)))
+        assertEquals(3, row.indexOfChild(actions))
         assertEquals(null, actions.background)
         assertFalse(view.findViewById<ViewGroup>(R.id.player_top).indexOfChild(actions) >= 0)
         // As ações ficam à esquerda; legenda, resolução e lua continuam à direita.
@@ -119,6 +121,24 @@ class PlayerIslandTest {
         assertEquals(R.id.player_like, FocusFinder.getInstance().findNextFocus(view, play, View.FOCUS_RIGHT).id)
         val like = view.findViewById<View>(R.id.player_like)
         assertEquals(view.findViewById<View>(R.id.exo_progress), FocusFinder.getInstance().findNextFocus(view, like, View.FOCUS_UP))
+    }
+
+    /** Numa sequência, o pular fica logo depois do tocar também na TV (1.0.29, pedido do Johan). */
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television")
+    fun onTheTvTheSkipButtonComesRightAfterPlay() {
+        val view = controls(960, tv = true) as ViewGroup
+        val next = view.findViewById<View>(R.id.player_next).apply { visibility = View.VISIBLE }
+        view.measure(View.MeasureSpec.makeMeasureSpec(view.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(view.height, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, view.width, view.height)
+        assertEquals(R.id.player_button_row, (next.parent as View).id)
+        assertTrue(next.fitsInItsRow())
+        ArrayList<View>().also { view.addFocusables(it, View.FOCUS_DOWN, View.FOCUSABLES_ALL) }
+            .forEach { it.isFocusableInTouchMode = true }
+        val play = view.findViewById<View>(R.id.exo_play_pause)
+        assertEquals(next, FocusFinder.getInstance().findNextFocus(view, play, View.FOCUS_RIGHT))
+        assertEquals(R.id.player_like, FocusFinder.getInstance().findNextFocus(view, next, View.FOCUS_RIGHT).id)
+        assertEquals(play, FocusFinder.getInstance().findNextFocus(view, next, View.FOCUS_LEFT))
     }
 
     @Test
