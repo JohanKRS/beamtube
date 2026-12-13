@@ -775,8 +775,8 @@ class PlayerActivity : ComponentActivity() {
 
     /**
      * O botão de pular: só numa sequência com próximo (a rádio da Music, ou uma playlist com o limite
-     * do "Then play" ainda não zerado). Pedido do Johan, 2026-12-03; na TV desde a 1.0.29 (pedido
-     * dele: até a 1.0.28 era só no celular e no tablet, e na TV só a fileira "Up next" pulava).
+     * do "Then play" ainda não zerado). Pedido do Johan, 2026-12-03; na TV desde a 1.0.30 (pedido
+     * dele: até a 1.0.29 era só no celular e no tablet, e na TV só a fileira "Up next" pulava).
      */
     private fun renderNext() {
         if (!::nextButton.isInitialized) return

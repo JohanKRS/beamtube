@@ -123,7 +123,7 @@ class PlayerIslandTest {
         assertEquals(view.findViewById<View>(R.id.exo_progress), FocusFinder.getInstance().findNextFocus(view, like, View.FOCUS_UP))
     }
 
-    /** Numa sequência, o pular fica logo depois do tocar também na TV (1.0.29, pedido do Johan). */
+    /** Numa sequência, o pular fica logo depois do tocar também na TV (1.0.30, pedido do Johan). */
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television")
     fun onTheTvTheSkipButtonComesRightAfterPlay() {

@@ -279,7 +279,7 @@
 
                 <!--
                   Numa sequência (a rádio da Music ou uma playlist): pula para o próximo agora. Na
-                  TV também desde a 1.0.29 (até a 1.0.28, lá só a fileira "Up next" pulava).
+                  TV também desde a 1.0.30 (até a 1.0.29, lá só a fileira "Up next" pulava).
                 -->
                 <ImageButton
                     android:id="@+id/player_next"
