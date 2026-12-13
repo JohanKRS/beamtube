@@ -40,6 +40,9 @@ internal fun BareIconButton(
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        CompositionLocalProvider(LocalContentColor provides if (pressed) Look.Pressed else tint) { content() }
+        // Tocado, a cor do toque; num ícone que já está nela parado (os ícones ao lado do nome da página
+        // nas cores sem duas metades, [Look.Tool]), o creme do texto, para o toque aparecer.
+        val touched = if (Look.Pressed == tint) Look.Text else Look.Pressed
+        CompositionLocalProvider(LocalContentColor provides if (pressed) touched else tint) { content() }
     }
 }

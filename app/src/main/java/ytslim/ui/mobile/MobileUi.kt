@@ -720,17 +720,17 @@ object MobileUi : Screens {
 
     /**
      * O botão dos filtros da Explore, logo depois do nome dela na barra de cima (1.0.8, pedido do
-     * Johan): abre e fecha a fileira. Na cor de destaque quando algum filtro está mudado, para isso
-     * não passar despercebido com a fileira fechada; com ela aberta, um círculo claro por trás.
+     * Johan): abre e fecha a fileira. Com algum filtro mudado, num tom diferente do parado
+     * ([Look.ToolOn]), para isso não passar despercebido com a fileira fechada.
      */
     @Composable
     private fun FilterToggle(bar: ExploreFilterBar) = FilterToggle(open = bar.open, active = bar.active, onClick = bar::toggle)
 
     /**
      * O botão dos filtros ([open]: a fileira aberta; [active]: algum filtro mudado), na Explore e nos
-     * relacionados. Sem fundo desde a 1.0.24 (antes, aberto, ganhava um círculo): aberto, o ícone fica
-     * claro; com um filtro mudado, na cor de destaque. Nas cores de duas metades ele é vermelho parado
-     * e prata ou branco com um filtro mudado ([Look.Tool], [Look.ToolOn]).
+     * relacionados. Sem fundo desde a 1.0.24 (antes, aberto, ganhava um círculo): parado, na cor de
+     * destaque; aberto, claro; com um filtro mudado, no prata ou no branco do marcado nas cores de duas
+     * metades e no creme nas outras ([Look.Tool], [Look.ToolOn], desde 2026-12-13).
      */
     @Composable
     private fun FilterToggle(open: Boolean, active: Boolean, onClick: () -> Unit) {
