@@ -11,6 +11,9 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -1698,14 +1701,7 @@ object TvUi : Screens {
         PrefetchThumbnails(shown, grid)
         val savedIds = SavedVideos.ids.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
-        LazyVerticalGrid(
-            state = grid,
-            columns = GridCells.Fixed(columns),
-            horizontalArrangement = Arrangement.spacedBy(GridGapX),
-            verticalArrangement = Arrangement.spacedBy(GridGapY),
-            contentPadding = PaddingValues(bottom = 48.dp, top = 8.dp),
-            modifier = Modifier.focusRestorer(),
-        ) {
+        MediaGrid(state = grid, columns = columns) {
             header()
             items(shown, key = { it.id }, contentType = { "video" }) { video ->
                 VideoCard(video, savedIds = savedIds, scope = scope, onOpenChannel = onOpenChannel, onPlay = onPlay)
@@ -1821,14 +1817,7 @@ object TvUi : Screens {
         PrefetchSearchThumbnails(data.items, grid)
         val savedIds = SavedVideos.ids.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
-        LazyVerticalGrid(
-            state = grid,
-            columns = GridCells.Fixed(columns),
-            horizontalArrangement = Arrangement.spacedBy(GridGapX),
-            verticalArrangement = Arrangement.spacedBy(GridGapY),
-            contentPadding = PaddingValues(bottom = 48.dp, top = 8.dp),
-            modifier = Modifier.focusRestorer(),
-        ) {
+        MediaGrid(state = grid, columns = columns) {
             if (data.items.isEmpty() && !data.hasMore) {
                 item(span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
                     Text(stringResource(R.string.search_empty), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(24.dp))
@@ -1868,13 +1857,7 @@ object TvUi : Screens {
 
     @Composable
     internal fun PlaylistGrid(playlists: List<Playlist>, onOpen: (Playlist) -> Unit) {
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
-            horizontalArrangement = Arrangement.spacedBy(GridGapX),
-            verticalArrangement = Arrangement.spacedBy(GridGapY),
-            contentPadding = PaddingValues(bottom = 48.dp, top = 8.dp),
-            modifier = Modifier.focusRestorer(),
-        ) {
+        MediaGrid {
             itemsIndexed(playlists, key = { _, p -> p.browseId }) { _, playlist ->
                 MediaCard(
                     title = playlist.title,
@@ -3018,6 +3001,40 @@ object TvUi : Screens {
         LaunchedEffect(nearEnd, count) { if (nearEnd && count > 0) currentOnNearEnd() }
     }
 
+    /**
+     * Em vez de esperar o foco bater na borda, deixa o título à vista e uma parte da próxima
+     * fileira pronta para a seta seguinte. Com a fileira toda fora da tela, a busca de foco
+     * podia mudar de coluna (do vídeo 10 para o 13, em vez do 14). A grade limita nos extremos.
+     */
+    @OptIn(ExperimentalFoundationApi::class)
+    private object RowFocus : BringIntoViewSpec {
+        override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+            val target = (containerSize - size).coerceAtLeast(0f) * 0.45f
+            return offset - target
+        }
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    private fun MediaGrid(
+        state: LazyGridState = rememberLazyGridState(),
+        columns: Int = 4,
+        modifier: Modifier = Modifier.focusRestorer(),
+        content: LazyGridScope.() -> Unit,
+    ) {
+        CompositionLocalProvider(LocalBringIntoViewSpec provides RowFocus) {
+            LazyVerticalGrid(
+                state = state,
+                columns = GridCells.Fixed(columns),
+                horizontalArrangement = Arrangement.spacedBy(GridGapX),
+                verticalArrangement = Arrangement.spacedBy(GridGapY),
+                contentPadding = PaddingValues(bottom = 48.dp, top = GridTop),
+                modifier = modifier,
+                content = content,
+            )
+        }
+    }
+
     @Composable
     internal fun VideoGrid(
         content: VideoListContent,
@@ -3101,12 +3118,8 @@ object TvUi : Screens {
         }
         val firstKey = content.videos.firstOrNull()?.rowKey
         val playVideo = remember(onPlay) { { video: Video -> UpNext.opened(currentVideos, video); onPlay(video) } }
-        LazyVerticalGrid(
+        MediaGrid(
             state = grid,
-            columns = GridCells.Fixed(4),
-            horizontalArrangement = Arrangement.spacedBy(GridGapX),
-            verticalArrangement = Arrangement.spacedBy(GridGapY),
-            contentPadding = PaddingValues(bottom = 48.dp, top = GridTop),
             // Ir ao menu (ou às abas) e voltar devolve o foco a este card (1.0.9, [Home]);
             // depois de subir ao topo com o foco fora, [resetFocus] ignora o card antigo.
             modifier = Modifier
