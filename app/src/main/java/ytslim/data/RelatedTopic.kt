@@ -44,8 +44,11 @@ internal class RelatedTopic private constructor(
         fun from(title: String, description: String?, chapters: List<String>, beside: List<Video>): RelatedTopic? {
             val heading = words(title).mapTo(HashSet()) { it.key }
             val sections = chapters.take(32).mapNotNull { clean(it.take(160)) }
+            // A própria descrição costuma listar os capítulos com o horário. Uma linha
+            // repetida ali não é uma segunda fonte de evidência para aquele assunto.
+            val chapterLines = sections.toHashSet()
             val body = description.orEmpty().take(3_000).lineSequence()
-                .mapNotNull(::clean).take(10).toList()
+                .mapNotNull(::clean).filterNot { it in chapterLines }.take(10).toList()
             if (sections.isEmpty() && body.isEmpty()) return null
 
             val chapterWords = sections.flatMap { it.distinctBy(Word::key) }.groupingBy { it.key }.eachCount()
@@ -62,7 +65,9 @@ internal class RelatedTopic private constructor(
                 val inChapters = chapterWords[key] ?: 0
                 val inBody = descriptionWords[key] ?: 0
                 if (inChapters + inBody == 0) continue
-                val score = 3 * inChapters.coerceAtMost(2) + 2 * inBody.coerceAtMost(2) +
+                // Mesmo se todos os capítulos citarem a resolução ou o formato, um termo
+                // presente também em outra fonte pesa mais que a repetição na mesma lista.
+                val score = (3 * inChapters).coerceAtMost(5) + 2 * inBody.coerceAtMost(2) +
                     (if (key in heading) 4 else 0) + 2 * (votes[key] ?: 0).coerceAtMost(2)
                 weights[key] = score
             }
@@ -108,23 +113,32 @@ internal class RelatedTopic private constructor(
             return null
         }
 
-        private fun words(text: String): List<Word> = tokens(TopicRules.normalize(text))
+        private fun words(text: String): List<Word> = tokens(TopicRules.normalize(DATE.replace(text, " ")))
 
-        private fun tokens(normalized: String): List<Word> =
-            normalized.split(' ').mapNotNull { word ->
-                if (word in FILLER || word.length > 32) return@mapNotNull null
-                val key = if (word in SHORT) word else TitleWords.key(word) ?: return@mapNotNull null
-                Word(word, key)
+        private fun tokens(normalized: String): List<Word> {
+            val parts = normalized.split(' ')
+            return parts.mapIndexedNotNull { i, word ->
+                if (word in FILLER || word.length > 32) return@mapIndexedNotNull null
+                val key = if (word in SHORT) word else TitleWords.key(word) ?: return@mapIndexedNotNull null
+                // Um número isolado não vale como assunto. Junto do nome distingue, por
+                // exemplo, "Persona 3" de "Persona 5" e "GTX 1050" de "GTX 1080".
+                val number = parts.getOrNull(i + 1)?.takeIf {
+                    it.length in 1..4 && it.all(Char::isDigit) && it.toInt() !in 1900..2099
+                }
+                if (number == null) Word(word, key) else Word("$word $number", "$key $number")
             }
+        }
 
         private fun clean(line: String): List<Word>? {
             if (line.isBlank() || LINK.containsMatchIn(line)) return null
-            val normalized = TopicRules.normalize(line)
+            val normalized = TopicRules.normalize(TIMECODE.replace(DATE.replace(line, " "), " "))
             if (normalized.split(' ').any { it in PROMO }) return null
             return tokens(normalized).take(24).takeIf { it.isNotEmpty() }
         }
 
         private val LINK = Regex("""(?i)https?://|www\.|\S+@\S+|(?:^|\s)@\w|\b[\w-]+\.(com|net|org|be|io)\b""")
+        private val TIMECODE = Regex("""\b(?:\d{1,2}:)?\d{1,2}:\d{2}\b""")
+        private val DATE = Regex("""\b(?:\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|\d{4}[-/]\d{1,2}[-/]\d{1,2})\b""")
         private val SHORT = setOf("ai", "ia", "vr", "tv", "ev", "3d", "4k")
         private val NEWS = setOf(
             "breaking", "latest", "news", "update", "released", "trailer", "urgente", "noticias", "ultima", "ultimas",
@@ -136,7 +150,7 @@ internal class RelatedTopic private constructor(
             "suscribete", "patrocinador", "cupon", "descuento", "instagram", "tiktok", "twitter", "discord", "facebook",
         )
         private val FILLER = setOf(
-            "intro", "outro", "introduction", "conclusion", "chapter", "chapters", "watch", "learn", "see", "check",
+            "intro", "outro", "introduction", "conclusion", "chapter", "chapters", "timestamps", "watch", "learn", "see", "check",
             "channel", "follow", "like", "share", "everything", "things", "going", "look", "show", "find", "link", "links",
             "introducao", "conclusao", "encerramento", "capitulo", "capitulos", "canal", "veja", "entenda", "vamos",
             "sobre", "neste", "nesse", "nesta", "nessa", "tambem", "tudo", "ainda", "fazer", "saber", "confira", "assistir",

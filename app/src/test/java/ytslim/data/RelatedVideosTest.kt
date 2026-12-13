@@ -222,6 +222,35 @@ class RelatedVideosTest {
     }
 
     @Test
+    fun chapterIndexInDescriptionDoesNotTurnTheScreenResolutionIntoTheSubject() {
+        // Caso de next_chapters.json do motor. A descrição repete os capítulos no fim.
+        val title = "GTX 1050 Ti | Spider-Man Miles Morales"
+        val chapters = listOf("1080p Very Low", "1080p Very Low / FSR 2.1 Quality", "1080p Low", "1080p Medium")
+        val description = """
+            Spider-Man Miles Morales tested on the GTX 1050Ti
+            Timestamps
+            1080p Very Low - 0:50
+            01:20 1080p Very Low / FSR 2.1 Quality
+            1080p Low - 2:00
+            1080p Medium - 3:00
+        """.trimIndent()
+        val topic = requireNotNull(RelatedTopic.from(title, description, chapters, emptyList()))
+        assertEquals("spider man miles morales", topic.query)
+        val results = listOf(video("other", "Another game in 1080p Low"), video("game", "Spider-Man Miles Morales on PC"))
+        assertEquals("game", topic.rank(emptyList(), results).first().id)
+    }
+
+    @Test
+    fun keepTheNumberThatIdentifiesTheGameButNotTheEpisodeNumberOrDate() {
+        val title = "Persona 3 Reload | Episódio 12 | 13/12/2026"
+        val topic = requireNotNull(RelatedTopic.from(title, "Persona 3 Reload Gameplay", emptyList(), emptyList()))
+        assertEquals("persona 3 reload", topic.query)
+        val found = listOf(video("wrong", "Persona 5"), video("right", "Persona 3"))
+        assertEquals("right", topic.rank(emptyList(), found).first().id)
+        assertEquals("gtx 1050", RelatedTopic.broaderQuery("GTX 1050 hoje 2026-12-13", null))
+    }
+
+    @Test
     fun freshUploadWithoutDescriptionOrNeighborsCanUseAnotherChapter() = runBlocking {
         val title = "Uma despedida inesperada"
         val chapters = listOf("Introdução", "Sonda Cassini", "Patrocínio do canal", "Anéis de Saturno")
