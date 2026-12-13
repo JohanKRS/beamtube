@@ -230,6 +230,7 @@ import ytslim.ui.LocalSession
 import ytslim.ui.homeTabs
 import ytslim.ui.monogramOf
 import ytslim.ui.ListTop
+import ytslim.ui.LocalTabVisit
 import ytslim.ui.channelNameOf
 import ytslim.ui.metaAfterChannel
 import ytslim.ui.AppLanguage
@@ -1588,7 +1589,7 @@ object TvUi : Screens {
      * sem digitar com o controle. A última linha apaga todas. Ver [ytslim.data.RecentSearches].
      */
     @Composable
-    private fun RecentSearchList(recent: List<String>, onSearch: (String) -> Unit, onClear: () -> Unit) {
+    private fun RecentSearchList(recent: List<String>, onSearch: (String) -> Unit, onClear: () -> Unit) = TabList { focus ->
         Column(Modifier.fillMaxSize()) {
             Text(
                 stringResource(R.string.search_recent),
@@ -1597,7 +1598,7 @@ object TvUi : Screens {
                 modifier = Modifier.padding(start = 12.dp, bottom = 6.dp),
             )
             LazyColumn(
-                modifier = Modifier.widthIn(max = 560.dp).focusRestorer(),
+                modifier = focus.widthIn(max = 560.dp).focusRestorer(),
                 contentPadding = PaddingValues(bottom = 48.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
@@ -1694,14 +1695,14 @@ object TvUi : Screens {
         columns: Int = 4,
         fullRows: Boolean = false,
         header: LazyGridScope.() -> Unit = {},
-    ) {
+    ) = TabList { focus ->
         val grid = rememberLazyGridState()
         val shown = if (fullRows) rememberFullRows(grid, videos) else videos
         NearEnd(grid, shown.size, onNearEnd)
         PrefetchThumbnails(shown, grid)
         val savedIds = SavedVideos.ids.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
-        MediaGrid(state = grid, columns = columns) {
+        MediaGrid(state = grid, columns = columns, modifier = focus.focusRestorer()) {
             header()
             items(shown, key = { it.id }, contentType = { "video" }) { video ->
                 VideoCard(video, savedIds = savedIds, scope = scope, onOpenChannel = onOpenChannel, onPlay = onPlay)
@@ -1811,13 +1812,13 @@ object TvUi : Screens {
         onOpenChannel: (Channel) -> Unit,
         onOpenPlaylist: (Playlist) -> Unit,
         columns: Int = 4,
-    ) {
+    ) = TabList { focus ->
         val grid = rememberLazyGridState()
         NearEnd(grid, data.items.size, onNearEnd)
         PrefetchSearchThumbnails(data.items, grid)
         val savedIds = SavedVideos.ids.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
-        MediaGrid(state = grid, columns = columns) {
+        MediaGrid(state = grid, columns = columns, modifier = focus.focusRestorer()) {
             if (data.items.isEmpty() && !data.hasMore) {
                 item(span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
                     Text(stringResource(R.string.search_empty), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(24.dp))
@@ -1856,8 +1857,8 @@ object TvUi : Screens {
     }
 
     @Composable
-    internal fun PlaylistGrid(playlists: List<Playlist>, onOpen: (Playlist) -> Unit) {
-        MediaGrid {
+    internal fun PlaylistGrid(playlists: List<Playlist>, onOpen: (Playlist) -> Unit) = TabList { focus ->
+        MediaGrid(modifier = focus.focusRestorer()) {
             itemsIndexed(playlists, key = { _, p -> p.browseId }) { _, playlist ->
                 MediaCard(
                     title = playlist.title,
@@ -3014,12 +3015,33 @@ object TvUi : Screens {
         }
     }
 
+    /**
+     * Busca, Music e Playlists não passam pelo ListTop. Ao voltar, recria só a lista, sem
+     * perder o texto, os filtros ou o foco no teclado ou nas abas. A lista que tinha o foco
+     * volta a recebê-lo no primeiro item. O focusRestorer da visita anterior sai com a lista.
+     */
+    @Composable
+    private fun TabList(content: @Composable (Modifier) -> Unit) {
+        val focused = remember { booleanArrayOf(false) }
+        key(LocalTabVisit.current) {
+            val restore = remember { focused[0] }
+            val target = remember { FocusRequester() }
+            content(Modifier.focusRequester(target).onFocusChanged { focused[0] = it.hasFocus })
+            if (restore) LaunchedEffect(target) {
+                repeat(FOCUS_TRIES) {
+                    withFrameNanos { }
+                    if (runCatching { target.requestFocus() }.getOrElse { false }) return@LaunchedEffect
+                }
+            }
+        }
+    }
+
     @OptIn(ExperimentalFoundationApi::class)
     @Composable
     private fun MediaGrid(
         state: LazyGridState = rememberLazyGridState(),
         columns: Int = 4,
-        modifier: Modifier = Modifier.focusRestorer(),
+        modifier: Modifier,
         content: LazyGridScope.() -> Unit,
     ) {
         CompositionLocalProvider(LocalBringIntoViewSpec provides RowFocus) {

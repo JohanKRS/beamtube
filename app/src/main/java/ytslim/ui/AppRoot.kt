@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import ytslim.data.AppScope
+import ytslim.AppVisibility
 import ytslim.data.Channel
 import ytslim.data.EngineWarmup
 import ytslim.data.FirstRun
@@ -247,7 +248,7 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
                                 entry.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                                     TabWarmup.firstScreen(state).collectLatest { urls ->
                                         Thumbnails.prefetch(appContext, urls)
-                                        if (preview != null && tvWidth != null && urls.isNotEmpty()) {
+                                        if (preview != null && urls.isNotEmpty()) {
                                             preview.observe(which, urls, snapshotFlow { tab to tvWidth.value })
                                         }
                                     }
@@ -285,7 +286,8 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
                 // O botão dos filtros da Explore, na moldura, e a fileira deles, na Explore (1.0.8).
                 val exploreFilters = remember { ExploreFilterBar() }
                 val session = LocalSession.current
-                CompositionLocalProvider(LocalExploreFilterBar provides exploreFilters) {
+                val visit by AppVisibility.tabVisit.collectAsStateWithLifecycle()
+                CompositionLocalProvider(LocalExploreFilterBar provides exploreFilters, LocalTabVisit provides visit) {
                     ui.Home(tab = tab, onTab = { tab = it }, onReload = reload) { current ->
                         // Com o processo vivo (trocar aba, girar a tela, mudar idioma), cada aba
                         // mantém a rolagem; se o Android matou o processo enquanto o app ficou fora,

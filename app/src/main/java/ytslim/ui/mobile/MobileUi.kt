@@ -52,6 +52,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridItemScope
@@ -256,6 +257,8 @@ import ytslim.ui.LightSlit
 import ytslim.ui.MetaLine
 import ytslim.ui.ListMotion
 import ytslim.ui.ListTop
+import ytslim.ui.LocalTabVisit
+import ytslim.ui.rememberTabGridState
 import ytslim.ui.AppLanguage
 import ytslim.ui.Language
 import ytslim.ui.Look
@@ -1320,7 +1323,7 @@ object MobileUi : Screens {
         fullRows: Boolean = false,
         header: LazyGridScope.() -> Unit = {},
     ) {
-        val grid = rememberLazyGridState()
+        val grid = rememberTabGridState()
         val shown = if (fullRows) rememberFullRows(grid, videos) else videos
         ToTopOnTabTap(grid)
         NearEnd(grid, shown.size, onNearEnd)
@@ -1406,7 +1409,7 @@ object MobileUi : Screens {
         onOpenChannel: (Channel) -> Unit,
         onOpenPlaylist: (Playlist) -> Unit,
     ) {
-        val grid = rememberLazyGridState()
+        val grid = rememberTabGridState()
         NearEnd(grid, data.items.size, onNearEnd)
         PrefetchSearchThumbnails(data.items, grid)
         val cards = rememberCardState()
@@ -1455,7 +1458,7 @@ object MobileUi : Screens {
 
     @Composable
     internal fun PlaylistGrid(playlists: List<Playlist>, onOpen: (Playlist) -> Unit, header: (@Composable () -> Unit)? = null) {
-        val grid = rememberLazyGridState()
+        val grid = rememberTabGridState()
         ToTopOnTabTap(grid)
         LazyVerticalGrid(
             state = grid,
@@ -1551,6 +1554,7 @@ object MobileUi : Screens {
         // um, em letra pequena. Os usuários ficam em cima: as Configurações abrem pelo menu da foto.
         LazyColumn(
             Modifier.fillMaxSize(),
+            state = key(LocalTabVisit.current) { rememberLazyListState() },
             contentPadding = barsPlus(top = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -2622,7 +2626,7 @@ object MobileUi : Screens {
         onDrop: () -> Unit = {},
         onMoveToTop: (Video) -> Unit = {},
     ) {
-        val grid = rememberLazyGridState()
+        val grid = rememberTabGridState()
         ToTopOnTabTap(grid)
         // Playlists e Histórico (pedido do Johan, 2026-11-03): as páginas vêm bem antes do fim, para
         // rolar sem esperar.
