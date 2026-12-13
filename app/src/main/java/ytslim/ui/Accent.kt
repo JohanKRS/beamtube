@@ -44,8 +44,8 @@ import ytslim.R
  * [slit] é a fresta do logotipo e das abas da TV: na prata com vermelho ela é vermelha, como a
  * fresta dos ícones prata com vermelho e quase branco; na branca com vermelho ela é branca, como no
  * ícone grafite, em que só o "tube" é vermelho. No celular e no tablet a fresta das abas é sempre a
- * cor de destaque ([Look.TouchSlit], desde a 1.0.25). [duo] desenha a bolinha da escolha em duas metades ([fill] e [glow]), e nelas os ícones
- * pequenos parados são vermelhos e o toque fica branco ([Look.Tool], [Look.Pressed]).
+ * cor de destaque ([Look.TouchSlit], desde a 1.0.25). [duo] desenha a bolinha da escolha em duas metades ([fill] e [glow]), e nelas o
+ * toque fica branco ([Look.Pressed]).
  *
  * A branca com vermelho é o padrão desde a 1.0.24, junto com o ícone grafite (pedido do Johan: o
  * grafite com branco e vermelho como "padrão do projeto"); até então era o âmbar.

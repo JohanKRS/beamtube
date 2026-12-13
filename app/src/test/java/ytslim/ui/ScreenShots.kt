@@ -441,6 +441,37 @@ class ScreenShots {
     @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun paletteSilverRedPhoneSubscriptions() = palettePhoneSubscriptions(Accent.SILVER_RED, "silver-red")
     @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun paletteWhiteRedPhoneSubscriptions() = palettePhoneSubscriptions(Accent.WHITE_RED, "white-red")
 
+    /**
+     * Os ícones ao lado do nome da página no celular, em cada cor (2026-12-13, pedido do Johan: "também
+     * na cor do tema"): o filtro parado, o filtro com algo mudado (a fileira fechada) e os canais
+     * inscritos.
+     */
+    private fun toolShot(accent: Accent, what: String) {
+        Look.accent = accent
+        val tag = "tool-${accent.name.lowercase().replace('_', '-')}-$what"
+        when (what) {
+            "explore" -> phoneExploreShot(tag)
+            "explore-changed" -> phoneExploreShot(tag, filters = SearchFilters(duration = ytslim.data.SearchDuration.OVER_20))
+            else -> shot(tag) { MobileUi.Theme { MobileUi.Home(HomeTab.SUBSCRIPTIONS, {}, {}) { MobileUi.VideoGrid(feed(), "", {}, {}, {}) } } }
+        }
+    }
+
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun toolAmberExplore() = toolShot(Accent.AMBER, "explore")
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun toolAmberExploreChanged() = toolShot(Accent.AMBER, "explore-changed")
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun toolAmberSubscriptions() = toolShot(Accent.AMBER, "subscriptions")
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun toolBlueExplore() = toolShot(Accent.BLUE, "explore")
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun toolBlueExploreChanged() = toolShot(Accent.BLUE, "explore-changed")
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun toolBlueSubscriptions() = toolShot(Accent.BLUE, "subscriptions")
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun toolRedExplore() = toolShot(Accent.RED, "explore")
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun toolRedExploreChanged() = toolShot(Accent.RED, "explore-changed")
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun toolRedSubscriptions() = toolShot(Accent.RED, "subscriptions")
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun toolSilverExplore() = toolShot(Accent.SILVER, "explore")
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun toolSilverExploreChanged() = toolShot(Accent.SILVER, "explore-changed")
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun toolSilverSubscriptions() = toolShot(Accent.SILVER, "subscriptions")
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun toolWhiteRedExplore() = toolShot(Accent.WHITE_RED, "explore")
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun toolWhiteRedExploreChanged() = toolShot(Accent.WHITE_RED, "explore-changed")
+    @Test @Config(qualifiers = "w411dp-h891dp-xxhdpi") fun toolWhiteRedSubscriptions() = toolShot(Accent.WHITE_RED, "subscriptions")
+
     /** As cores de destaque nos Ajustes do celular: as de duas cores numa fileira embaixo, em duas metades. */
     @Test
     @Config(qualifiers = "w411dp-h891dp-xxhdpi")
