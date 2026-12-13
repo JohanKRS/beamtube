@@ -54,8 +54,9 @@ internal class TvCardFocus(private val scope: CoroutineScope) {
         animation?.cancel()
     }
 
-    val modifier = Modifier
-        .onFocusChanged { focus(it.isFocused) }
+    // A área usada pelo D-pad é a célula original. Só a imagem dentro dela cresce.
+    val observer = Modifier.onFocusChanged { focus(it.isFocused) }
+    val drawing = Modifier
         .graphicsLayer {
             scaleX = scale
             scaleY = scale

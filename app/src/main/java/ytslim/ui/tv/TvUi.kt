@@ -789,6 +789,22 @@ object TvUi : Screens {
     /** O conteúdo ao lado do menu lateral: a margem da direita é a mesma das abas em cima. */
     private val sideScreenPadding = PaddingValues(start = 40.dp, end = 48.dp, top = SideTop)
 
+    /** Largura da maior célula da grade de quatro colunas, para o Coil já acertar o tamanho. */
+    @Composable
+    internal fun tabThumbnailWidth(): State<Int> {
+        val side = TvLayouts.current == TvLayout.SIDE_MENU
+        val padding = if (side) sideScreenPadding else tabsScreenPadding
+        val screen = LocalConfiguration.current.screenWidthDp.dp
+        val direction = LayoutDirection.Ltr // A soma das duas margens é a mesma nos dois sentidos.
+        val width = with(LocalDensity.current) {
+            val reserved = padding.calculateLeftPadding(direction).roundToPx() +
+                padding.calculateRightPadding(direction).roundToPx() +
+                (if (side) SideMenuWidth.roundToPx() else 0) + 3 * GridGapX.roundToPx()
+            (screen.roundToPx() - reserved + 3) / 4
+        }
+        return rememberUpdatedState(width)
+    }
+
     /**
      * O menu lateral, como o trilho do tablet deitado: a fresta com o facho em cima e os ícones das
      * abas, com um fio separando do conteúdo. Como nas abas de cima, a aba muda com o
@@ -3451,9 +3467,10 @@ object TvUi : Screens {
         // Um único alvo de foco e clique, inclusive para a acessibilidade. A própria miniatura
         // já mostra o foco e o estado apertado, sem um observador de interações por card.
         Box(
-            ThumbRatioModifier.then(focus.modifier).then(holdModifier)
-                .background(Look.Surface)
-                .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick),
+            ThumbRatioModifier.then(focus.observer).then(holdModifier)
+                .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
+                .then(focus.drawing)
+                .background(Look.Surface),
         ) { content() }
     }
 

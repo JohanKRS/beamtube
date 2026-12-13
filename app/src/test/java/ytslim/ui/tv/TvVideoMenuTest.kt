@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
@@ -85,8 +86,20 @@ class TvVideoMenuTest {
             compose.waitForIdle()
         }
         // Começa no segundo card. Mantém a coluna ao atravessar várias telas nos dois sentidos.
-        repeat(7) { press(KeyEvent.KEYCODE_DPAD_DOWN) }
-        repeat(3) { press(KeyEvent.KEYCODE_DPAD_UP) }
+        fun checkColumn(card: Int) {
+            val focused = compose.onNode(isFocused()).fetchSemanticsNode()
+            val title = compose.onNodeWithText("Video v$card").fetchSemanticsNode()
+            assertEquals("coluna do vídeo $card", title.positionInRoot.x, focused.positionInRoot.x, 8f)
+        }
+        checkColumn(2)
+        repeat(7) {
+            press(KeyEvent.KEYCODE_DPAD_DOWN)
+            checkColumn(2 + 4 * (it + 1))
+        }
+        repeat(3) {
+            press(KeyEvent.KEYCODE_DPAD_UP)
+            checkColumn(30 - 4 * (it + 1))
+        }
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf("v18"), played)
     }
