@@ -278,8 +278,8 @@
                     android:contentDescription="@string/player_play_pause" />
 
                 <!--
-                  Celular e tablet, numa sequência (a rádio da Music ou uma playlist): pula para o
-                  próximo agora. Na TV, quem faz isso é a fileira "Up next".
+                  Numa sequência (a rádio da Music ou uma playlist): pula para o próximo agora. Na
+                  TV também desde a 1.0.29 (até a 1.0.28, lá só a fileira "Up next" pulava).
                 -->
                 <ImageButton
                     android:id="@+id/player_next"
