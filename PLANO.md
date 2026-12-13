@@ -468,12 +468,27 @@ Nenhuma no momento. Falta a rotina de atualização do motor (resto da etapa 6) 
 
 - **Controle remoto na TV.** A miniatura dos vídeos e playlists usa uma camada com o recorte de 8 dp. O zoom de 6% só roda ao mudar o foco ou apertar OK, e o contorno de 3 dp é desenhado nela. A área que as setas usam para localizar o próximo card fica no tamanho original. O título e os detalhes ficam fora da animação. O OK longo continua em 300 ms. As 39 teclas da Busca e da Music são caixas com as cores de foco e de tecla apertada, sem criar uma superfície animada por tecla.
 - **Abas da TV.** Depois de 300 ms na aba, o app pode decodificar uma fileira de uma vizinha usando só o cache de disco que já foi preenchido. Uma imagem por vez, até quatro da fileira ou duas nas TVs de pouca memória, com um limite adicional pelo tamanho estimado. Sem manter telas escondidas ou outro cache de imagens. A Music mostra os clipes guardados logo ao entrar. A varredura de até oito páginas do Histórico da conta só começa após 350 ms com essa lista na tela. Se sair, as páginas seguintes esperam a volta.
-
+- **Desenho das listas na TV.** A barra de cima guarda as larguras medidas em negrito para não precisar de nomes invisíveis. Título, canal, detalhes e duração do vídeo usam diretamente os estilos da TV. As miniaturas aparecem assim que ficam prontas, sem animar a opacidade de uma fileira inteira enquanto a grade rola. As transições entre páginas e a animação da capa no player continuam iguais.
 - **Grades de vídeos.** Na TV, no celular e no tablet, as miniaturas adiantadas acompanham a direção da rolagem, inclusive com a seta segurada. A janela considera os cabeçalhos e todos os tipos de resultado da busca. São até 24 itens, com no máximo quatro downloads antecipados de cada vez no app. As imagens na tela vão direto ao Coil. Sair da tela suspende a fila de antecipação. A Busca e a Music do celular também usam a janela.
 - **Listas grandes.** As Recomendações reaproveitam as páginas já filtradas ao contar, salvar e carregar mais. Mudando os filtros ou trocando as páginas, a seleção é refeita. As chaves dos cards são calculadas uma vez. Se a linha de detalhes já começa pelo nome do canal, o card evita analisar o mesmo texto de novo. No celular, as visualizações e a data são medidas uma vez para decidir se cabem ao lado do canal, e anexar uma página dispensa recriar o mapa de posições para a animação.
 - **Conferir a navegação.** Segurar a seta nas Inscrições e nas Recomendações, inverter a direção e abrir um vídeo. Repetir na busca com canais e playlists misturados. No celular, rolar a Music e o Histórico, remover e desfazer, reordenar uma playlist e trocar de aba. Conferir foco, posição, fotos e ordem dos vídeos.
 - **Abertura do player.** O gerador DASH do motor recebe só áudio e vídeo. A legenda continua separada, com os mesmos idiomas e alternativas. O pedido adiantado já lê o manifesto pelo Media3, sem reescrever o XML para tirar as traduções. A posição salva e as preferências começam a ser lidas enquanto a tela é criada. Os botões de resolução e de dormir continuam atualizados, mas as opções só são montadas ao abrir o painel. Sair durante a carga cancela o pedido consumido e as próximas tentativas. A chamada síncrona que já entrou no motor ainda pode terminar.
 - **Conferir no aparelho.** Abrir um vídeo logo depois de iniciar e repetir com outros vídeos, tanto no OK imediato quanto com o foco parado por 2 s na TV. Comparar a linha `first frame of` no log `BeamTube` com a versão anterior em condições iguais. O tempo `manifest` agora inclui a leitura pelo Media3. Testar a retomada, uma live, legendas automáticas e traduzidas, a troca de resolução, a lua, o próximo da playlist e sair durante a carga para abrir outro vídeo.
+
+### Comparar na mesma TV
+
+Usar o APK de release, a mesma TV, saída de vídeo e rede. Depois de carregar a lista, fazer uma rodada para aquecer cada app. Com a TV já conectada ao ADB, rodar no computador, na raiz do projeto, um comando por vez. No YouTube, confirmar o nome do pacote instalado nessa TV antes de usar o exemplo.
+
+```sh
+python3 tools/medir_tv.py listas
+python3 tools/medir_tv.py listas --pacote com.google.android.youtube.tv
+python3 tools/medir_tv.py abas
+python3 tools/medir_tv.py abas --pacote com.google.android.youtube.tv
+```
+
+Alternar os apps por três rodadas de 15 segundos para cada cenário. Usar o mesmo número de toques e ritmo, voltando pelo mesmo caminho. Conferir se os dois responderam a todas as setas. Comparar as medianas de quadros atrasados (%) e memória PSS ao final (MiB), separando abas e listas. Repetir com a versão anterior do BeamTube para isolar a mudança do app.
+
+O script só lê os contadores do Android, sem enviar teclas ou zerar estatísticas. O `gfxinfo` pode omitir superfícies renderizadas por outro processo ou motor. Um aplicativo que não registra a navegação nesses contadores não permite essa comparação. A memória é uma amostra do processo medido no final, sem somar subprocessos nem medir o pico. Nenhuma dessas medidas informa a latência da tecla ou o tempo até o primeiro quadro do player.
 
 ## Como testar a 1.0.30
 
@@ -1242,7 +1257,7 @@ Tem o R8 ligado no release pela primeira vez: vale um teste completo (login, fee
   - Kotlin dos módulos do motor com `jvmTarget` 1.8, igual ao Java deles;
   - OkHttp forçado em 3.12.13 e cronet-api em 105, como no build do SmartTube (o okhttp-brotli puxaria o OkHttp 4, que quebra a compilação);
   - kotlinx-coroutines forçado (o youtubeapi pede a versão "1.8.10", que não existe).
-- **Imagens:** Coil 3 sobre o OkHttp 3.12 do motor, por um adaptador próprio (`ui/ImageHttp.kt`, um `NetworkClient` do `coil-network-core`), em HTTP/2. O `coil-network-okhttp` exigiria OkHttp 4+, que conflita com o motor. Até a 0.5.6 era o Ktor (HttpURLConnection, HTTP/1.1). As que chegam da rede ou do disco entram com esmaecer de 120 ms; as que vêm da memória aparecem direto.
+- **Imagens:** Coil 3 sobre o OkHttp 3.12 do motor, por um adaptador próprio (`ui/ImageHttp.kt`, um `NetworkClient` do `coil-network-core`), em HTTP/2. O `coil-network-okhttp` exigiria OkHttp 4+, que conflita com o motor. Até a 0.5.6 era o Ktor (HttpURLConnection, HTTP/1.1). No celular e no tablet, as que chegam da rede ou do disco entram com esmaecer de 120 ms. Na TV e ao ler da memória aparecem direto.
 - **Player (Media3):** o motor gera um MPD (`createMpdStream`) com os formatos DASH; o app faz o parse com o `DashManifestParser` e toca. Ordem de escolha igual à do SmartTube: lives por HLS ou DASH do YouTube; vídeos pelo MPD; depois arquivo único.
   - **SABR:** o Media3 não toca (o SmartTube usa um fork próprio do ExoPlayer). Se um cliente do YouTube só entrega SABR, ou falha, o app troca de cliente (até 6 tentativas). Erros de rede no player (ex.: 403) também trocam de cliente e retomam do mesmo ponto (até 3 vezes).
   - **Áudio original:** o motor rotula cada faixa como "idioma (tipo)", com tipo original, dubbed, dubbed-auto, descriptive. O Media3 preferiria o idioma do sistema (a dublagem em português), então o app define a faixa original como preferida e, se ainda assim vier outra, força a original.
