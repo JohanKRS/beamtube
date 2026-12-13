@@ -8,6 +8,13 @@ package ytslim.ui
  */
 object ListMotion {
     fun animates(before: List<Any>, after: List<Any>): Boolean {
+        // As chaves da grade são únicas. Ao paginar ou só atualizar os detalhes dos cards,
+        // um prefixo igual dispensa o mapa inteiro (e um Int encaixotado por posição).
+        if (before === after) return true
+        val common = minOf(before.size, after.size)
+        var same = 0
+        while (same < common && before[same] == after[same]) same++
+        if (same == common) return true
         val position = HashMap<Any, Int>(before.size * 2)
         before.forEachIndexed { index, key -> position[key] = index }
         var last = -1

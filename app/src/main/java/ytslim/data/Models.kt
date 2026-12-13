@@ -38,7 +38,10 @@ data class Video(
      * o app manda quando o canal está bloqueado ([ChannelFeedback]). Não é guardado no aparelho.
      */
     @Transient val notRecommend: NotRecommend? = null,
-)
+) {
+    /** Mesma chave nas grades e no arrastar. O mesmo vídeo pode aparecer duas vezes na playlist. */
+    @Transient val rowKey: String = id + playlistIndex
+}
 
 /**
  * O pedido "Don't recommend channel" de um card do Início. O cliente de TV manda o token no menu
@@ -76,17 +79,17 @@ sealed interface SearchItem {
 
     @Immutable
     data class VideoItem(val video: Video) : SearchItem {
-        override val key get() = "v:" + video.id
+        override val key = "v:" + video.id
     }
 
     @Immutable
     data class ChannelItem(val channel: Channel) : SearchItem {
-        override val key get() = "c:" + channel.id
+        override val key = "c:" + channel.id
     }
 
     @Immutable
     data class PlaylistItem(val playlist: Playlist) : SearchItem {
-        override val key get() = "p:" + playlist.browseId
+        override val key = "p:" + playlist.browseId
     }
 }
 

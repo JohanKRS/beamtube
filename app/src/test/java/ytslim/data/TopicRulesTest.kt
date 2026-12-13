@@ -2,6 +2,7 @@ package ytslim.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -68,6 +69,48 @@ class TopicRulesTest {
         val page2 = listOf(video("7", "Gardening"), video("2", "AI news"), video("8", "Learning AI"))
         val ids = TopicRules.recommend(listOf(page1, page2), filters).map { it.id }
         assertEquals(listOf("2", "6", "1", "8", "7"), ids)
+    }
+
+    @Test
+    fun paginationReadsEachPageOnlyOnceEvenWhenCountingAndSaving() {
+        val cache = RecommendedVideos()
+        val filters = ContentFilters(preferred = listOf(ai))
+        var reads = 0
+        val pages = List(20) { page ->
+            object : AbstractList<Video>() {
+                override val size = 30
+                override fun get(index: Int): Video {
+                    reads++
+                    return video("$page-$index")
+                }
+            }
+        }
+        for (count in 1..pages.size) {
+            val input = pages.take(count)
+            val shown = cache.shown(input, filters)
+            assertEquals(count * 30, shown.size)
+            assertSame(shown, cache.shown(input, filters))
+            assertSame(shown, cache.shown(input.toList(), filters.copy()))
+        }
+        assertEquals(600, reads)
+    }
+
+    @Test
+    fun paginationDropsOldIdsOnRefreshWhenLeavingTheTabAndWhenChangingFilters() {
+        val cache = RecommendedVideos()
+        val filters = ContentFilters(excluded = listOf(sports), preferred = listOf(ai))
+        val kept = listOf(video("x", "old"), video("y", "futebol"))
+        val fresh = listOf(video("z"), video("x", "AI"), video("y", "new"))
+        val extra = listOf(video("q"), video("z", "AI"), video("w", "AI"))
+        val together = listOf(kept, fresh)
+        val afterLeaving = listOf(fresh, extra)
+        val edited = filters.copy(blocked = listOf(BlockedChannel("UCz", "blocked")))
+        for ((pages, prefs) in listOf(
+            listOf(kept) to filters, together to filters, (together + listOf(extra)) to filters,
+            afterLeaving to filters, afterLeaving to edited, listOf(kept) to ContentFilters(),
+        )) {
+            assertEquals(TopicRules.recommend(pages, prefs), cache.shown(pages, prefs))
+        }
     }
 
     @Test

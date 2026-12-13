@@ -246,6 +246,7 @@ import ytslim.ui.blockNotice
 import ytslim.ui.PlaylistViewModel
 import ytslim.ui.Subscription
 import ytslim.ui.PlaylistsViewModel
+import ytslim.ui.PrefetchSearchThumbnails
 import ytslim.ui.PrefetchThumbnails
 import ytslim.ui.SeenRows
 import ytslim.ui.QrCode
@@ -1809,8 +1810,7 @@ object TvUi : Screens {
     ) {
         val grid = rememberLazyGridState()
         NearEnd(grid, data.items.size, onNearEnd)
-        val videos = remember(data.items) { data.items.mapNotNull { (it as? SearchItem.VideoItem)?.video } }
-        PrefetchThumbnails(videos, grid)
+        PrefetchSearchThumbnails(data.items, grid)
         val savedIds = SavedVideos.ids.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
         LazyVerticalGrid(
@@ -3043,9 +3043,9 @@ object TvUi : Screens {
                 removeLabel?.let { label ->
                     label to { video: Video ->
                         val videos = currentVideos
-                        val index = videos.indexOfFirst { it.cardKey == video.cardKey }
+                        val index = videos.indexOfFirst { it.rowKey == video.rowKey }
                         val next = if (index < 0) null else videos.getOrNull(index + 1) ?: videos.getOrNull(index - 1)
-                        refocus = next?.let { video.cardKey to it.cardKey }
+                        refocus = next?.let { video.rowKey to it.rowKey }
                         remove(video)
                     }
                 }
@@ -3057,7 +3057,7 @@ object TvUi : Screens {
             // Na mesma volta, se der: o card não chega a mostrar o foco em outro lugar.
             repeat(FOCUS_TRIES + 1) { attempt ->
                 if (attempt > 0) withFrameNanos { }
-                if (currentVideos.none { it.cardKey == gone } &&
+                if (currentVideos.none { it.rowKey == gone } &&
                     runCatching { refocusRequester.requestFocus() }.getOrElse { false } != false
                 ) {
                     refocus = null
@@ -3091,7 +3091,7 @@ object TvUi : Screens {
             }
             resetFocus = true
         }
-        val firstKey = content.videos.firstOrNull()?.cardKey
+        val firstKey = content.videos.firstOrNull()?.rowKey
         val playVideo = remember(onPlay) { { video: Video -> UpNext.opened(currentVideos, video); onPlay(video) } }
         LazyVerticalGrid(
             state = grid,
@@ -3123,10 +3123,10 @@ object TvUi : Screens {
             }
             items(
                 content.videos,
-                key = { it.cardKey },
+                key = { it.rowKey },
                 contentType = { "video" },
             ) { video ->
-                val key = video.cardKey
+                val key = video.rowKey
                 val itemModifier = when {
                     key == firstKey && refocus?.second == key -> Modifier.focusRequester(firstFocus).focusRequester(refocusRequester)
                     key == firstKey -> Modifier.focusRequester(firstFocus)
@@ -3896,6 +3896,3 @@ object TvUi : Screens {
         }
     }
 }
-
-/** A chave do card na grade (um vídeo pode aparecer duas vezes numa playlist). */
-private val Video.cardKey: String get() = id + playlistIndex

@@ -28,7 +28,7 @@ fun ListTop(
     onStartTop: () -> Unit = {},
     onTop: suspend () -> Unit = {},
 ) {
-    val firstKey = content.videos.firstOrNull()?.let { it.id + it.playlistIndex }
+    val firstKey = content.videos.firstOrNull()?.rowKey
     val shown = remember { arrayOfNulls<String>(1) }
     val topCount = remember { intArrayOf(0) }
     // IntArray salvo sem MutableState: atualiza na composição sem disparar recomposição extra.

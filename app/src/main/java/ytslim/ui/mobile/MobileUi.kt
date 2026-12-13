@@ -277,6 +277,7 @@ import ytslim.ui.blockNotice
 import ytslim.ui.PlaylistViewModel
 import ytslim.ui.Subscription
 import ytslim.ui.PlaylistsViewModel
+import ytslim.ui.PrefetchSearchThumbnails
 import ytslim.ui.PrefetchThumbnails
 import ytslim.ui.SeenRows
 import ytslim.ui.RecommendedViewModel
@@ -1323,6 +1324,7 @@ object MobileUi : Screens {
         val shown = if (fullRows) rememberFullRows(grid, videos) else videos
         ToTopOnTabTap(grid)
         NearEnd(grid, shown.size, onNearEnd)
+        PrefetchThumbnails(shown, grid)
         val cards = rememberCardState()
         val stacked = LocalConfiguration.current.screenWidthDp >= 560
         LazyVerticalGrid(
@@ -1406,6 +1408,7 @@ object MobileUi : Screens {
     ) {
         val grid = rememberLazyGridState()
         NearEnd(grid, data.items.size, onNearEnd)
+        PrefetchSearchThumbnails(data.items, grid)
         val cards = rememberCardState()
         val stacked = LocalConfiguration.current.screenWidthDp >= 560
         LazyVerticalGrid(
@@ -2556,7 +2559,7 @@ object MobileUi : Screens {
     ) {
         val grid = rememberLazyGridState()
         NearEnd(grid, content.videos.size, onNearEnd)
-        PrefetchThumbnails(content.videos, grid)
+        PrefetchThumbnails(content.videos, grid, headerCount = if (header != null) 1 else 0)
         if (onSeen != null) SeenRows(grid, onSeen)
         ListTop(grid, content)
         ToTopOnTabTap(grid)
@@ -2624,7 +2627,7 @@ object MobileUi : Screens {
         // Playlists e Histórico (pedido do Johan, 2026-11-03): as páginas vêm bem antes do fim, para
         // rolar sem esperar.
         NearEnd(grid, content.videos.size, onNearEnd, ahead = ROWS_AHEAD, ready = !content.cached)
-        PrefetchThumbnails(content.videos, grid)
+        PrefetchThumbnails(content.videos, grid, headerCount = if (header != null) 1 else 0)
         val cards = rememberCardState(showSaved)
         val keys = remember(content.videos) { content.videos.map { it.rowKey } }
         val drag = if (onMove != null) rememberDragReorderState(grid, keys, onMove, onDrop) else null
@@ -3269,9 +3272,6 @@ private data class VideoColumns(val portrait: Boolean) : GridCells {
         return List(count) { cells / count + if (it < cells % count) 1 else 0 }
     }
 }
-
-/** A chave de um vídeo nas listas (um vídeo pode aparecer duas vezes numa playlist). */
-private val Video.rowKey: String get() = id + playlistIndex
 
 /** Onde o dedo desceu por último num card, para o menu do toque longo abrir ali. */
 private class PressPoint {

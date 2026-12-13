@@ -18,7 +18,9 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -31,6 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -236,7 +239,11 @@ private fun UserScreens(ui: Screens, user: User?, links: MutableStateFlow<Link?>
                         EngineWarmup.start(delayMs = EngineWarmup.AFTER_LISTS_MS)
                         // As miniaturas da primeira tela de cada lista, assim que ela abre por trás.
                         fun warm(state: StateFlow<UiState<VideoListContent>>) = state.also {
-                            launch { TabWarmup.firstScreen(it).collect { urls -> Thumbnails.prefetch(appContext, urls) } }
+                            launch {
+                                entry.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                                    TabWarmup.firstScreen(state).collectLatest { urls -> Thumbnails.prefetch(appContext, urls) }
+                                }
+                            }
                         }
                         // As Playlists por último: sem lista guardada, são as que esperam a rede.
                         TabWarmup.oneAtATime(
