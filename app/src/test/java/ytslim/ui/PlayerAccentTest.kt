@@ -27,28 +27,31 @@ class PlayerAccentTest {
             assertEquals("${accent.name} glow", accent.glow, color(R.attr.beamAccent))
             assertEquals("${accent.name} soft", accent.soft, color(R.attr.beamAccentSoft))
             assertEquals("${accent.name} fill", accent.fill, color(R.attr.beamAccentFill))
-            assertEquals("${accent.name} lift", accent.lift, color(R.attr.beamAccentLift))
+            assertEquals("${accent.name} strong", accent.strong, color(R.attr.beamAccentStrong))
         }
     }
 
     /**
-     * Na TV, o foco tem um tom próprio em cada botão da barra (2026-12-11, pedido do Johan: a legenda
-     * ligada não mudava de cor com o foco): parado, com foco, ligado e ligado com foco, os quatro
-     * diferentes, em qualquer cor de destaque.
+     * Na TV (2026-12-13, pedido do Johan): o parado no creme, o foco na cor do tema, ligado ou não, e
+     * o ligado num tom mais forte dela. Assim o foco aparece em qualquer botão, e o ligado muda de cor
+     * quando o foco chega, em qualquer cor de destaque.
      */
     @Test
     @Config(qualifiers = "television")
-    fun onTheTvTheFocusHasItsOwnTone() {
+    fun onTheTvTheFocusIsTheAccentAndOnIsStronger() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val focused = android.R.attr.state_focused
         val on = android.R.attr.state_activated
         Accent.entries.forEach { accent ->
             val theme = context.resources.newTheme().apply { applyStyle(accent.playerStyle, true) }
             val tint = context.resources.getColorStateList(R.color.player_icon_tint, theme)
-            val tones = listOf(intArrayOf(), intArrayOf(focused), intArrayOf(on), intArrayOf(on, focused))
-                .map { tint.getColorForState(it, 0) }
-            assertEquals("${accent.name}: $tones", 4, tones.toSet().size)
-            // A legenda faz a própria cor: um desenho diferente em cada um dos quatro.
+            fun tone(vararg state: Int) = tint.getColorForState(state, 0).toLong() and 0xFFFFFFFFL
+            assertEquals(accent.name, 0xFFF3EFE4L, tone())
+            assertEquals(accent.name, accent.glow, tone(focused))
+            assertEquals(accent.name, accent.strong, tone(on))
+            assertEquals(accent.name, accent.glow, tone(on, focused))
+            // A legenda faz a própria cor: um desenho diferente em cada um dos quatro (com o foco, as
+            // letras vazadas na desligada e por cima na ligada).
             val captions = context.resources.getDrawable(R.drawable.player_captions, theme) as android.graphics.drawable.StateListDrawable
             val shown = listOf(intArrayOf(), intArrayOf(focused), intArrayOf(on), intArrayOf(on, focused))
                 .map { state -> captions.state = state; captions.current.constantState }
@@ -56,12 +59,13 @@ class PlayerAccentTest {
         }
     }
 
-    /** O ligado com foco é a cor de destaque clareada: [Accent.lift] fica entre ela e o branco. */
+    /** O tom do ligado é a cor do tema mais forte: mais escuro que ela, e ainda visível no fundo escuro (3:1). */
     @Test
-    fun theLiftIsTheAccentTowardWhite() {
-        assertEquals(0xFFFB9F9BL, Accent.WHITE_RED.lift)
-        assertEquals(0xFFFF7373L, Accent.RED.lift)
-        assertEquals(0xFFFFE1A8L, Accent.AMBER.lift)
+    fun theStrongToneIsDarkerAndStillReads() {
+        Accent.entries.forEach { accent ->
+            assert(luminance(accent.strong) < luminance(accent.glow)) { accent.name }
+            assert(contrast(accent.strong, 0xFF0A0A0CL) >= 3.0) { accent.name }
+        }
     }
 
     /**

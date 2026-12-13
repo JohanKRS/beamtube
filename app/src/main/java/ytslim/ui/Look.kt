@@ -49,17 +49,20 @@ object Look {
     val TouchSlit: Color get() = Glow
 
     /**
-     * Os ícones pequenos ao lado do nome da página parados (os filtros, os canais inscritos): cinza, e
-     * vermelhos nas cores de duas metades (1.0.25, pedido do Johan: "não devia ter ficado os
-     * iconezinhos em vermelho também? Os ícones de filtro e de canais inscritos").
+     * Os ícones pequenos ao lado do nome da página parados (os filtros, os canais inscritos), no
+     * celular e no tablet: a cor de destaque, em todas as cores (2026-12-13, pedido do Johan: "aqueles
+     * ícones que ficam ao lado do nome da aba, também na cor do tema"). De 1.0.25 a 1.0.28 eram
+     * vermelhos só nas de duas metades ("não devia ter ficado os iconezinhos em vermelho também?") e
+     * cinza nas outras.
      */
-    val Tool: Color get() = if (accent.duo) Glow else Sub
+    val Tool: Color get() = Glow
 
     /**
-     * Um ícone marcado (algum filtro mudado): a cor de destaque; nas de duas metades, em que os ícones
-     * parados já são vermelhos, a cor do marcado ([Fill], prata ou branco), como os filtros escolhidos.
+     * Um ícone marcado (algum filtro mudado): fora da cor de destaque, que já é a do parado. Nas de
+     * duas metades, a cor do marcado ([Fill], prata ou branco), como os filtros escolhidos; nas outras,
+     * o creme do texto (até a 1.0.28, com o parado cinza, era a cor de destaque).
      */
-    val ToolOn: Color get() = if (accent.duo) Fill else Glow
+    val ToolOn: Color get() = if (accent.duo) Fill else Text
 
     /**
      * O ícone tocado: a cor de destaque; nas de duas metades, o branco do texto, e o vermelho fica só
@@ -69,8 +72,8 @@ object Look {
     val Pressed: Color get() = if (accent.duo) Text else Glow
     val GlowSoft: Color get() = Color(accent.soft)
 
-    /** O ligado com o foco na TV ([Accent.lift]): a cor de destaque clareada (2026-12-11). */
-    val GlowLift: Color get() = Color(accent.lift)
+    /** O ligado na TV ([Accent.strong]): a cor de destaque mais forte; o foco é a [Glow] (2026-12-13). */
+    val GlowStrong: Color get() = Color(accent.strong)
     /**
      * A luz da marca (o logotipo e a fresta do menu lateral e do trilho do tablet): sempre a prata,
      * qualquer que seja a cor de destaque (1.0.22, pedido do Johan: "eu gosto do logo prateado", e com

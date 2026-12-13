@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   A cor dos ícones e das etiquetas da barra do player na TV. Sem fundo nenhum (1.0.24): só a cor
-  muda. Desde 2026-12-11 o foco tem um tom próprio (pedido do Johan: "o ícone do Closed Caption,
-  quando ele está ativo e eu coloco o cursor em cima dele, ele não muda de cor"):
-  - parado: um pouco apagado (player_icon_rest);
-  - com foco: o creme claro, como o foco dos cards, dos menus e do fim do vídeo;
-  - ligado (legenda, lua em uso, like, a resolução escolhida à mão): a cor de destaque;
-  - ligado com foco: a cor de destaque clareada (?attr/beamAccentLift).
-  Até então o foco também era a cor de destaque: com foco, um botão desligado parecia ligado, e um
-  ligado não mudava. No celular continua color/player_icon_tint (não tem foco).
+  muda. Desde 2026-12-13 (pedido do Johan: "usando a cor do tema para marcar o item [...] que o
+  cursor tá marcando, e daí uma cor mais forte dessa cor do tema para marcar quando tá ligado"):
+  - parado: o creme dos ícones;
+  - com foco, ligado ou não: a cor do tema (?attr/beamAccent), como até a 1.0.26;
+  - ligado (legenda, lua em uso, like, a resolução escolhida à mão): o tom mais forte dela
+    (?attr/beamAccentStrong), e o foco chegando nele o passa para a cor do tema.
+  Até a 1.0.26 o ligado e o foco eram a mesma cor, e o ligado não mudava com o foco. Na 1.0.27 o
+  foco foi para o creme claro e o parado ficou apagado, e a diferença ficou discreta demais. No
+  celular continua color/player_icon_tint (não tem foco).
 -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:color="?attr/beamAccentLift" android:state_activated="true" android:state_focused="true" />
-    <item android:color="?attr/beamAccent" android:state_activated="true" />
-    <item android:color="@color/player_icon" android:state_focused="true" />
+    <item android:color="?attr/beamAccent" android:state_focused="true" />
     <item android:color="?attr/beamAccent" android:state_pressed="true" />
-    <item android:color="@color/player_icon_rest" />
+    <item android:color="?attr/beamAccentStrong" android:state_activated="true" />
+    <item android:color="@color/player_icon" />
 </selector>

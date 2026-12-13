@@ -5,7 +5,6 @@ import android.content.SharedPreferences
 import androidx.annotation.StringRes
 import androidx.annotation.StyleRes
 import ytslim.R
-import kotlin.math.roundToLong
 
 /**
  * A cor de destaque do BeamTube: a aba ativa, o progresso, o foco da TV, os botões ligados e a
@@ -31,6 +30,12 @@ import kotlin.math.roundToLong
  *
  * [playerStyle] é o tema que o player (Views) aplica para os drawables dele usarem a mesma cor.
  *
+ * [strong] é o ligado na TV (2026-12-13, pedido do Johan: "uma cor mais forte dessa cor do tema para
+ * marcar quando tá ligado"): [glow] mais escura e mais saturada (no OKLCH, 0,12 a menos de luz e 30% a
+ * mais de croma, até onde a cor existe). O foco é [glow], com ou sem o ligado: o botão ligado passa do
+ * tom forte para o do tema quando o foco chega. Na 1.0.27 o foco tinha sido o creme claro e o ligado a
+ * cor do tema, e a diferença do parado para o foco (do branco para o branco) ficou discreta demais.
+ *
  * As de duas cores (1.0.24, pedido do Johan: paletas que combinem com os ícones novos, "o prata com
  * vermelho, o grafite com branco e vermelho") têm as marcas em vermelho e o foco e o marcado em
  * prata ou em branco. O vermelho delas é o #F85149, com mais luz que o do YouTube (escolha do Johan,
@@ -39,8 +44,8 @@ import kotlin.math.roundToLong
  * [slit] é a fresta do logotipo e das abas da TV: na prata com vermelho ela é vermelha, como a
  * fresta dos ícones prata com vermelho e quase branco; na branca com vermelho ela é branca, como no
  * ícone grafite, em que só o "tube" é vermelho. No celular e no tablet a fresta das abas é sempre a
- * cor de destaque ([Look.TouchSlit], desde a 1.0.25). [duo] desenha a bolinha da escolha em duas metades ([fill] e [glow]), e nelas os ícones
- * pequenos parados são vermelhos e o toque fica branco ([Look.Tool], [Look.Pressed]).
+ * cor de destaque ([Look.TouchSlit], desde a 1.0.25). [duo] desenha a bolinha da escolha em duas metades ([fill] e [glow]), e nelas o
+ * toque fica branco ([Look.Pressed]).
  *
  * A branca com vermelho é o padrão desde a 1.0.24, junto com o ícone grafite (pedido do Johan: o
  * grafite com branco e vermelho como "padrão do projeto"); até então era o âmbar.
@@ -51,38 +56,23 @@ enum class Accent(
     val soft: Long,
     val fill: Long,
     @StyleRes val playerStyle: Int,
+    val strong: Long,
     val slit: Long = glow,
     val duo: Boolean = false,
 ) {
-    AMBER(R.string.accent_amber, 0xFFFFC861, 0xFFFFE3A3, 0xFFFFC861, R.style.PlayerAccent_Amber),
-    GREEN(R.string.accent_green, 0xFF5FD38D, 0xFFB7EBCB, 0xFF5FD38D, R.style.PlayerAccent_Green),
-    TEAL(R.string.accent_teal, 0xFF3BBFCE, 0xFF9DDFE6, 0xFF3BBFCE, R.style.PlayerAccent_Teal),
-    BLUE(R.string.accent_blue, 0xFF7EA8FF, 0xFFC4D6FF, 0xFF7EA8FF, R.style.PlayerAccent_Blue),
-    VIOLET(R.string.accent_violet, 0xFFB69CFF, 0xFFDCD0FF, 0xFFB69CFF, R.style.PlayerAccent_Violet),
-    RED(R.string.accent_red, 0xFFFF0000, 0xFFF3EFE4, 0xFFFFB4AB, R.style.PlayerAccent_Red),
-    SILVER(R.string.accent_silver, 0xFFBDC7DB, 0xFFDEE3ED, 0xFFBDC7DB, R.style.PlayerAccent_Silver),
-    SILVER_RED(R.string.accent_silver_red, 0xFFF85149, 0xFFDEE3ED, 0xFFBDC7DB, R.style.PlayerAccent_SilverRed, duo = true),
-    WHITE_RED(R.string.accent_white_red, 0xFFF85149, 0xFFF5F7FA, 0xFFE4E7EC, R.style.PlayerAccent_WhiteRed, slit = 0xFFF5F7FA, duo = true),
+    AMBER(R.string.accent_amber, 0xFFFFC861, 0xFFFFE3A3, 0xFFFFC861, R.style.PlayerAccent_Amber, strong = 0xFFDCA00C),
+    GREEN(R.string.accent_green, 0xFF5FD38D, 0xFFB7EBCB, 0xFF5FD38D, R.style.PlayerAccent_Green, strong = 0xFF05AF63),
+    TEAL(R.string.accent_teal, 0xFF3BBFCE, 0xFF9DDFE6, 0xFF3BBFCE, R.style.PlayerAccent_Teal, strong = 0xFF0398A6),
+    BLUE(R.string.accent_blue, 0xFF7EA8FF, 0xFFC4D6FF, 0xFF7EA8FF, R.style.PlayerAccent_Blue, strong = 0xFF4D7FED),
+    VIOLET(R.string.accent_violet, 0xFFB69CFF, 0xFFDCD0FF, 0xFFB69CFF, R.style.PlayerAccent_Violet, strong = 0xFF956EEC),
+    RED(R.string.accent_red, 0xFFFF0000, 0xFFF3EFE4, 0xFFFFB4AB, R.style.PlayerAccent_Red, strong = 0xFFC00402),
+    SILVER(R.string.accent_silver, 0xFFBDC7DB, 0xFFDEE3ED, 0xFFBDC7DB, R.style.PlayerAccent_Silver, strong = 0xFF95A1BA),
+    SILVER_RED(R.string.accent_silver_red, 0xFFF85149, 0xFFDEE3ED, 0xFFBDC7DB, R.style.PlayerAccent_SilverRed, strong = 0xFFD30017, duo = true),
+    WHITE_RED(R.string.accent_white_red, 0xFFF85149, 0xFFF5F7FA, 0xFFE4E7EC, R.style.PlayerAccent_WhiteRed, strong = 0xFFD30017, slit = 0xFFF5F7FA, duo = true),
     ;
-
-    /**
-     * O ligado com o foco da TV (2026-12-11, pedido do Johan: a legenda ligada não mudava de cor com o
-     * foco): [glow] clareada, 45% do caminho até o branco. Na TV o foco sozinho é o creme claro, e a
-     * cor de destaque fica para o que está ligado; com os dois, este tom. O player tem o mesmo em
-     * ?attr/beamAccentLift (values/accents.xml).
-     */
-    val lift: Long
-        get() {
-            fun channel(shift: Int): Long {
-                val c = (glow shr shift) and 0xFF
-                return (c + (255 - c) * LIFT).roundToLong() shl shift
-            }
-            return 0xFF000000L or channel(16) or channel(8) or channel(0)
-        }
 
     companion object {
         val DEFAULT = WHITE_RED
-        private const val LIFT = 0.45
     }
 }
 

@@ -404,8 +404,6 @@ private class GlowCardStyle(val colors: CardColors, val border: CardBorder)
 
 private val LocalGlowCardStyle = compositionLocalOf<GlowCardStyle?> { null }
 
-/** A aba aberta de cima, sem o foco nas abas: o creme do texto um pouco apagado (o foco a clareia). */
-private val OpenTabRest = Color(0xFFC4C1B8)
 private val TitleBarStyle = TypeScale.titleLarge.copy(fontSize = 22.sp, letterSpacing = (-0.2).sp)
 private val ChannelTabLabels = listOf(R.string.channel_videos, R.string.channel_playlists, R.string.channel_channels)
 
@@ -636,16 +634,17 @@ object TvUi : Screens {
                   // A Busca é só a lupa: fora da conta dos nomes, entra como uma aba de ícone.
                   val textLabels = remember(labels, tabIds) { labels.filterIndexed { index, _ -> tabIds[index] !in iconTabs } }
                   val iconCount = remember(tabIds) { tabIds.count { it in iconTabs } }
-                  // A aba aberta sem foco fica um pouco apagada, e o foco a clareia (2026-12-11,
-                  // conferindo o pedido do Johan do foco com um tom diferente): no branco com
-                  // vermelho, no vermelho e no prata com vermelho, o creme da aba aberta e o
-                  // claro do foco eram quase o mesmo, e não se via o foco chegar às abas.
+                  // O foco nas abas é a cor do tema (2026-12-13, pedido do Johan: o foco na cor do tema,
+                  // como antes). Até a 1.0.26 era a versão clara dela, e no branco com vermelho, no
+                  // vermelho e no prata com vermelho ela era quase o creme da aba aberta: não se via o
+                  // foco chegar às abas. Na 1.0.27 a aba aberta ficou apagada para o foco clarear, e o
+                  // Johan achou discreto demais.
                   val tabColors = TabDefaults.underlinedIndicatorTabColors(
                       contentColor = Look.Sub,
                       inactiveContentColor = Look.Sub,
-                      selectedContentColor = OpenTabRest,
-                      focusedContentColor = Look.GlowSoft,
-                      focusedSelectedContentColor = Look.GlowSoft,
+                      selectedContentColor = Look.Text,
+                      focusedContentColor = Look.Glow,
+                      focusedSelectedContentColor = Look.Glow,
                   )
                   LogoAndTabs(textLabels, icons = iconCount, logo = { Wordmark(LogoSize.toFixedSp()) }, trailing = { UserButton(Modifier.photoFocus(selectedTab, side = false)) }) { labelSize ->
                     TabRow(
@@ -2966,10 +2965,10 @@ object TvUi : Screens {
     }
 
     /**
-     * Bloquear o canal: um ícone pequeno ao lado do nome (na cor de destaque quando bloqueado). O texto
-     * só aparece com o foco nele; o resultado vem num aviso. O foco é o creme claro, e no bloqueado a
-     * cor de destaque clareada (2026-12-11, conferindo o pedido do Johan do foco com um tom diferente
-     * do ligado): até então o foco era a cor de destaque, e com ele o canal livre parecia bloqueado.
+     * Bloquear o canal: um ícone pequeno ao lado do nome (na cor de destaque mais forte quando
+     * bloqueado). O texto só aparece com o foco nele; o resultado vem num aviso. O foco é a cor do tema,
+     * bloqueado ou não, como os botões do player (2026-12-13, pedido do Johan: o foco na cor do tema e o
+     * ligado num tom mais forte dela). Na 1.0.27 o foco era o creme, discreto demais.
      */
     @Composable
     private fun BlockButton(blocked: Boolean, onToggle: () -> Unit) {
@@ -2982,9 +2981,9 @@ object TvUi : Screens {
                 // Sem fundo no foco (1.0.24): só o ícone muda de cor, e o texto aparece ao lado.
                 colors = IconButtonDefaults.colors(
                     containerColor = Color.Transparent,
-                    contentColor = if (blocked) Look.Glow else Look.Sub,
+                    contentColor = if (blocked) Look.GlowStrong else Look.Sub,
                     focusedContainerColor = Color.Transparent,
-                    focusedContentColor = if (blocked) Look.GlowLift else Look.Text,
+                    focusedContentColor = Look.Glow,
                     pressedContainerColor = Color.Transparent,
                     pressedContentColor = Look.Glow,
                 ),
