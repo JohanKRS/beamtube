@@ -72,7 +72,7 @@ internal class VisibilityTracker {
     private var visible = 0
     private var awaySinceMs = -1L
     private var sleeping = false
-    private var wokeWhileAway = false
+    private var visitAtExit = 0L
     val tabVisit = MutableStateFlow(0L)
 
     fun screenOff() { sleeping = true }
@@ -80,7 +80,6 @@ internal class VisibilityTracker {
     fun screenOn() {
         if (!sleeping) return
         sleeping = false
-        wokeWhileAway = visible == 0
         tabVisit.value++
     }
 
@@ -92,17 +91,19 @@ internal class VisibilityTracker {
         val away = nowMs - awaySinceMs
         awaySinceMs = -1L
         // A Activity pode voltar antes ou depois de SCREEN_ON. Contar só uma vez.
-        if (!wokeWhileAway && FeedRules.refreshesAfterAway(away)) {
+        if (tabVisit.value == visitAtExit && FeedRules.refreshesAfterAway(away)) {
             sleeping = false
             tabVisit.value++
         }
-        wokeWhileAway = false
         return away
     }
 
     fun stopped(nowMs: Long) {
         visible = (visible - 1).coerceAtLeast(0)
-        if (visible == 0) awaySinceMs = nowMs
+        if (visible == 0) {
+            awaySinceMs = nowMs
+            visitAtExit = tabVisit.value
+        }
     }
 
     /** A tela parou só para ser recriada (girar): a nova começa logo, e o app não saiu. */

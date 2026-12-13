@@ -23,9 +23,8 @@ internal fun rememberTabGridState(): LazyGridState = key(LocalTabVisit.current) 
  * - Parada no começo, ela continua no começo quando chegam vídeos novos em cima (a lista da conta
  *   depois da guardada, o puxar para atualizar). Sozinha, a grade seguraria o primeiro vídeo de antes
  *   no topo, com os novos escondidos acima dele.
- * - Quando [VideoListContent.jumpToTop] muda (as Inscrições atualizadas sozinhas depois de o app
- *   ficar um tempo fora, ou as Recomendações ao tirar as fileiras antigas), ela sobe até o primeiro
- *   vídeo, de onde estiver.
+ * - Quando [LocalTabVisit] muda (volta ao app) ou [VideoListContent.jumpToTop] muda (as
+ *   Recomendações ao tirar as fileiras antigas), ela sobe até o primeiro vídeo de onde estiver.
  *
  * [onStartTop] roda ainda na composição, antes de a grade medir a lista nova (na TV, guarda se o
  * foco estava na grade antes de o card antigo sumir); [onTop] roda em seguida (o foco vai para o

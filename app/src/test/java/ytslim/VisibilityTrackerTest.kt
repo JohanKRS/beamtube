@@ -88,6 +88,17 @@ class VisibilityTrackerTest {
     }
 
     @Test
+    fun wakingBeforeTheFirstActivityDoesNotHideTheNextLongReturn() {
+        tracker.screenOff()
+        tracker.screenOn()
+        tracker.started(0)
+        val firstVisit = tracker.tabVisit.value
+        tracker.stopped(100)
+        tracker.started(1_000_000)
+        assertEquals(firstVisit + 1, tracker.tabVisit.value)
+    }
+
+    @Test
     fun wakingAndReturningInEitherOrderOnlyResetOnce() {
         tracker.started(0)
         tracker.stopped(100)

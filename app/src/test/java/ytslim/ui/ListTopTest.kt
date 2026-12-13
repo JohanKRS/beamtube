@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -123,6 +124,59 @@ class ListTopTest {
         update(content(new + old, jump = 1))
         assertEquals(0, grid.firstVisibleItemIndex)
         compose.onNodeWithText("Video new1").assertIsDisplayed()
+    }
+
+    @Test
+    fun aLateNetworkReplyDoesNotUndoNavigationAfterTheReturn() {
+        var visit by mutableStateOf(0L)
+        var feed by mutableStateOf(content(old))
+        compose.setContent {
+            CompositionLocalProvider(LocalTabVisit provides visit) { Grid(feed, withListTop = true) }
+        }
+        compose.waitForIdle()
+        compose.runOnUiThread { runBlocking { grid.scrollToItem(10) } }
+        visit++
+        compose.waitForIdle()
+        assertEquals(0, grid.firstVisibleItemIndex)
+        compose.runOnUiThread { runBlocking { grid.scrollToItem(7) } }
+        compose.waitForIdle()
+        feed = content(new + old)
+        compose.waitForIdle()
+        assertEquals(7 + new.size, grid.firstVisibleItemIndex)
+        compose.onNodeWithText("Video old8").assertIsDisplayed()
+    }
+
+    @Test
+    fun otherTabGridsRestoreTheirPositionOnlyWithinTheSameVisit() {
+        var visit by mutableStateOf(0L)
+        var tab by mutableStateOf("history")
+        compose.setContent {
+            val holder = rememberSaveableStateHolder()
+            CompositionLocalProvider(LocalTabVisit provides visit) {
+                holder.SaveableStateProvider(tab) {
+                    grid = rememberTabGridState()
+                    LazyVerticalGrid(state = grid, columns = GridCells.Fixed(1), modifier = Modifier.height(400.dp)) {
+                        items(old) { Box(Modifier.height(100.dp)) { Text(it.title) } }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.runOnUiThread { runBlocking { grid.scrollToItem(9) } }
+        compose.waitForIdle()
+        tab = "playlists"
+        compose.waitForIdle()
+        compose.runOnUiThread { runBlocking { grid.scrollToItem(12) } }
+        compose.waitForIdle()
+        tab = "history"
+        compose.waitForIdle()
+        assertEquals(9, grid.firstVisibleItemIndex)
+        visit++
+        compose.waitForIdle()
+        assertEquals(0, grid.firstVisibleItemIndex)
+        tab = "playlists"
+        compose.waitForIdle()
+        assertEquals(0, grid.firstVisibleItemIndex)
     }
 
     @Test
