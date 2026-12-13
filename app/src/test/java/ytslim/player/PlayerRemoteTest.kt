@@ -27,6 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import ytslim.R
+import ytslim.data.SkipRules
 import ytslim.data.Video
 import java.time.Duration
 
@@ -102,6 +103,64 @@ class PlayerRemoteTest {
     }
 
     private val timeBar: ChapterTimeBar get() = playerView.findViewById(R.id.exo_progress)
+
+    @Test
+    fun jumpAheadShowsTheTargetThenPreviewsItAndSeeksOnceOnOk() {
+        hide()
+        timeBar.skipSpans = listOf(SkipRules.Span(96_000, 173_000))
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        val hint = view(R.id.player_preview_jump) as TextView
+        assertTrue(hint.isShown)
+        assertEquals(activity.getString(R.string.player_jump_to, "02:53"), hint.text.toString())
+        assertEquals("01:50", timeBar.contentDescription.toString())
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals("02:53", (view(R.id.player_preview_time) as TextView).text.toString())
+        assertEquals(activity.getString(R.string.player_jump_confirm), hint.text.toString())
+        assertEquals(0, video.seekCount)
+        press(KeyEvent.KEYCODE_DPAD_CENTER, repeats = 3)
+        assertEquals(173_000L, video.seekedTo)
+        assertEquals(1, video.seekCount)
+        assertTrue(video.playing)
+        assertFalse(hint.isShown)
+    }
+
+    @Test
+    fun okOnFirstArrowConfirmsOnlyTenSecondsEvenInsideASponsor() {
+        timeBar.skipSpans = listOf(SkipRules.Span(96_000, 173_000))
+        focus(R.id.exo_progress)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(view(R.id.player_preview_jump).isShown)
+        press(KeyEvent.KEYCODE_ENTER)
+        assertEquals(110_000L, video.seekedTo)
+        assertEquals(1, video.seekCount)
+    }
+
+    @Test
+    fun theDedicatedForwardKeyAlsoWaitsForOkAndBackCancels() {
+        hide()
+        timeBar.skipSpans = listOf(SkipRules.Span(96_000, 173_000))
+        press(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)
+        assertEquals(173_000L, timeBar.jumpTargetMs)
+        press(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD)
+        assertTrue(timeBar.jumpSelected)
+        press(KeyEvent.KEYCODE_BACK)
+        assertFalse(timeBar.jumpSelected)
+        assertFalse(controlsShowing())
+        assertEquals(0, video.seekCount)
+    }
+
+    @Test
+    fun anUnconfirmedJumpExpiresWithThePreview() {
+        hide()
+        timeBar.skipSpans = listOf(SkipRules.Span(96_000, 173_000))
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        pass(16)
+        assertFalse(timeBar.keyScrubbing)
+        assertFalse(timeBar.jumpSelected)
+        assertFalse(controlsShowing())
+        assertEquals(0, video.seekCount)
+    }
 
     @Test
     fun okWithTheControlsHiddenPausesAtOnce() {
@@ -408,6 +467,7 @@ class PlayerRemoteTest {
     private class OneVideo(private val durationMs: Long = 600_000) : SimpleBasePlayer(Looper.getMainLooper()) {
         var playing = true
         var seekedTo = -1L
+        var seekCount = 0
 
         override fun getState(): State = State.Builder()
             .setAvailableCommands(Player.Commands.Builder().addAllCommands().remove(Player.COMMAND_SET_VIDEO_SURFACE).build())
@@ -425,6 +485,7 @@ class PlayerRemoteTest {
 
         override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
             seekedTo = positionMs
+            seekCount++
             return Futures.immediateVoidFuture()
         }
     }

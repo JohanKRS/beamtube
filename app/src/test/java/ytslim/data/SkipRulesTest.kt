@@ -44,17 +44,32 @@ class SkipRulesTest {
     }
 
     @Test
-    fun marksWhereEachSkipStarts() {
+    fun marksTheWholeSkipAndOffersItsEnd() {
         // Só o patrocínio (a marca cai onde a audiência já despencou, 10 s depois do começo dele);
         // o vale do fim vai até o último trecho e não conta.
-        assertEquals(listOf(sponsoredAt(38)), SkipRules.valleys(sponsored))
-        assertEquals(emptyList<Long>(), SkipRules.valleys(emptyList()))
+        val spans = SkipRules.spans(sponsored)
+        assertEquals(sponsoredAt(38), spans.single().startMs)
+        assertEquals(sponsoredAt(46), spans.single().endMs)
+        assertEquals(spans.single().endMs, SkipRules.suggestion(spans, 310_000, 320_000, 852_000))
+        assertEquals(spans.single().endMs, SkipRules.suggestion(spans, 360_000, 370_000, 852_000))
+        assertNull(SkipRules.suggestion(spans, 380_000, 390_000, 852_000))
+    }
+
+    @Test
+    fun noSuggestionForMissingOrInvalidDestinations() {
+        val spans = listOf(SkipRules.Span(100_000, 160_000))
+        assertNull(SkipRules.suggestion(emptyList(), 100_000, 110_000, 600_000))
+        assertNull(SkipRules.suggestion(spans, 100_000, 110_000, -1))
+        assertNull(SkipRules.suggestion(spans, 100_000, 110_000, 160_000))
+        assertNull(SkipRules.suggestion(spans, 100_000, 110_000, 140_000))
+        assertNull(SkipRules.suggestion(spans, 100_000, 90_000, 600_000))
+        assertNull(SkipRules.suggestion(spans, 150_000, 160_000, 600_000))
+        assertEquals(160_000L, SkipRules.suggestion(spans, 145_000, 155_000, 600_000))
     }
 
     @Test
     fun precomputedSpansMatchDirectLookup() {
         val spans = SkipRules.spans(sponsored)
-        assertEquals(SkipRules.valleys(sponsored), spans.map { it.startMs })
         for (pos in listOf(0L, 200_000L, 310_000L, 317_000L, 360_000L, 380_000L, sponsoredAt(46), 800_000L)) {
             assertEquals(SkipRules.valleyEnd(sponsored, pos), SkipRules.valleyEndOf(spans, pos))
         }

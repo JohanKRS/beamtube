@@ -237,6 +237,9 @@
     <string name="player_saved_to">Guardado en %1$s</string>
     <string name="player_removed_from">Quitado de %1$s</string>
     <string name="player_jumped_ahead">Saltó hacia adelante</string>
+    <string name="player_jump_ahead">Saltar hacia adelante</string>
+    <string name="player_jump_to">→  Saltar a %1$s</string>
+    <string name="player_jump_confirm">Pulsa OK para saltar este tramo</string>
     <string name="player_scrub_ok">Ir a este punto</string>
     <string name="player_scrub_back_key">Volver</string>
     <string name="player_scrub_cancel">Cancelar</string>

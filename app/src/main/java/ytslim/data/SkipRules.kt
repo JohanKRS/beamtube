@@ -4,12 +4,8 @@ package ytslim.data
 data class HeatSegment(val startMs: Long, val durationMs: Long, val intensity: Float)
 
 /**
- * O pulo do trecho que o público pula (quase sempre o merchandising), o mais perto que dá do "Jump
- * ahead" do YouTube Premium (que não chega a apps de fora). Usa o gráfico de "mais repetidos" do
- * próprio YouTube, onde esse trecho aparece como um vale fundo.
- *
- * Desde 2026-11-03 (pedido do Johan, como o app do YouTube faz) não há mais botão: avançar dentro
- * de um desses trechos, ou logo antes dele, vai direto para o fim dele ([valleyEnd]).
+ * Sugestões de "Pular para a frente". Um vale no gráfico de "mais repetidos" do YouTube
+ * pode ser um patrocínio ou uma introdução. A pessoa escolhe se quer pular o trecho.
  *
  * Calibrado em 2026-11-02 com 25 vídeos de canais com patrocínio (Veritasium, Kurzgesagt,
  * Wendover, Johnny Harris…), comparando com os trechos marcados no SponsorBlock: perto do começo
@@ -51,11 +47,12 @@ object SkipRules {
         return span.endMs.takeIf { it >= positionMs + MIN_JUMP_MS }
     }
 
-    /**
-     * O começo de cada trecho que o avanço pula inteiro (os mesmos de [valleyEnd]), para marcar na
-     * barra de tempo, como o YouTube marca o do Jump ahead.
-     */
-    fun valleys(segments: List<HeatSegment>): List<Long> = spans(segments).map { it.startMs }
+    /** O avanço comum até [to] continua disponível. Só sugerir se ainda há trecho útil depois dele. */
+    fun suggestion(spans: List<Span>, from: Long, to: Long, durationMs: Long): Long? {
+        if (from < 0 || to < from || to >= durationMs) return null
+        val end = valleyEndOf(spans, from) ?: return null
+        return end.takeIf { it < durationMs && it - to >= MIN_JUMP_MS }
+    }
 
     /** Os vales: de onde a audiência despenca até onde ela volta à mediana. */
     fun spans(segments: List<HeatSegment>): List<Span> {
