@@ -46,7 +46,7 @@ class PlayerIsland(root: View, private val tv: Boolean) {
 
     /**
      * Tira a pílula de cima e põe as ações soltas na linha dos botões, depois do tocar e do pular
-     * (o pular só aparece numa sequência; na TV desde a 1.0.29, pedido do Johan).
+     * (o pular só aparece numa sequência; na TV desde a 1.0.30, pedido do Johan).
      */
     private fun bringActionsDown(actions: LinearLayout) {
         (actions.parent as? ViewGroup)?.removeView(actions)
