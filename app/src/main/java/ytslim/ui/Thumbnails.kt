@@ -26,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -104,7 +105,7 @@ internal fun PrefetchSearchThumbnails(items: List<SearchItem>, grid: LazyGridSta
         }
     }
 
-private data class Viewport<T>(val items: List<T>, val first: Int, val last: Int)
+internal data class ThumbnailViewport<T>(val items: List<T>, val first: Int, val last: Int)
 
 /**
  * Acompanha também a seta segurada na TV e a rolagem contínua no celular. A cada intervalo
@@ -119,36 +120,46 @@ private fun <T> PrefetchImages(items: List<T>, grid: LazyGridState, headerCount:
         // A tela de listas continua composta atrás do player. Ao abrir o vídeo libera a rede.
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             delay(400)
-            val active = HashMap<String, Job>()
-            var previous = -1
-            var backwards = false
-            snapshotFlow {
+            val positions = snapshotFlow {
                 val visible = grid.layoutInfo.visibleItemsInfo
-                Viewport(current, visible.firstOrNull()?.index ?: 0, visible.lastOrNull()?.index ?: -1)
-            }.conflate().collect { (list, first, last) ->
-                if (first != previous) backwards = first < previous
-                previous = first
-                val window = thumbnailWindow(list.size, first, last, headerCount, backwards)
-                val wanted = LinkedHashSet<String>()
-                for (i in window.ahead) url(list[i])?.takeIf { it.isNotBlank() }?.let(wanted::add)
-                // A imagem que acabou de entrar na tela pode estar sendo baixada para o card
-                // pelo mesmo pedido do Coil. Não o interromper no momento em que ele mais conta.
-                val keep = HashSet(wanted)
-                for (i in window.visible) url(list[i])?.let(keep::add)
-                val iterator = active.entries.iterator()
-                while (iterator.hasNext()) {
-                    val (key, job) = iterator.next()
-                    if (key !in keep || job.isCancelled) {
-                        job.cancel()
-                        iterator.remove()
-                    }
-                }
-                for (key in wanted) {
-                    if (key !in active) active[key] = launch { Thumbnails.fetch(context, key) }
-                }
-                delay(UPDATE_MS)
+                ThumbnailViewport(current, visible.firstOrNull()?.index ?: 0, visible.lastOrNull()?.index ?: -1)
+            }
+            followThumbnails(positions, headerCount, url) { Thumbnails.fetch(context, it) }
+        }
+    }
+}
+
+internal suspend fun <T> followThumbnails(
+    positions: Flow<ThumbnailViewport<T>>,
+    headerCount: Int,
+    url: (T) -> String?,
+    fetch: suspend (String) -> Unit,
+) = coroutineScope {
+    val active = HashMap<String, Job>()
+    var previous = -1
+    var backwards = false
+    positions.conflate().collect { (list, first, last) ->
+        if (first != previous) backwards = first < previous
+        previous = first
+        val window = thumbnailWindow(list.size, first, last, headerCount, backwards)
+        val wanted = LinkedHashSet<String>()
+        for (i in window.ahead) url(list[i])?.takeIf { it.isNotBlank() }?.let(wanted::add)
+        // A imagem que acabou de entrar na tela pode estar sendo baixada para o card
+        // pelo mesmo pedido do Coil. Não o interromper no momento em que ele mais conta.
+        val keep = HashSet(wanted)
+        for (i in window.visible) url(list[i])?.let(keep::add)
+        val iterator = active.entries.iterator()
+        while (iterator.hasNext()) {
+            val (key, job) = iterator.next()
+            if (key !in keep || job.isCancelled) {
+                job.cancel()
+                iterator.remove()
             }
         }
+        for (key in wanted) {
+            if (key !in active) active[key] = launch { fetch(key) }
+        }
+        delay(UPDATE_MS)
     }
 }
 

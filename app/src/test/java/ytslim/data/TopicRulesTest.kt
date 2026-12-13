@@ -93,6 +93,10 @@ class TopicRulesTest {
             assertSame(shown, cache.shown(input.toList(), filters.copy()))
         }
         assertEquals(600, reads)
+        // Como antes, refazendo a seleção completa a cada página, mesmo sem contar nem salvar.
+        reads = 0
+        for (count in 1..pages.size) TopicRules.recommend(pages.take(count), filters)
+        assertEquals(6_300, reads)
     }
 
     @Test

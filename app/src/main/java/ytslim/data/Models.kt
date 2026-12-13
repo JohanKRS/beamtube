@@ -194,6 +194,10 @@ object Handles {
     /** "Veritasium • @veritasium" vira "Veritasium". Só com o @, o nome sem ele. */
     fun channelName(raw: String?): String? {
         if (raw.isNullOrEmpty()) return null
+        // O campo de autor normalmente já vem só com o nome.
+        if ('•' !in raw && '·' !in raw && '\u00A0' !in raw) {
+            return clean(raw).removePrefix("@").ifBlank { null }
+        }
         val parts = parts(raw)
         return parts.firstOrNull { !it.startsWith("@") } ?: parts.firstOrNull()?.removePrefix("@")?.ifBlank { null }
     }
@@ -242,9 +246,14 @@ object Handles {
      * - quando [info] não tem canal (página de canal), usa [author] (se não for selo ou detalhe).
      */
     fun resolveChannelName(author: String?, info: String?): String? {
-        val fromInfo = channelFromInfo(info)
         val fromAuthor = channelName(author)?.takeUnless { isNonTimeMeta(it) || isRelativeTime(it) }
-        if (fromAuthor == null) return fromInfo
+            ?: return channelFromInfo(info)
+        // O caso comum dos cards: o nome já resolvido pelo motor abre a linha de detalhes.
+        // Não separar e classificar o mesmo nome de novo. Exigir a palavra inteira (ex.: A e AB).
+        if (info != null && info.startsWith(fromAuthor, ignoreCase = true) &&
+            (info.length == fromAuthor.length || info[fromAuthor.length] == ' ')
+        ) return fromAuthor
+        val fromInfo = channelFromInfo(info)
         if (fromInfo == null) return fromAuthor
         if (fromAuthor.equals(fromInfo, ignoreCase = true) || fromInfo.startsWith("$fromAuthor ", ignoreCase = true)) {
             return fromAuthor
