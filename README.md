@@ -181,9 +181,13 @@ Subscribed playlists lists them, and you can unsubscribe from there.
 ## On the TV
 
 - Made for the remote: big cards, clear focus, everything reachable with the D-pad.
-- Hold OK on a video for a quick menu: save it, remove it, go to the channel, or see related videos.
+- Hold OK on a video to save it, remove it, go to the channel or see related videos.
   **Related videos** uses chapters and the description when available. If a new upload has few
   matches, BeamTube also looks for earlier videos on the same subject, keeping your filters.
+  Automatic searches for related videos go to YouTube without your account or its cookies.
+- **Reorder videos in the TV grid.** In Watch later or another playlist you own, wait for the list
+  to sync, hold OK on a video and choose **Reorder**. Move it with the arrows. OK saves the new
+  position and Back cancels the move. Press OK to pick up another video or Back to finish.
 - All your subscribed channels, A to Z, are in the photo menu at the top.
 - Search is the magnifying glass to the left of Subscriptions. Back always takes you to
   Subscriptions first, and from there it closes the app.

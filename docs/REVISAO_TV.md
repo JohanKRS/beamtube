@@ -1,6 +1,6 @@
 # BeamTube | Fluidez e navegação na TV
 
-Base de comparação `f3cf0c6`, versão 1.0.31 (55). As mudanças estão no cliente Android. As bibliotecas de terceiros, o serviço do controle e os números da versão permanecem como estavam.
+Base de comparação `f3cf0c6`, versão 1.0.31 (55). A versão 1.0.32 (56) chega pelo Obtainium. As mudanças estão no cliente Android. As bibliotecas de terceiros e o serviço do controle permanecem como estavam.
 
 ## O que verificar primeiro
 
@@ -13,13 +13,13 @@ Base de comparação `f3cf0c6`, versão 1.0.31 (55). As mudanças estão no clie
 
 ## Mover na própria playlist da TV
 
-Abra uma playlist de teste da sua conta ou **Assistir mais tarde** e use **Reordenar**. A grade mantém as quatro colunas. A posição de cada vídeo aparece na miniatura. O usuário precisa ser o dono e a lista precisa ter vindo da conta. O celular e o tablet continuam com o gesto de arrastar.
+Abra **Assistir mais tarde** ou outra playlist sua. Segure **OK** no vídeo que quer mover e solte. Escolha **Reordenar** no menu. O vídeo já fica selecionado na mesma grade de quatro colunas. A posição de cada vídeo aparece na miniatura. A opção só aparece depois de sincronizar a lista da conta. No celular e no tablet, continue arrastando o vídeo.
 
 | Situação | Setas | OK | Voltar |
 | --- | --- | --- | --- |
-| Escolhendo um vídeo | Navegam na grade | Pega o vídeo em foco | Encerra a edição |
+| Menu do OK longo | Escolhem uma opção | Em **Reordenar**, pega o vídeo que abriu o menu | Fecha o menu e retorna ao vídeo |
 | Movendo | Esquerda e Direita mudam de coluna. Cima e Baixo mudam de fileira. | Confirma a posição na conta | Cancela a prévia e retorna à origem |
-| Depois de confirmar | Navegam a partir do vídeo movido | Pode pegar outro vídeo | Encerra a edição |
+| Depois de confirmar ou cancelar | Navegam a partir do vídeo movido | Pode pegar outro vídeo | Encerra a edição |
 
 1. Pegue o segundo vídeo. Baixo e Direita devem levar à posição 7. Confira o símbolo de movimento, a posição indicada no cabeçalho e a ordem dos outros vídeos. Voltar deve devolver o vídeo ao lugar original.
 2. Repita e confirme. O foco deve continuar no mesmo vídeo. Repita com a seta segurada e com uma última linha incompleta. A seta lateral na borda não pula de linha. Se faltar a coluna ao descer, o destino será o último vídeo da nova linha.
@@ -38,13 +38,17 @@ A posição da grade acompanha a prévia e o cancelamento na mesma medição. O 
 
 As imagens visíveis continuam usando o Coil. Enquanto um vídeo está selecionado para mover, suspendemos os pedidos antecipados porque as posições da prévia são temporárias. A fila de quatro pedidos roda em segundo plano e verifica se o grupo continua ativo antes de começar outro download. Esse controle vale também para as listas no celular e para o preparo das abas.
 
-Na TV 14 emulada, uma versão intermediária da grade registrou duas esperas de mais de cinco segundos por eventos de tecla sob carga alta. Uma amostra de pilha mostrou o desenho da tela e a outra mostrou a fila de miniaturas liberando uma vaga na thread principal. Com carga menor, o mesmo APK e o piloto com a fila em segundo plano completaram 151 comandos cada. Essas repetições não isolam a causa dos travamentos. Repetir no aparelho físico com rede e listas reais antes de concluir que as pausas desapareceram.
+Na TV 14 emulada, uma versão intermediária da grade registrou duas esperas de mais de cinco segundos por eventos de tecla sob carga alta. Uma amostra de pilha mostrou o desenho da tela e a outra mostrou a fila de miniaturas liberando uma vaga na thread principal. Com carga menor, o mesmo APK e o piloto com a fila em segundo plano completaram 151 comandos cada. Em outra rodada no Android TV 14, a grade passou pelas posições 55 e 103 com 24 toques individuais. Com 12 descidas injetadas de uma só vez ao carregar a próxima página e a CPU do emulador sob carga alta, houve uma espera de mais de cinco segundos. Esses ensaios não isolam a causa dos travamentos. Repetir no aparelho físico com rede e listas reais antes de concluir que as pausas desapareceram.
 
 ### Contorno depois de sair de Reordenar
 
 Na revisão `655bb45`, o Android mantinha o foco e OK abria o vídeo certo, mas a borda sumia ao encerrar a edição. A preparação de vídeo voltava a ficar ativa e a tela criava outro objeto para desenhar o foco. O Android podia manter o cartão selecionado sem repetir o aviso de foco.
 
 Agora o desenho acompanha o cartão enquanto ele continuar na tela. A troca do vídeo a preparar, inclusive a pausa na edição, ocorre à parte. Dois testes em `TvPlaylistGridTest` desenham a tela e procuram a cor do contorno nas duas laterais. Para reproduzir, mova o vídeo 2 até a posição 7, confirme e saia com Voltar. O vídeo 2 deve continuar destacado na posição 7. Em outra lista, pegue o segundo vídeo, desça 22 fileiras e aperte Voltar duas vezes. O destaque deve continuar na posição 2 e a lista deve permanecer intacta.
+
+### Remover um vídeo sem pular de fileira
+
+Em uma playlist de teste, segure OK no vídeo 14 e escolha **Tirar desta playlist**. O vídeo 15 deve ficar no mesmo lugar, com a borda de foco. Repita na última coluna. O primeiro vídeo da próxima fileira deve preencher a vaga. O teste `TvRemoveFocusTest` confere a posição na tela da própria playlist e o destino da seta seguinte.
 
 ## Relacionados e o histórico de pesquisa
 
@@ -70,7 +74,7 @@ A coluna do meio descreve comportamentos disponíveis para verificar, incluindo 
 | Explorar | Testar a fileira de canais, o nome focado e a grade depois de mudar data, duração e ordem. | P1. Oferecer “Limpar filtros” quando houver filtros ativos, em especial na lista vazia. |
 | Buscar | Uma nova entrada cancela a consulta anterior. Após uma falha, Direita na borda do teclado vai a “Tentar de novo”. Cima leva aos filtros e Baixo retorna ao botão. Esquerda recupera a tecla. | P1. Indicar discretamente na borda direita do teclado que a seta leva aos resultados, sem apagar a pesquisa. |
 | Música | A busca compartilha o fluxo de consulta. A grade tem três colunas. Conferir clipes, histórico e o próximo da sequência. | P2. Distinguir o que está tocando do item apenas focado e dizer se a sequência vem da rádio ou de uma lista. |
-| Playlists e Assistir mais tarde | Em Reordenar, OK pega o vídeo. As quatro setas movem na grade. OK confirma e Voltar cancela a prévia. | P1. Avaliar um aviso curto de sincronização ao alterar a ordem em uma conexão lenta. |
+| Playlists e Assistir mais tarde | Segure OK e escolha Reordenar. As quatro setas movem o vídeo na grade. OK confirma e Voltar cancela a prévia. | P1. Avaliar um aviso curto de sincronização ao alterar a ordem em uma conexão lenta. |
 | Histórico | Testar remoção, o prazo de Desfazer e o retorno ao vizinho após a exclusão. | P1. Manter a ação de desfazer acessível pelo controle e testar um prazo maior para quem usa leitor de tela. |
 | Canal | Vídeos, playlists e canais mantêm contextos próprios. Andar entre guias não deve abrir a grade. | P2. Deixar o estado de inscrição visível quando o nome é longo. Separar a ação de bloqueio das ações frequentes. |
 | Canais e playlists inscritos | Conferir iniciais quando a foto falha, a grade de seis canais por linha e a volta de uma playlist inscrita. | P2. Testar saltos por letra em contas com muitas inscrições, sem criar uma parada extra em listas curtas. |
@@ -183,9 +187,9 @@ Compare a mediana do percentual de quadros atrasados, a faixa aproximada de temp
 
 ## Testes do projeto
 
-A execução local do app passou nos 769 testes de 116 classes. Entre eles, `TvPlaylistGridTest` e `TvPlaylistOrderTest` verificam os movimentos no controle, `TvPlaylistThumbnailsTest` verifica a pausa e a retomada da fila de miniaturas, `PlaylistEntryMoveTest` verifica as cópias de um vídeo e `RelatedSearchPrivacyTest` verifica as consultas automáticas com respostas locais. `TvGridKeyTimeTest` e `TvInlineMenuTest` verificam as teclas e o foco do menu. `TvPlaybackNetworkTest` verifica mudanças nas capacidades da rede, inclusive no Android 6 simulado. `EarlyRequestsTest` cobre o foco em movimento, a volta da conexão, o reaproveitamento de um vídeo preparado e um OK que chega durante a consulta.
+A execução local da versão 1.0.32 passou nos 771 testes de 116 classes. Entre eles, `TvPlaylistGridTest` e `TvPlaylistOrderTest` verificam os movimentos no controle, `TvPlaylistThumbnailsTest` verifica a pausa e a retomada da fila de miniaturas, `PlaylistEntryMoveTest` verifica as cópias de um vídeo e `RelatedSearchPrivacyTest` verifica as consultas automáticas com respostas locais. `TvGridKeyTimeTest` e `TvInlineMenuTest` verificam as teclas e o foco do menu. `TvPlaybackNetworkTest` verifica mudanças nas capacidades da rede, inclusive no Android 6 simulado. `EarlyRequestsTest` cobre o foco em movimento, a volta da conexão, o reaproveitamento de um vídeo preparado e um OK que chega durante a consulta.
 
-A montagem otimizada usa a verificação de distribuição do Android. Rode também o Lint completo de depuração para acompanhar os diagnósticos de desenvolvimento. Há uma chamada preexistente a uma API marcada para testes em `EngineWarm.java`. Antes de distribuir, conferir com a biblioteca qual é a interface pública suportada e validar a primeira reprodução a frio nas duas TVs. Os submódulos continuam intactos.
+A montagem otimizada usa a verificação de distribuição do Android. Rode também o Lint completo de depuração para acompanhar os diagnósticos de desenvolvimento. Há uma chamada preexistente a uma API marcada para testes em `EngineWarm.java`. Conferir com a biblioteca qual é a interface pública suportada e validar a primeira reprodução a frio nas duas TVs. Os submódulos continuam intactos.
 
 Os avisos sobre retenção de contexto em `AppIcons`, `FirstRun` e `SettingsRepository` referem-se a campos que recebem `applicationContext`. Não há evidência de que guardem uma atividade nesses pontos. Se a memória crescer a cada ida ao player, verificar as referências retidas com o profiler. Para mudanças de largura, conferir os pontos que usam a configuração de tela em `TvUi` e `MobileUi`, comparando com a área útil depois de aplicar margens e recortes.
 

@@ -1051,19 +1051,10 @@ class ScreenShots {
     }) {
         val list = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(videos) }
         TvUi.Theme {
-            Column(Modifier.fillMaxSize().padding(start = 48.dp, end = 48.dp, top = 26.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    androidx.tv.material3.Text("Watch later", style = androidx.tv.material3.MaterialTheme.typography.headlineMedium)
-                    Spacer(Modifier.size(24.dp))
-                    androidx.tv.material3.OutlinedButton(onClick = {}) { androidx.tv.material3.Text("Reorder") }
-                }
-                Spacer(Modifier.height(24.dp))
-                TvUi.VideoGrid(
-                    feed(list.value), "", {}, {}, null, takeFocus = true, onFocusTaken = {}, showSaved = false,
-                    onRemove = { gone -> list.value = list.value.filterNot { it.id == gone.id } },
-                    removeLabel = "Remove from this playlist",
-                )
-            }
+            TvUi.PlaylistContent(
+                "Watch later", UiState.Ready(feed(list.value)), true, Subscription.Hidden, false,
+                {}, {}, {}, {}, {}, { gone -> list.value = list.value.filterNot { it.id == gone.id } }, {},
+            )
         }
     }
 
@@ -1745,23 +1736,36 @@ class ScreenShots {
         TvUi.Theme { TvUi.ChannelPage(title, state, false, subscription, {}, {}, {}, {}, {}, {}, initialTab = 1) }
     }
 
-    @Test
-    @Config(qualifiers = "pt-rBR-w960dp-h540dp-land-television-xhdpi")
-    fun tvReorderPortuguese() = shot("tv-reorder-pt", action = {
-        compose.onNode(hasText("Reordenar") and hasClickAction()).requestFocus()
-        for (key in listOf(Key.DirectionCenter, Key.DirectionRight, Key.DirectionCenter, Key.DirectionDown, Key.DirectionRight)) {
-            compose.onRoot().performKeyInput { pressKey(key) }
-            compose.waitForIdle()
+    private fun tvReorderShot(name: String, move: Boolean) = shot(name, action = {
+        val video = compose.onNode(androidx.compose.ui.test.hasContentDescription(videos[1].title) and hasClickAction())
+        video.requestFocus().assertIsFocused().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnLongClick)
+        compose.waitForIdle()
+        compose.onNode(hasText("Reordenar") and hasClickAction()).assertIsFocused()
+        if (move) {
+            for (key in listOf(Key.DirectionCenter, Key.DirectionDown, Key.DirectionRight)) {
+                compose.onRoot().performKeyInput { pressKey(key) }
+                compose.waitForIdle()
+            }
+            video.assertIsFocused()
         }
-        compose.onNode(androidx.compose.ui.test.hasContentDescription(videos[1].title) and hasClickAction()).assertIsFocused()
     }) {
-        TvUi.Theme {
-            TvUi.PlaylistContent(
-                "Assistir mais tarde", UiState.Ready(feed()), true, Subscription.Hidden, false,
-                {}, {}, {}, {}, {}, {}, {},
-            )
+        CompositionLocalProvider(LocalOpenRelated provides {}) {
+            TvUi.Theme {
+                TvUi.PlaylistContent(
+                    "Assistir mais tarde", UiState.Ready(feed()), true, Subscription.Hidden, false,
+                    {}, {}, {}, {}, {}, {}, {},
+                )
+            }
         }
     }
+
+    @Test
+    @Config(qualifiers = "pt-rBR-w960dp-h540dp-land-television-xhdpi")
+    fun tvReorderMenuPortuguese() = tvReorderShot("tv-reorder-menu-pt", move = false)
+
+    @Test
+    @Config(qualifiers = "pt-rBR-w960dp-h540dp-land-television-xhdpi")
+    fun tvReorderPortuguese() = tvReorderShot("tv-reorder-pt", move = true)
 
     /** A busca da TV com o campo na largura toda do conteúdo (1.0.8). */
     @Test

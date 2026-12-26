@@ -14,6 +14,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.stopScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -2799,13 +2800,22 @@ object TvUi : Screens {
     ) {
         val content = (state as? UiState.Ready)?.data
         val canArrange = editable && content != null && !content.cached && content.videos.isNotEmpty()
-        var arranging by remember(canArrange) { mutableStateOf(false) }
+        var editing by remember(canArrange) { mutableStateOf<TvPlaylistOrder?>(null) }
         val submit by rememberUpdatedState(onMove)
-        // Ao entrar de novo, vale o foco atual da grade. Não reaplicar o destino da última edição.
-        val order = remember(arranging) { TvPlaylistOrder { submit(it) } }
-        val picked = order.held
-        BackHandler(enabled = arranging) {
-            if (order.held != null) order.cancel() else arranging = false
+        val videos by rememberUpdatedState(content?.videos.orEmpty())
+        val order = editing
+        val picked = order?.held
+        // A opção pertence ao vídeo que abriu o menu. Entrar já o pega na posição atual,
+        // mesmo se a primeira fileira não estiver mais na tela.
+        val startReorder: ((String, Int) -> Unit)? = if (canArrange && order == null) {
+            { key, index ->
+                val next = TvPlaylistOrder { submit(it) }
+                next.select(key, index, videos)
+                if (next.held != null) editing = next
+            }
+        } else null
+        BackHandler(enabled = order != null) {
+            if (order?.held != null) order.cancel() else editing = null
         }
         val header = remember { mutableStateOf(false) }
         Column(Modifier.fillMaxSize().padding(listScreenPadding)) {
@@ -2821,7 +2831,7 @@ object TvUi : Screens {
                     Spacer(Modifier.width(24.dp))
                     SubscribeButton(shown, onSubscribe)
                 }
-                if (editable) {
+                if (order != null) {
                     Spacer(Modifier.width(24.dp))
                     if (picked != null) {
                         Text(
@@ -2831,18 +2841,14 @@ object TvUi : Screens {
                             modifier = Modifier.background(Look.GlowSoft, CardShape)
                                 .padding(horizontal = 12.dp, vertical = 5.dp),
                         )
-                    } else if (arranging) {
-                        Button(onClick = { arranging = false }) {
-                            Text(stringResource(R.string.reorder_done))
-                        }
                     } else {
-                        OutlinedButton(onClick = { arranging = true }, enabled = canArrange) {
-                            Text(stringResource(R.string.reorder))
+                        Button(onClick = { editing = null }) {
+                            Text(stringResource(R.string.reorder_done))
                         }
                     }
                 }
             }
-            if (arranging) {
+            if (order != null) {
                 Text(
                     stringResource(if (picked == null) R.string.reorder_hint_tv else R.string.reorder_moving_tv),
                     style = MaterialTheme.typography.bodyMedium,
@@ -2869,7 +2875,7 @@ object TvUi : Screens {
                     showSaved = showSaved,
                     onRemove = if (editable) onRemove else null,
                     removeLabel = stringResource(R.string.playlist_remove),
-                    order = if (arranging) order else null,
+                    order = order, onReorder = startReorder,
                 )
             }
         }
@@ -3221,6 +3227,7 @@ object TvUi : Screens {
         removeLabel: String? = null,
         onSeen: ((Int) -> Unit)? = null,
         order: TvPlaylistOrder? = null,
+        onReorder: ((String, Int) -> Unit)? = null,
     ) {
         val firstFocus = remember { FocusRequester() }
         val savedIds = SavedVideos.ids.collectAsStateWithLifecycle()
@@ -3255,7 +3262,7 @@ object TvUi : Screens {
             }
         }
         LaunchedEffect(refocus) {
-            val (gone, _) = refocus ?: return@LaunchedEffect
+            val (gone, next) = refocus ?: return@LaunchedEffect
             // Só com a grade já sem o vídeo tirado: antes, o foco no vizinho rolaria a grade até ele.
             // Na mesma volta, se der: o card não chega a mostrar o foco em outro lugar.
             repeat(FOCUS_TRIES + 1) { attempt ->
@@ -3263,6 +3270,10 @@ object TvUi : Screens {
                 if (currentVideos.none { it.rowKey == gone } &&
                     runCatching { refocusRequester.requestFocus() }.getOrElse { false } != false
                 ) {
+                    // Quando o card some, a primeira fileira pode ganhar foco por um instante.
+                    // Interromper a rolagem dela só se a pessoa ainda estiver no substituto.
+                    withFrameNanos { }
+                    if (navigation.focused == next && grid.isScrollInProgress) grid.stopScroll()
                     refocus = null
                     return@LaunchedEffect
                 }
@@ -3346,6 +3357,7 @@ object TvUi : Screens {
                     modifier = itemModifier.gridItem(navigation, key, index),
                     playlistPosition = if (order != null) index + 1 else null,
                     picked = moving?.key == key,
+                    onReorder = onReorder?.let { start -> { start(key, index) } },
                     onPlay = if (order == null) playVideo else { _ -> order.select(key, index, currentVideos) },
                 )
             }
@@ -3391,6 +3403,7 @@ object TvUi : Screens {
         onRemove: Pair<String, (Video) -> Unit>? = null,
         playlistPosition: Int? = null,
         picked: Boolean = false,
+        onReorder: (() -> Unit)? = null,
         onPlay: (Video) -> Unit,
     ) {
         // O convidado não tem conta: nem playlist do Save, nem marcador.
@@ -3407,7 +3420,7 @@ object TvUi : Screens {
         val res = LocalResources.current
         val openRelated = LocalOpenRelated.current
         val options = stringResource(R.string.video_menu_open)
-        val canOpen = showSaved || onRemove != null || openRelated != null || onOpenChannel != null
+        val canOpen = showSaved || onRemove != null || onReorder != null || openRelated != null || onOpenChannel != null
         val openMenu: (Boolean) -> Unit = { ready ->
             if (canOpen && menu == null) {
                 menu = VideoMenuAnchor(ready)
@@ -3503,6 +3516,7 @@ object TvUi : Screens {
                         // Sempre, também sem o ID do canal no card (as Recomendações): ele é procurado na hora.
                         onChannel = onOpenChannel?.let { open -> { scope.openChannelOf(video, res, open) } },
                         onRelated = openRelated?.let { open -> { open(video) } },
+                        onReorder = onReorder,
                         remove = onRemove?.let { (label, remove) -> label to { remove(video) } },
                     )
                 }
@@ -3522,6 +3536,7 @@ object TvUi : Screens {
         onSave: (() -> Unit)?,
         onChannel: (() -> Unit)?,
         onRelated: (() -> Unit)? = null,
+        onReorder: (() -> Unit)? = null,
         remove: Pair<String, () -> Unit>? = null,
     ) {
         val gap = with(LocalDensity.current) { 18.dp.roundToPx() }
@@ -3559,10 +3574,23 @@ object TvUi : Screens {
                 // O foco começa na primeira opção que aparece.
                 val firstFocus = Modifier.focusRequester(first)
                 val firstItem = when {
-                    onSave != null -> 0
-                    onChannel != null -> 1
-                    onRelated != null -> 2
-                    else -> 3
+                    onReorder != null -> 0
+                    onSave != null -> 1
+                    onChannel != null -> 2
+                    onRelated != null -> 3
+                    else -> 4
+                }
+                fun rowFocus(item: Int) = if (firstItem == item) firstFocus else Modifier
+                if (onReorder != null) {
+                    VideoOption(
+                        text = stringResource(R.string.reorder),
+                        supporting = null,
+                        leading = {
+                            Icon(Icons.Outlined.OpenWith, contentDescription = null, modifier = Modifier.size(22.dp))
+                        },
+                        modifier = rowFocus(0),
+                        action = onReorder,
+                    )
                 }
                 if (onSave != null) {
                     var saveFocused by remember { mutableStateOf(false) }
@@ -3577,7 +3605,7 @@ object TvUi : Screens {
                                 modifier = Modifier.size(22.dp),
                             )
                         },
-                        modifier = firstFocus.onFocusChanged { saveFocused = it.isFocused },
+                        modifier = rowFocus(1).onFocusChanged { saveFocused = it.isFocused },
                         action = onSave,
                     )
                 }
@@ -3585,7 +3613,7 @@ object TvUi : Screens {
                     VideoOption(
                         text = stringResource(R.string.video_menu_channel),
                         supporting = channelName,
-                        modifier = if (firstItem == 1) firstFocus else Modifier,
+                        modifier = rowFocus(2),
                         leading = {
                             Box(
                                 Modifier.size(24.dp).background(Look.monogramTone(channelName.orEmpty()), CircleShape),
@@ -3602,7 +3630,7 @@ object TvUi : Screens {
                         text = stringResource(R.string.video_menu_related),
                         supporting = null,
                         leading = { Icon(Icons.Outlined.VideoLibrary, contentDescription = null, tint = LocalContentColor.current.copy(alpha = 0.75f), modifier = Modifier.size(22.dp)) },
-                        modifier = if (firstItem == 2) firstFocus else Modifier,
+                        modifier = rowFocus(3),
                         action = onRelated,
                     )
                 }
@@ -3611,7 +3639,7 @@ object TvUi : Screens {
                         text = remove.first,
                         supporting = null,
                         leading = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = LocalContentColor.current.copy(alpha = 0.75f), modifier = Modifier.size(22.dp)) },
-                        modifier = if (firstItem == 3) firstFocus else Modifier,
+                        modifier = rowFocus(4),
                         action = remove.second,
                     )
                 }

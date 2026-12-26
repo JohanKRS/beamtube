@@ -21,7 +21,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -83,13 +83,51 @@ class TvPlaylistGridTest {
 
     private fun card(id: Int) = compose.onNodeWithContentDescription("Video $id")
 
-    private fun start() {
-        show()
-        card(1).assertIsFocused()
-        keys(KEYCODE_DPAD_UP)
+    private fun openMenu(id: Int) {
+        card(id).assertIsFocused()
+        compose.runOnUiThread {
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KEYCODE_DPAD_CENTER))
+        }
+        compose.mainClock.advanceTimeBy(OkHold.HOLD_MS + 120)
+        card(id).assertIsFocused()
+        compose.onNodeWithText("Go to channel").assertIsDisplayed().assertIsNotFocused()
+        compose.runOnUiThread {
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KEYCODE_DPAD_CENTER))
+        }
+        compose.waitForIdle()
+    }
+
+    private fun pickUp(id: Int) {
+        openMenu(id)
         compose.onNodeWithText("Reorder").assertIsFocused()
         keys(KEYCODE_DPAD_CENTER)
+        card(id).assertIsFocused().assertIsSelected()
+    }
+
+    private fun start(id: Int = 1) {
+        show()
         card(1).assertIsFocused()
+        compose.onNodeWithText("Reorder").assertDoesNotExist()
+        repeat(id - 1) { keys(KEYCODE_DPAD_RIGHT) }
+        pickUp(id)
+    }
+
+    @Test
+    fun closingTheLongPressMenuDoesNotStartReorderingOrPlayTheVideo() {
+        show()
+        openMenu(1)
+        compose.onNodeWithText("Reorder").assertIsFocused()
+        keys(KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Go to channel").assertIsFocused()
+        keys(KEYCODE_DPAD_DOWN)
+        compose.onNodeWithText("Remove from this playlist").assertIsFocused()
+        keys(KEYCODE_BACK)
+        card(1).assertIsFocused().assert(SemanticsMatcher.keyNotDefined(androidx.compose.ui.semantics.SemanticsProperties.Selected))
+        compose.onNodeWithText("Reorder").assertDoesNotExist()
+        assertTrue(moves.isEmpty())
+        assertTrue(opened.isEmpty())
+        keys(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("id1"), opened)
     }
 
     // O Android pode informar o foco correto mesmo quando a miniatura perdeu o contorno.
@@ -116,8 +154,7 @@ class TvPlaylistGridTest {
 
     @Test
     fun leavingGridEditingKeepsTheOutlineOnTheConfirmedVideo() {
-        start()
-        keys(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER)
+        start(2)
         keys(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER)
         assertOutlined(2)
         keys(KEYCODE_BACK)
@@ -129,8 +166,7 @@ class TvPlaylistGridTest {
 
     @Test
     fun leavingGridEditingAfterACancelKeepsTheOutlineOnTheOriginalVideo() {
-        start()
-        keys(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER)
+        start(2)
         keys(*IntArray(22) { KEYCODE_DPAD_DOWN })
         keys(KEYCODE_BACK)
         assertOutlined(2)
@@ -142,9 +178,7 @@ class TvPlaylistGridTest {
 
     @Test
     fun fourArrowsMoveOneVideoAndOnlyTheSecondOkCommits() {
-        start()
-        keys(KEYCODE_DPAD_RIGHT)
-        keys(KEYCODE_DPAD_CENTER)
+        start(2)
         card(2).assertIsSelected().assertIsFocused().assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
         keys(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_UP, KEYCODE_DPAD_LEFT)
         compose.onNodeWithText("Position 2 → 6").assertIsDisplayed()
@@ -164,9 +198,7 @@ class TvPlaylistGridTest {
     @Test
     fun movingToTheLastIncompleteRowClampsAndTheTopEdgeNeverEscapesWithAVideo() {
         content = content.copy(videos = source.take(6))
-        start()
-        keys(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT)
-        keys(KEYCODE_DPAD_CENTER)
+        start(4)
         keys(KEYCODE_DPAD_UP, KEYCODE_DPAD_RIGHT)
         compose.onNodeWithText("Position 4 → 4").assertIsDisplayed()
         keys(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT)
@@ -179,8 +211,7 @@ class TvPlaylistGridTest {
 
     @Test
     fun backRestoresTheStartingRowAfterALongMoveAndAnotherBackEndsEditing() {
-        start()
-        keys(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER)
+        start(2)
         keys(*IntArray(22) { KEYCODE_DPAD_DOWN })
         compose.onNodeWithText("Position 2 → 90").assertIsDisplayed()
         card(2).assertIsSelected().assertIsDisplayed().assertIsFocused()
@@ -189,15 +220,15 @@ class TvPlaylistGridTest {
         assertEquals(source, content.videos)
         assertTrue(moves.isEmpty())
         keys(KEYCODE_BACK)
-        compose.onNodeWithText("Reorder").assertIsDisplayed()
+        compose.onNodeWithText("Reorder").assertDoesNotExist()
         card(2).assertIsDisplayed().assertIsFocused()
         assertTrue(opened.isEmpty())
     }
 
     @Test
-    fun pickMoveAndSaveBeforeTheNextFrame() {
+    fun moveAndSaveBeforeTheNextFrame() {
         start()
-        keys(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER)
+        keys(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_CENTER)
         assertEquals(ListEdits.moved(source, 0, 5), content.videos)
         assertEquals(1, moves.size)
         card(1).assertIsFocused().assertIsNotSelected()
@@ -206,9 +237,10 @@ class TvPlaylistGridTest {
 
     @Test
     fun rapidTravelThenPickThenConfirmOffscreenIsOneEdit() {
-        start()
+        show()
         keys(KEYCODE_DPAD_RIGHT)
-        keys(*IntArray(12) { KEYCODE_DPAD_DOWN }, KEYCODE_DPAD_CENTER)
+        keys(*IntArray(12) { KEYCODE_DPAD_DOWN })
+        pickUp(50)
         card(50).assertIsSelected().assertIsDisplayed().assertIsFocused()
         keys(*IntArray(8) { KEYCODE_DPAD_UP }, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_CENTER)
         assertEquals(ListEdits.moved(source, 49, 16), content.videos)
@@ -222,7 +254,7 @@ class TvPlaylistGridTest {
     fun extendingThePlaylistWhileLiftingAVideoKeepsTheSelectionAndAllowsAnotherRow() {
         content = content.copy(videos = source.take(6), hasMore = true)
         start()
-        keys(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN)
+        keys(KEYCODE_DPAD_DOWN)
         assertEquals(1, pages)
         compose.runOnIdle { content = content.copy(videos = source.take(20), hasMore = false) }
         compose.waitForIdle()
@@ -236,8 +268,8 @@ class TvPlaylistGridTest {
     fun longJumpsThroughTwoMorePagesCancelAndConfirmOnTheSameCard() {
         val playlist = source.take(150)
         content = content.copy(videos = playlist.take(60), hasMore = true)
-        start()
-        keys(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER)
+        start(2)
+        keys(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER)
         card(2).assertIsFocused().assertIsNotSelected()
         val firstEdit = ListEdits.moved(playlist, 1, 6)
         assertEquals(firstEdit.take(60), content.videos)
@@ -282,8 +314,7 @@ class TvPlaylistGridTest {
     @Test
     fun anotherPageAfterLeavingTheDropRowDoesNotTakeFocusBackToIt() {
         content = content.copy(videos = source.take(60), hasMore = true)
-        start()
-        keys(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER)
+        start(2)
         keys(*IntArray(12) { KEYCODE_DPAD_DOWN }, KEYCODE_DPAD_CENTER)
         card(2).assertIsNotSelected().assertIsDisplayed().assertIsFocused()
         keys(*IntArray(10) { KEYCODE_DPAD_UP })
@@ -302,7 +333,7 @@ class TvPlaylistGridTest {
     @Test
     fun aChangedPlaylistCancelsThePreviewWithoutSubmittingAnotherVideo() {
         start()
-        keys(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN)
+        keys(KEYCODE_DPAD_DOWN)
         compose.runOnIdle { content = content.copy(videos = source.drop(1)) }
         compose.waitForIdle()
         compose.onNodeWithText("Done").assertIsDisplayed()
@@ -314,22 +345,20 @@ class TvPlaylistGridTest {
     @Test
     fun aNewEditStartsAtTheCurrentCardInsteadOfThePreviousDrop() {
         start()
-        keys(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER)
+        keys(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER)
         card(1).assertIsFocused().assertIsNotSelected()
         keys(KEYCODE_BACK)
         keys(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT)
         card(4).assertIsFocused()
-        keys(KEYCODE_DPAD_UP)
-        compose.onNodeWithText("Reorder").assertIsFocused()
-        keys(KEYCODE_DPAD_CENTER)
-        card(4).assertIsFocused().assertIsNotSelected()
+        pickUp(4)
+        compose.onNodeWithText("Position 4 → 4").assertIsDisplayed()
         assertEquals(1, moves.size)
     }
 
     @Test
     fun changingTheOriginalRowKeepsFocusOnTheVideoThatMovedOutsideTheApp() {
         start()
-        keys(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN)
+        keys(KEYCODE_DPAD_DOWN)
         compose.runOnIdle { content = content.copy(videos = ListEdits.moved(source, 0, 44)) }
         compose.waitForIdle()
         card(1).assertIsFocused().assertIsDisplayed().assertIsNotSelected()
@@ -340,7 +369,7 @@ class TvPlaylistGridTest {
     @Test
     fun aCanceledReleaseDoesNotConfirmAPendingEdit() {
         start()
-        keys(KEYCODE_NUMPAD_ENTER, KEYCODE_DPAD_DOWN)
+        keys(KEYCODE_DPAD_DOWN)
         card(1).assertIsSelected()
         compose.runOnUiThread {
             val down = KeyEvent(KeyEvent.ACTION_DOWN, KEYCODE_DPAD_CENTER)
@@ -361,7 +390,7 @@ class TvPlaylistGridTest {
     @Test
     fun repeatingOkNeverOpensTheMenuOrConfirmsTwiceWhileEditing() {
         start()
-        keys(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN)
+        keys(KEYCODE_DPAD_DOWN)
         compose.runOnUiThread {
             val down = KeyEvent(KeyEvent.ACTION_DOWN, KEYCODE_DPAD_CENTER)
             compose.activity.dispatchKeyEvent(down)
@@ -381,24 +410,25 @@ class TvPlaylistGridTest {
 
     @Test
     fun leaveViaDoneThenReopenWithoutResettingTheGrid() {
-        start()
-        keys(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_RIGHT)
+        start(3)
+        keys(KEYCODE_BACK)
         card(3).assertIsFocused()
         keys(KEYCODE_DPAD_UP)
         compose.onNodeWithText("Done").assertIsFocused()
         keys(KEYCODE_DPAD_CENTER)
         card(3).assertIsFocused()
-        keys(KEYCODE_DPAD_UP)
-        compose.onNodeWithText("Reorder").assertIsFocused()
-        keys(KEYCODE_DPAD_CENTER)
-        card(3).assertIsFocused()
+        compose.onNodeWithText("Reorder").assertDoesNotExist()
+        pickUp(3)
         assertTrue(moves.isEmpty())
     }
 
     @Test
     fun onlyTheOwnerCanEnterReorder() {
         show(editable = false)
+        openMenu(1)
         compose.onNodeWithText("Reorder").assertDoesNotExist()
+        compose.onNodeWithText("Go to channel").assertIsFocused()
+        keys(KEYCODE_BACK)
         keys(KEYCODE_DPAD_CENTER)
         assertEquals(listOf("id1"), opened)
     }
@@ -407,9 +437,12 @@ class TvPlaylistGridTest {
     fun savedCopyAndEmptyPlaylistDoNotAcceptAnEdit() {
         content = content.copy(cached = true)
         show()
-        compose.onNodeWithText("Reorder").assertIsNotEnabled()
+        openMenu(1)
+        compose.onNodeWithText("Reorder").assertDoesNotExist()
+        compose.onNodeWithText("Go to channel").assertIsFocused()
+        keys(KEYCODE_BACK)
         compose.runOnIdle { content = content.copy(videos = emptyList(), cached = false) }
-        compose.onNodeWithText("Reorder").assertIsNotEnabled()
+        compose.onNodeWithText("Reorder").assertDoesNotExist()
         assertTrue(moves.isEmpty())
     }
 }

@@ -67,7 +67,8 @@ internal class TvGridFocus(
     private val right: Int,
 ) {
     private val restored = last[0]
-    private var focused: String? = null
+    var focused: String? = null
+        private set
     val mounted = HashMap<String, GridNode>()
 
     fun focusChanged(key: String, active: Boolean) {
