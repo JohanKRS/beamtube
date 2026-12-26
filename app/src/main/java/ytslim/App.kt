@@ -18,6 +18,7 @@ import ytslim.data.Engine
 import ytslim.data.EngineWarmup
 import ytslim.data.FirstRun
 import ytslim.data.SettingsRepository
+import ytslim.data.TvPlaybackNetwork
 import ytslim.data.Users
 import ytslim.player.AccessibilityRebind
 import ytslim.player.ScreenOffService
@@ -32,6 +33,8 @@ class App : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         AppLanguage.init(this)
         AppVisibility.init(this)
+        val tv = isTv()
+        TvPlaybackNetwork.init(this, tv)
         Engine.init(this)
         // Antes dos dados de cada usuário: eles ficam na pasta e nas preferências do usuário aberto.
         Users.init(this)
@@ -45,7 +48,6 @@ class App : Application(), SingletonImageLoader.Factory {
         // De volta ao app (a TV ligou de novo, outro app fechou): o token do YouTube e o da conta podem
         // ter vencido, e o primeiro vídeo esperaria por eles. O que ainda vale não é refeito.
         AppScope.launch { AppVisibility.returns.collect { if (Users.current.value != null) EngineWarmup.start() } }
-        val tv = isTv()
         Backgrounds.init(this, tv)
         if (tv) keepScreenOffServiceBound() else AppScope.launch(Dispatchers.IO) { removeScreenOffService() }
         logCompilation()

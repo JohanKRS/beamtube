@@ -86,6 +86,16 @@ Na primeira tentativa com a base no Android TV 14, o Android sinalizou espera po
 
 Depois da comparação, em dois testes adicionais no Android TV 14, o OK enviado pelo ADB abriu o menu de toque longo. O laboratório de grade estava sem ações e mostrou um menu vazio. O aplicativo completo fornece a ação de relacionados pelo `AppRoot`. Voltar recuperou o foco nas duas ocasiões. Verifique o tempo de soltar o OK na TV real com as miniaturas chegando. O toque curto deve abrir só o vídeo e a soltura de um toque longo deve deixar a primeira ação em foco.
 
+### Preparar vídeos na TV sem prejudicar a navegação
+
+Num ensaio posterior à tabela, usei a mesma grade no Android TV 14 com um menu de teste. Nos primeiros 30 toques, os sete OK comuns do ADB abriram o item certo e os três longos abriram o menu. Nos demais, o laboratório agendou a soltura com várias durações. Perto de 300 ms, a ordem em que o sistema entregou a soltura e executou o temporizador variou sob carga. Mantive os 300 ms. Ao repetir na TV, verifique se cada pressão executa uma única ação.
+
+Depois desses 30 toques e de mais cinco ciclos completos de navegação, o Android registrou uma espera de 5.022 ms por uma tecla e encerrou a atividade de teste. Havia pressão alta de CPU no emulador. A pilha da tela passava pela biblioteca do WebView e uma solicitação automática do primeiro cartão demorou mais de 12 minutos para falhar. O Android indicava cabo conectado e internet sem validação na consulta posterior. Os registros mostram trabalho que dá para evitar, mas não permitem isolar a causa da espera.
+
+A tabela e esse incidente antecedem a mudança em `TvPlaybackNetwork`. Agora a TV consulta a rede padrão depois da pausa para preparar o motor ou depois de dois segundos no mesmo cartão sem vídeo preparado. A consulta roda fora da thread da tela. Só há preparo automático com as capacidades `INTERNET` e `VALIDATED`. Pular um preparo permite tentar no próximo foco sem impor a pausa de cinco minutos de uma falha. O OK não consulta essa condição. Celular e tablet mantêm o comportamento anterior.
+
+Para conferir, conecte o cabo sem saída para a internet e navegue por uma lista já carregada. Pare pelo menos dois segundos em cada cartão. O registro `BeamTube` deve indicar uma vez que o preparo aguarda a internet. Restabeleça a rede e pare em outro vídeo. Confira também uma rede que permite tocar vídeos mas impede o Android de validar a conexão. Nessa rede, o primeiro vídeo pode levar mais tempo para começar, e o OK deve continuar funcionando.
+
 ### Inverter a direção em Canais
 
 Quando a lista ainda estava subindo e o usuário já tinha voltado a descer, o canal em foco podia ficar fora da área visível por um quadro. Nesse instante, a busca do vizinho pela posição na tela podia escolher outra coluna. A grade agora consulta o índice do cartão que continua em foco.
@@ -119,6 +129,8 @@ O comando compara a versão instalada (`app.beamtube`) com a de teste e alterna 
 Compare a mediana do percentual de quadros atrasados, a faixa aproximada de tempo do quadro no percentil 95 quando houver histograma válido e a memória PSS do processo. A variação é a mediana do teste menos a da base. Uma queda de 8% para 5%, por exemplo, aparece como −3 pontos percentuais. A ferramenta descarta intervalos com reinício de contadores ou menos de 30 quadros e permite repetir a rodada. O JSON não contém o identificador da TV. Os tempos da interface não medem a latência do controle nem os quadros perdidos pelo decodificador.
 
 ## Testes do projeto
+
+A execução local do app passou nos 702 testes de 109 classes. `TvPlaybackNetworkTest` verifica mudanças nas capacidades da rede, inclusive no Android 6 simulado. `EarlyRequestsTest` cobre o foco em movimento, a volta da conexão, o reaproveitamento de um vídeo preparado e um OK que chega durante a consulta.
 
 A montagem otimizada usa a verificação de distribuição do Android. Rode também o Lint completo de depuração para acompanhar os diagnósticos de desenvolvimento. Há uma chamada preexistente a uma API marcada para testes em `EngineWarm.java`. Antes de distribuir, conferir com a biblioteca qual é a interface pública suportada e validar a primeira reprodução a frio nas duas TVs. Os submódulos continuam intactos.
 

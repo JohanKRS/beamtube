@@ -90,6 +90,7 @@ object PlaybackRepository {
         // Um palpite só vale se trouxe o vídeo em DASH ou HLS; o resto, o pedido de verdade resolve.
         usable = { it is PlaybackResult.Ready && it.stream !is Stream.Progressive },
         request = { id, guess -> fetch(id, guess) },
+        canGuess = TvPlaybackNetwork::canPrepare,
         onPaused = { id -> Log.i(TAG, "video $id (ahead of the OK) didn't come: no requests ahead of the OK for ${GUESS_PAUSE_MS / 60_000} min") },
     )
 
