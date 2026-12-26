@@ -3270,7 +3270,8 @@ object TvUi : Screens {
             refocus = null
         }
         NearEnd(grid, content.videos.size, onNearEnd)
-        PrefetchThumbnails(content.videos, grid)
+        // A prévia desloca os índices. Até confirmar ou cancelar, priorizar só os cards na tela.
+        if (moving == null) PrefetchThumbnails(content.videos, grid)
         if (onSeen != null) SeenRows(grid, onSeen)
         // De volta ao começo com vídeos novos: o foco que estava na grade vai para o primeiro deles.
         // Com o foco fora (nas abas ou no menu lateral), o focusRestorer ainda lembraria o card
@@ -3345,7 +3346,7 @@ object TvUi : Screens {
                     modifier = itemModifier.gridItem(navigation, key, index),
                     playlistPosition = if (order != null) index + 1 else null,
                     picked = moving?.key == key,
-                    onPlay = if (order == null) playVideo else { _ -> order.select(key, index, content.videos) },
+                    onPlay = if (order == null) playVideo else { _ -> order.select(key, index, currentVideos) },
                 )
             }
             // Parou com mais páginas (os filtros esvaziaram várias seguidas): um botão para continuar.

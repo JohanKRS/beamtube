@@ -181,6 +181,73 @@ class TvPlaylistGridTest {
     }
 
     @Test
+    fun longJumpsThroughTwoMorePagesCancelAndConfirmOnTheSameCard() {
+        val playlist = source.take(150)
+        content = content.copy(videos = playlist.take(60), hasMore = true)
+        start()
+        keys(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER)
+        card(2).assertIsFocused().assertIsNotSelected()
+        val firstEdit = ListEdits.moved(playlist, 1, 6)
+        assertEquals(firstEdit.take(60), content.videos)
+
+        fun extend(to: Int) {
+            compose.runOnIdle {
+                content = content.copy(videos = firstEdit.take(to), hasMore = to < playlist.size)
+            }
+            card(2).assertIsSelected().assertIsFocused().assertIsDisplayed()
+        }
+        fun down(count: Int, destination: Int) {
+            keys(*IntArray(count) { KEYCODE_DPAD_DOWN })
+            compose.onNodeWithText("Position 7 → $destination").assertIsDisplayed()
+            card(2).assertIsSelected().assertIsFocused().assertIsDisplayed()
+        }
+
+        keys(KEYCODE_DPAD_CENTER)
+        down(12, 55)
+        assertEquals(1, pages)
+        extend(120)
+        down(12, 103)
+        down(12, 119)
+        assertEquals(2, pages)
+        extend(150)
+        down(40, 150)
+        keys(KEYCODE_BACK)
+        card(2).assertIsNotSelected().assertIsFocused().assertIsDisplayed()
+        assertEquals(firstEdit, content.videos)
+        assertEquals(1, moves.size)
+
+        keys(KEYCODE_DPAD_CENTER)
+        down(40, 150)
+        keys(KEYCODE_DPAD_CENTER)
+        assertEquals(ListEdits.moved(firstEdit, 6, 149), content.videos)
+        assertEquals(listOf(1 to 6, 6 to 149), moves.map { it.from to it.to })
+        card(2).assertIsNotSelected().assertIsFocused().assertIsDisplayed()
+        keys(KEYCODE_BACK)
+        keys(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("id2"), opened)
+    }
+
+    @Test
+    fun anotherPageAfterLeavingTheDropRowDoesNotTakeFocusBackToIt() {
+        content = content.copy(videos = source.take(60), hasMore = true)
+        start()
+        keys(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER)
+        keys(*IntArray(12) { KEYCODE_DPAD_DOWN }, KEYCODE_DPAD_CENTER)
+        card(2).assertIsNotSelected().assertIsDisplayed().assertIsFocused()
+        keys(*IntArray(10) { KEYCODE_DPAD_UP })
+        card(11).assertIsDisplayed().assertIsFocused()
+        compose.runOnIdle {
+            content = content.copy(videos = content.videos + source.drop(60), hasMore = false)
+        }
+        card(11).assertIsDisplayed().assertIsFocused()
+        keys(KEYCODE_DPAD_CENTER)
+        compose.onNodeWithText("Position 10 → 10").assertIsDisplayed()
+        card(11).assertIsSelected().assertIsFocused()
+        assertEquals(1, moves.size)
+        assertTrue(opened.isEmpty())
+    }
+
+    @Test
     fun aChangedPlaylistCancelsThePreviewWithoutSubmittingAnotherVideo() {
         start()
         keys(KEYCODE_DPAD_CENTER, KEYCODE_DPAD_DOWN)

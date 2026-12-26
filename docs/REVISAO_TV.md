@@ -30,6 +30,16 @@ A prévia consulta índices só quando a grade precisa deles. A cada seta, o apl
 
 Com duas cópias de um vídeo, mova a segunda para antes da primeira. Depois pegue outro vídeo e coloque-o antes da segunda cópia. Ao confirmar, o aplicativo verifica o trecho da lista até as posições necessárias para identificar as entradas repetidas. Se a ordem não conferir ou faltar uma identificação, a TV avisa e pede a lista atualizada. Confira em uma conta de teste, inclusive na passagem entre páginas.
 
+### Playlists longas e carregamento das capas
+
+Em uma lista de teste com 150 vídeos, leve o segundo à posição 7 e confirme. Pegue-o de novo e avance com a seta para baixo. Passe pelas posições 55 e 103, aguarde a próxima página e siga até a última linha. Ao descer de uma coluna sem correspondente na linha final, o destino é o vídeo 150. Pressione Voltar. A grade deve mostrar novamente a posição 7 com o contorno no mesmo vídeo. Confirme um movimento e navegue para outra fileira. Quando chegarem mais itens, o foco deve permanecer no cartão atual.
+
+A posição da grade acompanha a prévia e o cancelamento na mesma medição. O botão OK consulta os vídeos atuais sem recriar a ação de cada cartão a cada página. No ensaio controlado de 21 etapas após entrar no modo de edição, a função que monta cada cartão passou de 232 para 168 execuções em larguras de 800 e 960 dp, e de 240 para 168 em 1.280 dp. As contagens comparam a tela da playlist em `e4631e1` e a revisão seguinte. Não medem tempo de tela ou quadros por segundo.
+
+As imagens visíveis continuam usando o Coil. Enquanto um vídeo está selecionado para mover, suspendemos os pedidos antecipados porque as posições da prévia são temporárias. A fila de quatro pedidos roda em segundo plano e verifica se o grupo continua ativo antes de começar outro download. Esse controle vale também para as listas no celular e para o preparo das abas.
+
+Na TV 14 emulada, uma versão intermediária da grade registrou duas esperas de mais de cinco segundos por eventos de tecla sob carga alta. Uma amostra de pilha mostrou o desenho da tela e a outra mostrou a fila de miniaturas liberando uma vaga na thread principal. Com carga menor, o mesmo APK e o piloto com a fila em segundo plano completaram 151 comandos cada. Essas repetições não isolam a causa dos travamentos. Repetir no aparelho físico com rede e listas reais antes de concluir que as pausas desapareceram.
+
 ## Relacionados e o histórico de pesquisa
 
 O menu de um vídeo já podia iniciar uma busca por assunto antes da escolha de “Vídeos relacionados”. O player da TV também buscava pelo título ao criar a fileira de sugestões. Usar a sessão de pesquisa normal permitia que essas consultas aparecessem no histórico da conta.
@@ -167,7 +177,7 @@ Compare a mediana do percentual de quadros atrasados, a faixa aproximada de temp
 
 ## Testes do projeto
 
-A execução local do app passou nos 764 testes de 115 classes. Entre eles, `TvPlaylistGridTest` e `TvPlaylistOrderTest` verificam os movimentos no controle, `PlaylistEntryMoveTest` verifica as cópias de um vídeo e `RelatedSearchPrivacyTest` verifica as consultas automáticas com respostas locais. `TvGridKeyTimeTest` e `TvInlineMenuTest` verificam as teclas e o foco do menu. `TvPlaybackNetworkTest` verifica mudanças nas capacidades da rede, inclusive no Android 6 simulado. `EarlyRequestsTest` cobre o foco em movimento, a volta da conexão, o reaproveitamento de um vídeo preparado e um OK que chega durante a consulta.
+A execução local do app passou nos 767 testes de 116 classes. Entre eles, `TvPlaylistGridTest` e `TvPlaylistOrderTest` verificam os movimentos no controle, `TvPlaylistThumbnailsTest` verifica a pausa e a retomada da fila de miniaturas, `PlaylistEntryMoveTest` verifica as cópias de um vídeo e `RelatedSearchPrivacyTest` verifica as consultas automáticas com respostas locais. `TvGridKeyTimeTest` e `TvInlineMenuTest` verificam as teclas e o foco do menu. `TvPlaybackNetworkTest` verifica mudanças nas capacidades da rede, inclusive no Android 6 simulado. `EarlyRequestsTest` cobre o foco em movimento, a volta da conexão, o reaproveitamento de um vídeo preparado e um OK que chega durante a consulta.
 
 A montagem otimizada usa a verificação de distribuição do Android. Rode também o Lint completo de depuração para acompanhar os diagnósticos de desenvolvimento. Há uma chamada preexistente a uma API marcada para testes em `EngineWarm.java`. Antes de distribuir, conferir com a biblioteca qual é a interface pública suportada e validar a primeira reprodução a frio nas duas TVs. Os submódulos continuam intactos.
 

@@ -3,6 +3,7 @@ package ytslim.ui.tv
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -131,22 +132,29 @@ internal class TvPlaylistOrder(private val submit: (TvPlaylistMove) -> Unit) {
         val picked = held
         val target = picked?.let { it.key to it.to } ?: landing
         val valid = picked == null || picked.matches(videos)
-        LaunchedEffect(target, valid) {
-            if (!valid) return@LaunchedEffect cancel(videos)
-            val (key, index) = target ?: return@LaunchedEffect
-            // A rolagem acompanha o destino do quadro, inclusive ao cancelar longe da origem.
-            // A lista definitiva do ViewModel pode chegar um quadro depois da confirmação.
+        // Posicionar na mesma medição que aplica a prévia ou a devolve à origem.
+        // Só rolar depois da primeira medição mostraria, por um quadro, uma fileira sem foco.
+        if (valid && target != null) SideEffect {
+            val index = target.second
             val info = grid.layoutInfo
             val cell = info.visibleItemsInfo.firstOrNull { it.index == index }
             if (cell == null || cell.offset.y < 0 || cell.offset.y + cell.size.height > info.viewportEndOffset) {
                 val height = cell?.size?.height ?: info.visibleItemsInfo.firstOrNull()?.size?.height ?: 0
-                grid.scrollToItem(index, -((info.viewportSize.height - height).coerceAtLeast(0) / 2))
+                val anchor = (info.viewportSize.height - height).coerceAtLeast(0) * 0.45f
+                grid.requestScrollToItem(index, -anchor.toInt())
             }
-            repeat(4) {
+        }
+        LaunchedEffect(target, valid, picked != null) {
+            if (!valid) return@LaunchedEffect cancel(videos)
+            val (key, index) = target ?: return@LaunchedEffect
+            // Ao confirmar, a lista definitiva pode chegar um quadro depois da prévia.
+            for (attempt in 0 until 4) {
                 val node = navigation.mounted[key]
-                if (node != null && node.index == index && node.requestFocus()) return@LaunchedEffect
+                if (node != null && node.index == index && node.requestFocus()) break
                 withFrameNanos { }
             }
+            // A próxima atualização da lista não deve trazer de volta um destino antigo.
+            if (picked == null && landing == target) landing = null
         }
         return onPreviewKeyEvent { event ->
             if (held == null) return@onPreviewKeyEvent false
