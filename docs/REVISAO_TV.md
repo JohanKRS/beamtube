@@ -40,6 +40,12 @@ As imagens visíveis continuam usando o Coil. Enquanto um vídeo está seleciona
 
 Na TV 14 emulada, uma versão intermediária da grade registrou duas esperas de mais de cinco segundos por eventos de tecla sob carga alta. Uma amostra de pilha mostrou o desenho da tela e a outra mostrou a fila de miniaturas liberando uma vaga na thread principal. Com carga menor, o mesmo APK e o piloto com a fila em segundo plano completaram 151 comandos cada. Essas repetições não isolam a causa dos travamentos. Repetir no aparelho físico com rede e listas reais antes de concluir que as pausas desapareceram.
 
+### Contorno depois de sair de Reordenar
+
+Na revisão `655bb45`, o Android mantinha o foco e OK abria o vídeo certo, mas a borda sumia ao encerrar a edição. A preparação de vídeo voltava a ficar ativa e a tela criava outro objeto para desenhar o foco. O Android podia manter o cartão selecionado sem repetir o aviso de foco.
+
+Agora o desenho acompanha o cartão enquanto ele continuar na tela. A troca do vídeo a preparar, inclusive a pausa na edição, ocorre à parte. Dois testes em `TvPlaylistGridTest` desenham a tela e procuram a cor do contorno nas duas laterais. Para reproduzir, mova o vídeo 2 até a posição 7, confirme e saia com Voltar. O vídeo 2 deve continuar destacado na posição 7. Em outra lista, pegue o segundo vídeo, desça 22 fileiras e aperte Voltar duas vezes. O destaque deve continuar na posição 2 e a lista deve permanecer intacta.
+
 ## Relacionados e o histórico de pesquisa
 
 O menu de um vídeo já podia iniciar uma busca por assunto antes da escolha de “Vídeos relacionados”. O player da TV também buscava pelo título ao criar a fileira de sugestões. Usar a sessão de pesquisa normal permitia que essas consultas aparecessem no histórico da conta.
@@ -177,7 +183,7 @@ Compare a mediana do percentual de quadros atrasados, a faixa aproximada de temp
 
 ## Testes do projeto
 
-A execução local do app passou nos 767 testes de 116 classes. Entre eles, `TvPlaylistGridTest` e `TvPlaylistOrderTest` verificam os movimentos no controle, `TvPlaylistThumbnailsTest` verifica a pausa e a retomada da fila de miniaturas, `PlaylistEntryMoveTest` verifica as cópias de um vídeo e `RelatedSearchPrivacyTest` verifica as consultas automáticas com respostas locais. `TvGridKeyTimeTest` e `TvInlineMenuTest` verificam as teclas e o foco do menu. `TvPlaybackNetworkTest` verifica mudanças nas capacidades da rede, inclusive no Android 6 simulado. `EarlyRequestsTest` cobre o foco em movimento, a volta da conexão, o reaproveitamento de um vídeo preparado e um OK que chega durante a consulta.
+A execução local do app passou nos 769 testes de 116 classes. Entre eles, `TvPlaylistGridTest` e `TvPlaylistOrderTest` verificam os movimentos no controle, `TvPlaylistThumbnailsTest` verifica a pausa e a retomada da fila de miniaturas, `PlaylistEntryMoveTest` verifica as cópias de um vídeo e `RelatedSearchPrivacyTest` verifica as consultas automáticas com respostas locais. `TvGridKeyTimeTest` e `TvInlineMenuTest` verificam as teclas e o foco do menu. `TvPlaybackNetworkTest` verifica mudanças nas capacidades da rede, inclusive no Android 6 simulado. `EarlyRequestsTest` cobre o foco em movimento, a volta da conexão, o reaproveitamento de um vídeo preparado e um OK que chega durante a consulta.
 
 A montagem otimizada usa a verificação de distribuição do Android. Rode também o Lint completo de depuração para acompanhar os diagnósticos de desenvolvimento. Há uma chamada preexistente a uma API marcada para testes em `EngineWarm.java`. Antes de distribuir, conferir com a biblioteca qual é a interface pública suportada e validar a primeira reprodução a frio nas duas TVs. Os submódulos continuam intactos.
 

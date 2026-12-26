@@ -1,5 +1,7 @@
 package ytslim.ui.tv
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.KeyEvent
 import android.view.KeyEvent.KEYCODE_BACK
 import android.view.KeyEvent.KEYCODE_DPAD_CENTER
@@ -13,6 +15,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -34,6 +37,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import ytslim.data.Video
 import ytslim.ui.ListEdits
+import ytslim.ui.Look
 import ytslim.ui.Subscription
 import ytslim.ui.UiState
 import ytslim.ui.VideoListContent
@@ -86,6 +90,54 @@ class TvPlaylistGridTest {
         compose.onNodeWithText("Reorder").assertIsFocused()
         keys(KEYCODE_DPAD_CENTER)
         card(1).assertIsFocused()
+    }
+
+    // O Android pode informar o foco correto mesmo quando a miniatura perdeu o contorno.
+    // Conferir a cor nas duas laterais, aceitando o cartão com ou sem a ampliação do foco.
+    private fun assertOutlined(id: Int) {
+        val bounds = card(id).assertIsDisplayed().assertIsFocused().fetchSemanticsNode().boundsInWindow
+        compose.runOnIdle {
+            val view = compose.activity.window.decorView
+            val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            try {
+                view.draw(Canvas(image))
+                val y = bounds.center.y.toInt()
+                val color = Look.GlowSoft.toArgb()
+                val range = (bounds.width * 0.08f).toInt()
+                fun edge(x: Int) = (maxOf(0, x - range)..minOf(image.width - 1, x + range))
+                    .any { image.getPixel(it, y) == color }
+                assertTrue("Contorno à esquerda do vídeo $id", edge(bounds.left.toInt()))
+                assertTrue("Contorno à direita do vídeo $id", edge(bounds.right.toInt()))
+            } finally {
+                image.recycle()
+            }
+        }
+    }
+
+    @Test
+    fun leavingGridEditingKeepsTheOutlineOnTheConfirmedVideo() {
+        start()
+        keys(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER)
+        keys(KEYCODE_DPAD_DOWN, KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER)
+        assertOutlined(2)
+        keys(KEYCODE_BACK)
+        assertOutlined(2)
+        keys(KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("id2"), opened)
+        assertEquals(1, moves.size)
+    }
+
+    @Test
+    fun leavingGridEditingAfterACancelKeepsTheOutlineOnTheOriginalVideo() {
+        start()
+        keys(KEYCODE_DPAD_RIGHT, KEYCODE_DPAD_CENTER)
+        keys(*IntArray(22) { KEYCODE_DPAD_DOWN })
+        keys(KEYCODE_BACK)
+        assertOutlined(2)
+        keys(KEYCODE_BACK)
+        assertOutlined(2)
+        assertTrue(moves.isEmpty())
+        assertTrue(opened.isEmpty())
     }
 
     @Test

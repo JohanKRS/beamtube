@@ -3681,7 +3681,9 @@ object TvUi : Screens {
         content: @Composable () -> Unit,
     ) {
         val owner = scope ?: rememberCoroutineScope()
-        val focus = remember(owner, preloadId) { TvCardFocus(owner, preloadId) }
+        // Ao sair de Reordenar, o mesmo cartão continua focado. O Android pode não
+        // repetir onFocusChanged quando a preparação do vídeo volta a ficar ativa.
+        val focus = remember(owner) { TvCardFocus(owner) }
         val hold = onLongClick?.let { rememberOkHold(focus, owner, onClick, it, onLongRelease) }
         val events = remember(focus, hold) {
             val observer = Modifier.onFocusChanged {
@@ -3690,10 +3692,12 @@ object TvUi : Screens {
             }
             if (hold != null) observer.okHold(hold) else observer
         }
-        DisposableEffect(focus, hold) {
+        DisposableEffect(focus) { onDispose(focus::dispose) }
+        if (preloadId != null || hold != null) DisposableEffect(focus, hold, preloadId) {
+            focus.preload(preloadId)
             onDispose {
                 hold?.cancel()
-                focus.dispose()
+                focus.preload(null)
             }
         }
         // O foco real vai para as opções. O contorno continua identificando o vídeo de origem

@@ -22,13 +22,24 @@ import ytslim.ui.Look
  * O foco da miniatura só muda o desenho. A escala é lida na camada e o contorno no desenho,
  * sem recompor nem medir o card. Só há animação nos cards que ganham ou perdem o foco.
  */
-internal class TvCardFocus(private val scope: CoroutineScope, private val preloadId: String?) {
+internal class TvCardFocus(private val scope: CoroutineScope) {
+    private var preloadId: String? = null
     private var focused by mutableStateOf(false)
     private var hasFocus = false
     private var hasMenu = false
     private var pressed = false
     private var scale by mutableFloatStateOf(1f)
     private var animation: Job? = null
+
+    /** Trocar a preparação do vídeo sem reiniciar o contorno ou a animação. */
+    fun preload(id: String?) {
+        val previous = preloadId
+        if (previous == id) return
+        preloadId = id
+        if (!focused) return
+        if (previous != null) PlaybackRepository.unfocused(previous)
+        if (id != null) PlaybackRepository.focused(id)
+    }
 
     fun press(down: Boolean) {
         if (pressed == down) return
@@ -50,8 +61,8 @@ internal class TvCardFocus(private val scope: CoroutineScope, private val preloa
         val active = hasFocus || hasMenu
         if (focused == active) return
         focused = active
-        if (preloadId != null) {
-            if (active) PlaybackRepository.focused(preloadId) else PlaybackRepository.unfocused(preloadId)
+        preloadId?.let { id ->
+            if (active) PlaybackRepository.focused(id) else PlaybackRepository.unfocused(id)
         }
         if (!active) pressed = false
         resize()
@@ -68,7 +79,7 @@ internal class TvCardFocus(private val scope: CoroutineScope, private val preloa
 
     fun dispose() {
         animation?.cancel()
-        if (focused && preloadId != null) PlaybackRepository.unfocused(preloadId)
+        preload(null)
     }
 
     // A área usada pelo D-pad é a célula original. Só a imagem dentro dela cresce.
