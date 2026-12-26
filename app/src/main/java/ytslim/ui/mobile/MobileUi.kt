@@ -63,6 +63,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -638,7 +639,9 @@ object MobileUi : Screens {
         // Voltar, na Busca e nas Configurações, leva de volta à aba de onde elas foram abertas.
         var lastTab by rememberSaveable { mutableStateOf(swipe.firstOrNull() ?: HomeTab.SEARCH) }
         LaunchedEffect(tab) { if (tab in swipe) lastTab = tab }
-        val aside = tab !in swipe && !searchOnly
+        val selectedPage = swipe.indexOf(tab)
+        val pager = if (selectedPage >= 0) rememberPagerState(initialPage = selectedPage) { swipe.size } else null
+        val aside = pager == null && !searchOnly
         BackHandler(enabled = aside) { onTab(lastTab) }
         // Tocar de novo na aba aberta sobe a lista dela ao começo ([ToTopOnTabTap]).
         val taps = remember { mutableStateMapOf<HomeTab, Int>() }
@@ -661,7 +664,6 @@ object MobileUi : Screens {
             tween(FILTER_BAR_MS),
             label = "explore filters",
         )
-        val barExtra = if (tab == HomeTab.EXPLORE) filtersHeight else 0.dp
         fun bars(extra: Dp) = PaddingValues(
             start = if (rail) railWidth else system.start,
             top = system.top + TopBarHeight + extra,
@@ -673,18 +675,26 @@ object MobileUi : Screens {
 
         Box(Modifier.fillMaxSize().background(Look.Ground)) {
             Box(Modifier.fillMaxSize().glassSource(haze)) {
-                if (aside || searchOnly) {
+                if (pager == null) {
                     CompositionLocalProvider(LocalBars provides bars) { content(tab) }
                 } else {
-                    SwipeTabs(swipe, tab, onTab, barsFor = { if (it == HomeTab.EXPLORE) exploreBars else bars }, tapsFor = { taps[it] ?: 0 }, content)
+                    SwipeTabs(
+                        pager, swipe, selectedPage, onTab,
+                        barsFor = { if (it == HomeTab.EXPLORE) exploreBars else bars },
+                        tapsFor = { taps[it] ?: 0 },
+                        content = content,
+                    )
                 }
             }
-            val title = stringResource(titles.first { it.tab == tab }.label)
+            // No gesto, currentPage acompanha a página mais próxima do centro, inclusive na volta.
+            // Ao tocar num ícone, mantenha o destino escolhido sem passar pelos títulos intermediários.
+            val headerTab = if (pager != null && pager.settledPage == selectedPage) swipe[pager.currentPage] else tab
+            val title = stringResource(titles.first { it.tab == headerTab }.label)
             TopBar(
                 haze,
                 system,
                 Modifier.padding(start = if (rail) railWidth else 0.dp),
-                extra = barExtra,
+                extra = if (headerTab == HomeTab.EXPLORE) filtersHeight else 0.dp,
                 below = {
                     Box(Modifier.padding(start = if (rail) 0.dp else system.start, end = system.end)) {
                         FilterRow(
@@ -705,8 +715,8 @@ object MobileUi : Screens {
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    if (tab == HomeTab.EXPLORE) FilterToggle(exploreFilters)
-                    if (tab == HomeTab.SUBSCRIPTIONS) ChannelsButton()
+                    if (headerTab == HomeTab.EXPLORE) FilterToggle(exploreFilters)
+                    if (headerTab == HomeTab.SUBSCRIPTIONS) ChannelsButton()
                 }
                 if (!aside && !rail && tab != HomeTab.SEARCH) {
                     BareIconButton(onClick = { onTab(HomeTab.SEARCH) }) {
@@ -764,21 +774,26 @@ object MobileUi : Screens {
      */
     @Composable
     private fun SwipeTabs(
+        pager: PagerState,
         swipeTabs: List<HomeTab>,
-        tab: HomeTab,
+        selectedPage: Int,
         onTab: (HomeTab) -> Unit,
         barsFor: (HomeTab) -> PaddingValues,
         tapsFor: (HomeTab) -> Int,
         content: @Composable (HomeTab) -> Unit,
     ) {
-        val pager = rememberPagerState(initialPage = swipeTabs.indexOf(tab).coerceAtLeast(0)) { swipeTabs.size }
-        val currentOnTab by rememberUpdatedState(onTab)
-        LaunchedEffect(tab) {
-            val page = swipeTabs.indexOf(tab)
-            if (page >= 0 && page != pager.currentPage) pager.animateScrollToPage(page)
+        val onSettled by rememberUpdatedState { page: Int ->
+            if (page != selectedPage) onTab(swipeTabs[page])
+        }
+        LaunchedEffect(selectedPage) {
+            if (selectedPage != pager.currentPage) pager.animateScrollToPage(selectedPage)
         }
         LaunchedEffect(pager) {
-            snapshotFlow { pager.settledPage }.collect { currentOnTab(swipeTabs[it]) }
+            // Ao retomar uma animação com o dedo, settledPage pode mudar por um instante entre
+            // os dois gestos. Só confirme a aba quando a página estiver parada e alinhada.
+            snapshotFlow {
+                if (!pager.isScrollInProgress && pager.currentPageOffsetFraction == 0f) pager.currentPage else null
+            }.filterNotNull().collect { onSettled(it) }
         }
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { swipeTabs[it].name }) { page ->
             val shown by remember(pager, page) { derivedStateOf { pager.settledPage == page } }

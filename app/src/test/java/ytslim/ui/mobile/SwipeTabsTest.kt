@@ -8,7 +8,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -33,11 +37,17 @@ class SwipeTabsTest {
 
     private var tab by mutableStateOf(HomeTab.RECOMMENDED)
     private val shown = mutableMapOf<HomeTab, Boolean>()
+    private val changes = mutableListOf<HomeTab>()
+
+    private fun changeTab(next: HomeTab) {
+        changes += next
+        tab = next
+    }
 
     private fun open() {
         compose.setContent {
             MobileUi.Theme {
-                MobileUi.Home(tab, { tab = it }, {}) { current ->
+                MobileUi.Home(tab, ::changeTab, {}) { current ->
                     val isShown = LocalTabShown.current
                     SideEffect { shown[current] = isShown }
                     Box(Modifier.fillMaxSize())
@@ -45,6 +55,13 @@ class SwipeTabsTest {
             }
         }
         compose.waitForIdle()
+    }
+
+    private fun startDraggingLeft(fraction: Float) {
+        compose.onRoot().performTouchInput {
+            down(Offset(width * 0.85f, centerY))
+            repeat(10) { moveBy(Offset(-width * fraction / 10, 0f)) }
+        }
     }
 
     @Test
@@ -59,6 +76,75 @@ class SwipeTabsTest {
         assertEquals(false, shown[HomeTab.EXPLORE])
         assertEquals(true, shown[HomeTab.RECOMMENDED])
         compose.onRoot().performTouchInput { up() }
+    }
+
+    @Test
+    fun titleAndChannelsButtonFollowTheFingerAcrossHalfwayAndBack() {
+        tab = HomeTab.SUBSCRIPTIONS
+        open()
+        startDraggingLeft(0.45f)
+        compose.onNodeWithText("Subscriptions").assertIsDisplayed()
+        compose.onRoot().performTouchInput { repeat(3) { moveBy(Offset(-width * 0.05f, 0f)) } }
+        compose.onNodeWithText("Recommended").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Subscribed channels").assertDoesNotExist()
+        assertEquals(HomeTab.SUBSCRIPTIONS, tab)
+        assertEquals(false, shown[HomeTab.RECOMMENDED])
+
+        // Ainda com o dedo na tela, a primeira aba volta a ocupar mais da metade.
+        compose.onRoot().performTouchInput { repeat(4) { moveBy(Offset(width * 0.05f, 0f)) } }
+        compose.onNodeWithText("Subscriptions").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Subscribed channels").assertIsDisplayed()
+        compose.onRoot().performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(HomeTab.SUBSCRIPTIONS, tab)
+        assertEquals(emptyList<HomeTab>(), changes)
+        compose.onNodeWithText("Subscriptions").assertIsDisplayed()
+    }
+
+    @Test
+    fun catchingTheAnimationAndSwipingBackRestoresTheTitle() {
+        open()
+        // Solta antes da metade, com velocidade para passar dela durante a animação.
+        startDraggingLeft(0.35f)
+        compose.onNodeWithText("Recommended").assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onRoot().performTouchInput { up() }
+            for (frame in 1..30) {
+                compose.mainClock.advanceTimeByFrame()
+                if (compose.onNodeWithText("Explore").isDisplayed()) break
+            }
+            compose.onNodeWithText("Explore").assertIsDisplayed()
+            assertEquals(HomeTab.RECOMMENDED, tab)
+            compose.onRoot().performTouchInput {
+                down(Offset(width * 0.15f, centerY))
+                repeat(9) { moveBy(Offset(width * 0.05f, 0f)) }
+                up()
+            }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Recommended").assertIsDisplayed()
+        assertEquals(HomeTab.RECOMMENDED, tab)
+        assertEquals(emptyList<HomeTab>(), changes)
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun tabletShowsExploreToolsBeforeOpeningExplore() {
+        open()
+        startDraggingLeft(0.60f)
+        compose.onNodeWithText("Explore").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Show filters").assertIsDisplayed()
+        assertEquals(HomeTab.RECOMMENDED, tab)
+        assertEquals(false, shown[HomeTab.EXPLORE])
+        compose.onRoot().performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(HomeTab.EXPLORE, tab)
+        assertEquals(true, shown[HomeTab.EXPLORE])
+        assertEquals(listOf(HomeTab.EXPLORE), changes)
+        compose.onNodeWithText("Explore").assertIsDisplayed()
     }
 
     @Test
