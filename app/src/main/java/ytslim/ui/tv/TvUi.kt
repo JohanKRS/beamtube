@@ -50,7 +50,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -1783,12 +1782,12 @@ object TvUi : Screens {
         PrefetchThumbnails(shown, grid)
         val savedIds = SavedVideos.ids.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
-        val navigation = rememberTvGridFocus(grid, columns)
+        val navigation = rememberTvGridFocus(grid, columns, shown)
         MediaGrid(state = grid, columns = columns, modifier = focus.then(navigation.keys).focusRestorer()) {
-            items(shown, key = { it.id }, contentType = { "video" }) { video ->
+            itemsIndexed(shown, key = { _, video -> video.id }, contentType = { _, _ -> "video" }) { index, video ->
                 VideoCard(
                     video, savedIds = savedIds, scope = scope, onOpenChannel = onOpenChannel,
-                    modifier = Modifier.gridItem(navigation, video.id), onPlay = onPlay,
+                    modifier = Modifier.gridItem(navigation, video.id, index), onPlay = onPlay,
                 )
             }
             footer()
@@ -1930,7 +1929,7 @@ object TvUi : Screens {
         PrefetchSearchThumbnails(data.items, grid)
         val savedIds = SavedVideos.ids.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
-        val navigation = rememberTvGridFocus(grid, columns)
+        val navigation = rememberTvGridFocus(grid, columns, data.items)
         MediaGrid(state = grid, columns = columns, modifier = focus.then(navigation.keys).focusRestorer()) {
             itemsIndexed(
                 data.items,
@@ -1942,8 +1941,8 @@ object TvUi : Screens {
                         is SearchItem.PlaylistItem -> "playlist"
                     }
                 },
-            ) { _, item ->
-                val modifier = Modifier.gridItem(navigation, item.key)
+            ) { index, item ->
+                val modifier = Modifier.gridItem(navigation, item.key, index)
                 when (item) {
                     is SearchItem.VideoItem -> VideoCard(
                         item.video, savedIds = savedIds, scope = scope, onOpenChannel = onOpenChannel,
@@ -1973,11 +1972,11 @@ object TvUi : Screens {
     @Composable
     internal fun PlaylistGrid(playlists: List<Playlist>, onOpen: (Playlist) -> Unit) = TabList { focus ->
         val grid = rememberLazyGridState()
-        val navigation = rememberTvGridFocus(grid, columns = 4)
+        val navigation = rememberTvGridFocus(grid, columns = 4, items = playlists)
         MediaGrid(state = grid, modifier = focus.then(navigation.keys).focusRestorer()) {
-            itemsIndexed(playlists, key = { _, p -> p.browseId }) { _, playlist ->
+            itemsIndexed(playlists, key = { _, p -> p.browseId }) { index, playlist ->
                 MediaCard(
-                    modifier = Modifier.gridItem(navigation, playlist.browseId),
+                    modifier = Modifier.gridItem(navigation, playlist.browseId, index),
                     title = playlist.title,
                     subtitle = playlist.info,
                     imageUrl = playlist.thumbnailUrl,
@@ -3297,7 +3296,7 @@ object TvUi : Screens {
         val grid = rememberLazyGridState()
         val scope = rememberCoroutineScope()
         val inGrid = remember { booleanArrayOf(false) }
-        val navigation = key(content.jumpToTop) { rememberTvGridFocus(grid, columns = 4, takeFocus = takeFocus) }
+        val navigation = key(content.jumpToTop) { rememberTvGridFocus(grid, columns = 4, items = content.videos, takeFocus = takeFocus) }
         val gridFocus = remember { FocusRequester() }
         val hadFocus = remember { booleanArrayOf(false) }
         var resetFocus by remember { mutableStateOf(false) }
@@ -3387,11 +3386,11 @@ object TvUi : Screens {
                     Text(emptyText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(24.dp))
                 }
             }
-            items(
+            itemsIndexed(
                 content.videos,
-                key = { it.rowKey },
-                contentType = { "video" },
-            ) { video ->
+                key = { _, video -> video.rowKey },
+                contentType = { _, _ -> "video" },
+            ) { index, video ->
                 val key = video.rowKey
                 val itemModifier = when {
                     key == firstKey && refocus?.second == key -> Modifier.focusRequester(firstFocus).focusRequester(refocusRequester)
@@ -3406,7 +3405,7 @@ object TvUi : Screens {
                     showSaved = showSaved,
                     onOpenChannel = onOpenChannel,
                     onRemove = removeAction,
-                    modifier = itemModifier.gridItem(navigation, key),
+                    modifier = itemModifier.gridItem(navigation, key, index),
                     onPlay = playVideo,
                 )
             }
@@ -3902,7 +3901,7 @@ object TvUi : Screens {
             return
         }
         val grid = rememberLazyGridState()
-        val navigation = rememberTvGridFocus(grid, columns = 6, takeFocus = takeFocus)
+        val navigation = rememberTvGridFocus(grid, columns = 6, items = channels, takeFocus = takeFocus)
         val first = remember { FocusRequester() }
         if (takeFocus) LaunchedEffect(grid) {
             withFrameNanos { }
@@ -3916,8 +3915,8 @@ object TvUi : Screens {
             contentPadding = PaddingValues(top = 8.dp, bottom = 48.dp),
             modifier = Modifier.focusRequester(first).then(navigation.keys).focusRestorer(),
         ) {
-            itemsIndexed(channels, key = { _, c -> c.id }) { _, channel ->
-                ChannelTile(channel, Modifier.gridItem(navigation, channel.id), onClick = { onOpen(channel) })
+            itemsIndexed(channels, key = { _, c -> c.id }) { index, channel ->
+                ChannelTile(channel, Modifier.gridItem(navigation, channel.id, index), onClick = { onOpen(channel) })
             }
         }
     }

@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasContentDescription
@@ -13,7 +14,9 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -460,5 +463,242 @@ class TvGridNavigationTest {
         }
         compose.onNodeWithContentDescription("Video 1").performSemanticsAction(SemanticsActions.OnLongClick)
         compose.onNodeWithText("Remove from list").assertIsFocused()
+    }
+
+    private fun tapWithinFrame(code: Int, times: Int = 1) {
+        repeat(times) {
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        }
+    }
+
+    @Test
+    fun reversingAtTheTopKeepsTheNewColumnInChannels() =
+        afterReversingInChannels(11, KeyEvent.KEYCODE_DPAD_DOWN, 77)
+
+    @Test
+    fun rightWhileTheChannelsAreStillMovingGoesToTheAdjacentCard() =
+        afterReversingInChannels(4, KeyEvent.KEYCODE_DPAD_RIGHT, 30)
+
+    @Test
+    fun leftWhileTheChannelsAreStillMovingGoesToTheAdjacentCard() =
+        afterReversingInChannels(4, KeyEvent.KEYCODE_DPAD_LEFT, 28)
+
+    private fun afterReversingInChannels(rowsDown: Int, lastArrow: Int, target: Int) {
+        val chosen = mutableListOf<String>()
+        compose.setContent { TvUi.Theme { TvUi.ChannelGrid(channels, "", { chosen += it.id }) } }
+        compose.onNodeWithContentDescription("Channel 4").requestFocus()
+        press(KeyEvent.KEYCODE_DPAD_DOWN, 6)
+        compose.onNodeWithContentDescription("Channel 40").assertIsFocused()
+        compose.mainClock.autoAdvance = false
+        try {
+            fun step(code: Int) {
+                compose.runOnUiThread { tapWithinFrame(code) }
+                compose.mainClock.advanceTimeByFrame()
+            }
+            // Sobe até o canal 4. Desce pela quinta coluna antes de a animação de subida acabar.
+            repeat(6) { step(KeyEvent.KEYCODE_DPAD_UP) }
+            step(KeyEvent.KEYCODE_DPAD_RIGHT)
+            repeat(rowsDown) { step(KeyEvent.KEYCODE_DPAD_DOWN) }
+            compose.runOnUiThread {
+                tapWithinFrame(lastArrow)
+                tapWithinFrame(KeyEvent.KEYCODE_DPAD_CENTER)
+            }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.waitForIdle()
+        assertEquals(listOf("c$target"), chosen)
+        compose.onNodeWithContentDescription("Channel $target").assertIsFocused()
+    }
+
+    @Test
+    fun reverseAndConfirmBeforeTheNextFrame() {
+        val chosen = mutableListOf<String>()
+        compose.setContent {
+            TvUi.Theme { TvUi.VideoGrid(grid, "", {}, { chosen += it.id }, null, true, {}) }
+        }
+        compose.waitForIdle()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.runOnUiThread {
+            tapWithinFrame(KeyEvent.KEYCODE_DPAD_DOWN, 12)
+            tapWithinFrame(KeyEvent.KEYCODE_DPAD_RIGHT)
+            tapWithinFrame(KeyEvent.KEYCODE_DPAD_UP, 6)
+            tapWithinFrame(KeyEvent.KEYCODE_DPAD_CENTER)
+        }
+        compose.waitForIdle()
+        assertEquals(listOf("v27"), chosen)
+        compose.onNodeWithContentDescription("Video 27").assertIsFocused()
+    }
+
+    @Test
+    fun pressOkDuringAScrollAndReleaseAfterItSettles() {
+        val chosen = mutableListOf<String>()
+        compose.setContent {
+            TvUi.Theme { TvUi.VideoGrid(grid, "", {}, { chosen += it.id }, null, true, {}) }
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.runOnUiThread {
+                tapWithinFrame(KeyEvent.KEYCODE_DPAD_DOWN, 12)
+                compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+            }
+            compose.mainClock.advanceTimeBy(96)
+            compose.runOnUiThread {
+                compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
+            }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.waitForIdle()
+        assertEquals(listOf("v49"), chosen)
+        compose.onNodeWithContentDescription("Video 49").assertIsFocused()
+    }
+
+    @Test
+    fun aLongPressDuringABurstOpensOnlyTheDestinationMenu() {
+        val chosen = mutableListOf<String>()
+        val removed = mutableListOf<String>()
+        compose.setContent {
+            TvUi.Theme {
+                TvUi.VideoGrid(
+                    grid, "", {}, { chosen += it.id }, null, true, {},
+                    showSaved = false, onRemove = { removed += it.id }, removeLabel = "Remove from list",
+                )
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.runOnUiThread {
+                tapWithinFrame(KeyEvent.KEYCODE_DPAD_DOWN, 10)
+                compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+            }
+            compose.mainClock.advanceTimeBy(OkHold.HOLD_MS + 160)
+            compose.runOnUiThread {
+                compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
+            }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("Remove from list").assertIsFocused()
+        assertEquals(emptyList<String>(), chosen)
+        assertEquals(emptyList<String>(), removed)
+        // O menu tem sua própria janela de entrada.
+        compose.onNodeWithText("Remove from list").performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.waitForIdle()
+        assertEquals(listOf("v41"), removed)
+    }
+
+    @Test
+    fun oneBackCancelsAnUnseenDestination() {
+        var away by mutableStateOf(false)
+        val chosen = mutableListOf<String>()
+        compose.setContent {
+            TvUi.Theme {
+                androidx.activity.compose.BackHandler { away = true }
+                if (!away) TvUi.VideoGrid(grid, "", {}, { chosen += it.id }, null, true, {})
+            }
+        }
+        compose.waitForIdle()
+        compose.runOnUiThread {
+            tapWithinFrame(KeyEvent.KEYCODE_DPAD_DOWN, 10)
+            tapWithinFrame(KeyEvent.KEYCODE_DPAD_CENTER)
+            tapWithinFrame(KeyEvent.KEYCODE_BACK)
+        }
+        compose.waitForIdle()
+        assertEquals(true, away)
+        assertEquals(emptyList<String>(), chosen)
+    }
+
+    @Test
+    fun aBurstAtTheBottomCanReachTheLoadMoreButton() {
+        val chosen = mutableListOf<String>()
+        val short = VideoListContent(videos.take(48), hasMore = true, loadingMore = false)
+        compose.setContent {
+            TvUi.Theme { TvUi.VideoGrid(short, "", {}, { chosen += it.id }, null, true, {}) }
+        }
+        compose.waitForIdle()
+        press(KeyEvent.KEYCODE_DPAD_DOWN, 12)
+        compose.onNodeWithText("Load more").assertIsFocused()
+        assertEquals(emptyList<String>(), chosen)
+    }
+
+    @Test
+    fun atTheLastRowSidewaysAndOkStayOnAvailableCards() {
+        val chosen = mutableListOf<String>()
+        val small = VideoListContent(videos.take(50), hasMore = false, loadingMore = false)
+        compose.setContent {
+            TvUi.Theme { TvUi.VideoGrid(small, "", {}, { chosen += it.id }, null, true, {}) }
+        }
+        compose.waitForIdle()
+        compose.runOnUiThread {
+            tapWithinFrame(KeyEvent.KEYCODE_DPAD_DOWN, 12)
+            tapWithinFrame(KeyEvent.KEYCODE_DPAD_RIGHT)
+            tapWithinFrame(KeyEvent.KEYCODE_DPAD_RIGHT)
+            tapWithinFrame(KeyEvent.KEYCODE_DPAD_CENTER)
+        }
+        compose.waitForIdle()
+        assertEquals(listOf("v50"), chosen)
+        compose.onNodeWithContentDescription("Video 50").assertIsFocused()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.onNodeWithContentDescription("Video 50").assertIsFocused()
+        press(KeyEvent.KEYCODE_DPAD_LEFT)
+        compose.onNodeWithContentDescription("Video 49").assertIsFocused()
+    }
+
+    @Test
+    fun leavingSearchResultsDuringAScrollRestoresTheSameKey() {
+        val content = SearchViewModel.Results("query", videos.map { SearchItem.VideoItem(it) }, false, false)
+        val vm = SearchViewModel("query", emptyList(), content)
+        compose.setContent { TvUi.Theme { TvUi.Home(HomeTab.SEARCH, {}, {}) { TvUi.Search(vm, {}, {}, {}) } } }
+        compose.waitUntil(5_000) { vm.results.value is UiState.Ready }
+        compose.onNodeWithText("r").requestFocus()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.onNode(hasContentDescription("Video ", substring = true) and isFocused()).assertExists()
+        compose.runOnUiThread {
+            tapWithinFrame(KeyEvent.KEYCODE_DPAD_DOWN, 12)
+            tapWithinFrame(KeyEvent.KEYCODE_DPAD_LEFT)
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("r").assertIsFocused()
+    }
+
+    @Test
+    fun scrollingBackPastTheFirstRowReachesTheActiveTab() {
+        var tab by mutableStateOf(HomeTab.SUBSCRIPTIONS)
+        compose.setContent {
+            TvUi.Theme {
+                TvUi.Home(tab, { tab = it }, {}) {
+                    TvUi.VideoGrid(grid, "", {}, {}, null, true, {})
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("Video 3").requestFocus()
+        press(KeyEvent.KEYCODE_DPAD_DOWN, 12, held = true)
+        compose.onNodeWithContentDescription("Video 51").assertIsFocused()
+        press(KeyEvent.KEYCODE_DPAD_UP, 13, held = true)
+        compose.onNodeWithText("Subscriptions").assertIsFocused()
+        assertEquals(HomeTab.SUBSCRIPTIONS, tab)
+    }
+
+    @Test
+    fun canceledOkInABurstLeavesTheNewCardReadyForTheNextPress() {
+        val chosen = mutableListOf<String>()
+        compose.setContent { TvUi.Theme { TvUi.VideoGrid(grid, "", {}, { chosen += it.id }, null, true, {}) } }
+        compose.waitForIdle()
+        compose.runOnUiThread {
+            tapWithinFrame(KeyEvent.KEYCODE_DPAD_DOWN, 12)
+            compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+            val up = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER)
+            compose.activity.dispatchKeyEvent(KeyEvent.changeFlags(up, up.flags or KeyEvent.FLAG_CANCELED))
+        }
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), chosen)
+        compose.onNodeWithContentDescription("Video 49").assertIsFocused()
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(listOf("v49"), chosen)
     }
 }

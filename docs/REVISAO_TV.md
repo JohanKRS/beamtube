@@ -57,6 +57,43 @@ A coluna do meio descreve comportamentos disponíveis para verificar, incluindo 
 
 Essas medições cobrem as rotinas locais e as árvores de interface. O número de leituras não representa requisições de rede. A redução de cards não equivale a uma medida de memória. A velocidade do controle, a reprodução e o tempo até o primeiro quadro precisam ser comparados na mesma TV.
 
+## Setas durante o movimento da grade
+
+Com o item à vista, uma seta isolada usa o caminho normal do Compose. Se faltar a fileira seguinte, a grade abre espaço para o próximo item da mesma coluna. Se outras setas chegarem no mesmo quadro e a linha de destino estiver fora da área montada, a grade soma os passos e leva o foco ao destino. Isso evita medir o texto de várias fileiras intermediárias que não chegariam à tela. A grade respeita a saída para o teclado, as abas e o botão de carregar mais.
+
+Para conferir a inversão sem pausa, comece no vídeo 2 de uma lista com 64 vídeos. Desça 12 linhas, pressione Direita, suba seis e aperte OK ainda em movimento. O destino deve ser o vídeo 27. Repita encerrando com OK longo, solte e confirme que o menu pertence a esse vídeo. Em uma grade de 50 vídeos com quatro colunas, Direita no último vídeo deve manter o 50 selecionado. Esquerda deve chegar ao 49.
+
+Em 16 sequências com diferentes intervalos no Robolectric, a base confirmou o alvo em uma e a revisão nas 16. O teste fixa o ponto de partida, confirma com OK logo após a última seta e repete com a grade parada. A seleção de casos rápidos serve para reproduzir falhas, sem estimar uma taxa de erro de uso diário.
+
+Em outra medição, o mesmo código da revisão foi exercitado com o agrupamento desligado e ligado. Com pausa só na inversão, os deslocamentos pedidos pela grade caíram de 15 para dois em três tamanhos de tela. Sem pausa, caíram de 14 para um. Com uma pausa a cada toque, os dois modos deixaram a rolagem a cargo do Compose. Todos os casos terminaram no vídeo 26. As contagens não medem quadros por segundo.
+
+Em um emulador Android TV 11 de 1,5 GB, uma versão intermediária já preservava a coluna, mas mediu muitas fileiras durante uma única tecla de laboratório que enviou 12 comandos. O sistema marcou a janela como sem resposta. Com teclas separadas o mesmo código completou o percurso. A amostra da thread principal mostrou medição de texto na preparação de uma fileira. Esse ensaio motivou o agrupamento por quadro.
+
+### A grade otimizada nas TVs virtuais
+
+Comparei a base e a revisão compiladas com R8 em emuladores x86 de 32 bits. Um usava Android TV 11 e 1,5 GB de memória. O outro usava Android TV 14 e 2 GB. A mesma grade recebeu 64 vídeos locais numerados em quatro colunas. Os comandos de cada grupo chegaram antes do próximo quadro, com uma pausa entre os dois grupos. O OK registrou o item escolhido sem abrir a transmissão.
+
+| Android TV | Versão | Partida | Após 12 descidas | Após seis subidas |
+| --- | --- | --- | --- | --- |
+| 11 | Base | 2 | 14 | 8 |
+| 11 | Revisão | 2 | 50 | 26 |
+| 14 | Base | 2 | 14 | 8 |
+| 14 | Revisão | 2 | 50 | 26 |
+
+A tabela mostra os percursos completos. Em cada emulador, a revisão confirmou os mesmos três destinos em três rodadas consecutivas. A partir do 26, mais seis subidas devolveram o destaque ao 2. As capturas correspondentes de cada rodada foram idênticas dentro de cada sistema.
+
+Na primeira tentativa com a base no Android TV 14, o Android sinalizou espera por uma tecla. A janela foi encerrada antes do segundo OK. Reabri a mesma instalação. A carga da emulação impede atribuir a causa ou projetar os tempos para uma TV física.
+
+Depois da comparação, em dois testes adicionais no Android TV 14, o OK enviado pelo ADB abriu o menu de toque longo. O laboratório de grade estava sem ações e mostrou um menu vazio. O aplicativo completo fornece a ação de relacionados pelo `AppRoot`. Voltar recuperou o foco nas duas ocasiões. Verifique o tempo de soltar o OK na TV real com as miniaturas chegando. O toque curto deve abrir só o vídeo e a soltura de um toque longo deve deixar a primeira ação em foco.
+
+### Inverter a direção em Canais
+
+Quando a lista ainda estava subindo e o usuário já tinha voltado a descer, o canal em foco podia ficar fora da área visível por um quadro. Nesse instante, a busca do vizinho pela posição na tela podia escolher outra coluna. A grade agora consulta o índice do cartão que continua em foco.
+
+Em seis colunas, parta do canal 40. Suba seis vezes, vá à direita e desça quatro vezes antes de a rolagem terminar. O canal 29 deve estar em foco. Com mais uma seta lateral e OK logo em seguida, confira o 28 à esquerda e o 30 à direita. Refazendo o percurso e descendo mais oito fileiras a partir do 29, confirme o canal 77. Uma versão intermediária escolhia o 67.
+
+O ensaio de continuidade acompanhou 24 escolhas seguidas em cada uma de seis grades e três larguras de TV no Robolectric. Foram 7.512 setas e 432 confirmações. O OK chegou no mesmo quadro que a última seta. Nas 432 vezes houve uma única escolha e o foco permaneceu no item escolhido. As listas de Busca, resultados de Música e histórico de Música têm três colunas. Vídeos e Playlists têm quatro. Canais tem seis.
+
 ## O que o Android TV 9 mostrou
 
 Em uma primeira implementação do atalho dos Ajustes, nove toques em Direita podiam terminar em Links. Três dos pedidos tinham repetido um destino porque o foco atrasado ainda alterava a seleção. Com a correção, foram quatro sequências de nove toques cada. Os 36 destinos pedidos coincidiram com o esperado, inclusive com mudanças de direção. A primeira sequência chegou a Layout. A volta recuperou Usuários. Outra ida e uma inversão terminaram em Layout e Playlists, respectivamente.
