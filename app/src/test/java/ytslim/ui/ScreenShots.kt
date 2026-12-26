@@ -2384,9 +2384,7 @@ class ScreenShots {
         // A rádio da Music: o botão de pular aparece no celular (nada vai à rede nas fotos).
         if (music) ytslim.data.PlayQueue.startRadio(clips[1])
         try {
-            ytslim.player.withPendingStream {
-                playerShotAt(name, tv, jumped, scrub, captions, hidden, live, channelFocused, captionsAtMs, rolling, loading, sleep, swipe, shelf, slim, music, quality, focus, tvLine, liveScrub, lit, panelFocus)
-            }
+            playerShotAt(name, tv, jumped, scrub, captions, hidden, live, channelFocused, captionsAtMs, rolling, loading, sleep, swipe, shelf, slim, music, quality, focus, tvLine, liveScrub, lit, panelFocus)
         } finally {
             if (liveScrub != null) coil3.SingletonImageLoader.reset()
             ytslim.player.SleepBrightness.set(100)
@@ -2425,7 +2423,7 @@ class ScreenShots {
             .setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true)
         val v = if (music) clips[1] else if (tvLine) tvLine(author = true)[1].let { it.copy(published = ytslim.data.Published.of(it)) } else videos[1]
         val intent = ytslim.player.PlayerActivity.intent(context, v.id, v.title, published = v.published)
-        val screen = org.robolectric.Robolectric.buildActivity(ytslim.player.PlayerActivity::class.java, intent).setup()
+        val screen = ytslim.player.pendingPlayer(intent).setup()
         val activity = screen.get()
         val playerView = activity.findViewById<androidx.media3.ui.PlayerView>(ytslim.R.id.player_view)
         val thumb = BitmapFactory.decodeFile(File(dir, "thumbs/${v.id}.jpg").path)

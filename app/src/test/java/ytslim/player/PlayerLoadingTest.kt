@@ -31,7 +31,7 @@ import java.util.concurrent.TimeUnit
  */
 @RunWith(RobolectricTestRunner::class)
 class PlayerLoadingTest {
-    @get:Rule val stream = pendingStream()
+    @get:Rule val players = PlayerFixture()
 
     private val app = ApplicationProvider.getApplicationContext<Application>()
 
@@ -121,10 +121,9 @@ class PlayerLoadingTest {
 
     private fun openPlayer(tv: Boolean): PlayerActivity {
         shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, tv)
-        return Robolectric.buildActivity(
-            PlayerActivity::class.java,
+        return players.open(
             PlayerActivity.intent(app, "aqz-KE-bpKQ", "Big Buck Bunny", thumbnail = "https://i.ytimg.com/vi/aqz-KE-bpKQ/hq720.jpg"),
-        ).setup().get()
+        ).get()
     }
 
     private fun View.find(match: (View) -> Boolean): View? {
@@ -135,6 +134,35 @@ class PlayerLoadingTest {
 
     private fun loadingOf(player: PlayerActivity): PlayerLoading =
         player.window.decorView.find { it is PlayerLoading } as PlayerLoading
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun closingEachSimulatedPlayerCancelsItsOwnStream() {
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
+        val active = mutableSetOf<String>()
+        fun open(id: String) = pendingPlayer(PlayerActivity.intent(app, id, "Demo")).apply {
+            val pending = get().loadStream
+            get().loadStream = { video ->
+                active += video
+                try {
+                    pending(video)
+                } finally {
+                    active -= video
+                }
+            }
+        }.setup()
+
+        open("first").use {
+            open("second").use {
+                later(10)
+                assertEquals(setOf("first", "second"), active)
+            }
+            later(10)
+            assertEquals(setOf("first"), active)
+        }
+        later(10)
+        assertTrue(active.isEmpty())
+    }
 
     @Test
     @Config(qualifiers = "w411dp-h891dp-xxhdpi")

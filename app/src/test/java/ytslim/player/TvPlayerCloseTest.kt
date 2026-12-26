@@ -4,13 +4,11 @@ import android.app.Application
 import android.content.pm.PackageManager
 import android.os.PowerManager
 import androidx.test.core.app.ApplicationProvider
-import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
@@ -23,7 +21,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 class TvPlayerCloseTest {
-    @get:Rule val stream = pendingStream()
+    @get:Rule val players = PlayerFixture()
 
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val power = shadowOf(app.getSystemService(PowerManager::class.java))
@@ -33,11 +31,8 @@ class TvPlayerCloseTest {
         // O qualificador "television" não chega ao UiModeManager do Robolectric.
         shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, tv)
         power.turnScreenOn(true)
-        screen = Robolectric.buildActivity(PlayerActivity::class.java, PlayerActivity.intent(app, "aqz-KE-bpKQ", "Big Buck Bunny")).setup()
+        screen = players.open(PlayerActivity.intent(app, "aqz-KE-bpKQ", "Big Buck Bunny"))
     }
-
-    @After
-    fun close() = screen.close()
 
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")

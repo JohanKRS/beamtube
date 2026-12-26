@@ -87,6 +87,8 @@ import ytslim.data.Chapters
 import ytslim.data.EndAction
 import ytslim.data.ExternalLinks
 import ytslim.data.PlayQueue
+import ytslim.data.PlaybackRepository
+import ytslim.data.PlaybackResult
 import ytslim.data.Published
 import ytslim.data.Rating
 import ytslim.data.SettingsRepository
@@ -125,6 +127,11 @@ class PlayerActivity : ComponentActivity() {
         super.attachBaseContext(newBase)
         AppLanguage.applyTo(this)
     }
+
+    // A tela de teste pode fornecer o próprio carregamento antes de onCreate, sem trocar
+    // a fila do motor compartilhada por todos os vídeos.
+    @set:androidx.annotation.VisibleForTesting
+    internal var loadStream: suspend (String) -> PlaybackResult = PlaybackRepository::load
 
     private lateinit var controller: PlaybackController
     private lateinit var playerView: PlayerView
@@ -365,7 +372,7 @@ class PlayerActivity : ComponentActivity() {
         // Um link de outro app não continua a sequência de uma playlist aberta antes.
         if (target.external && savedInstanceState == null) PlayQueue.clear()
 
-        controller = PlaybackController(this, AppScope, QualityRules.top(tv = !touch))
+        controller = PlaybackController(this, AppScope, QualityRules.top(tv = !touch), loadStream)
         // Recriada no meio de uma sequência, a tela volta ao vídeo que estava tocando.
         val videoId = savedInstanceState?.getString(KEY_VIDEO) ?: target.videoId
         val restored = savedInstanceState?.containsKey(KEY_VIDEO) == true

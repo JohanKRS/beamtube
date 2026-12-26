@@ -7,14 +7,12 @@ import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import androidx.test.core.app.ApplicationProvider
-import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
@@ -29,10 +27,9 @@ import ytslim.R
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class MiniPlayerTest {
-    @get:Rule val stream = pendingStream()
+    @get:Rule val players = PlayerFixture()
 
     private val app = ApplicationProvider.getApplicationContext<Application>()
-    private val opened = mutableListOf<ActivityController<PlayerActivity>>()
 
     @Before
     fun setUp() {
@@ -40,13 +37,8 @@ class MiniPlayerTest {
         shadowOf(app.getSystemService(PowerManager::class.java)).turnScreenOn(true)
     }
 
-    @After
-    fun close() = opened.asReversed().forEach { it.close() }
-
     private fun open(videoId: String): ActivityController<PlayerActivity> =
-        Robolectric.buildActivity(PlayerActivity::class.java, PlayerActivity.intent(app, videoId, "Big Buck Bunny"))
-            .setup()
-            .also { opened += it }
+        players.open(PlayerActivity.intent(app, videoId, "Big Buck Bunny"))
 
     private val ActivityController<PlayerActivity>.playerView: PlayerView get() = get().findViewById(R.id.player_view)
 

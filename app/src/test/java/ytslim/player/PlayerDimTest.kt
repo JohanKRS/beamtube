@@ -12,7 +12,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -27,7 +26,7 @@ import ytslim.R
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
 class PlayerDimTest {
-    @get:Rule val stream = pendingStream()
+    @get:Rule val players = PlayerFixture()
 
     @After
     fun bright() = SleepBrightness.set(100)
@@ -37,7 +36,7 @@ class PlayerDimTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         shadowOf(context.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
         // Como do segundo vídeo em diante: o player abre já com o brilho escolhido.
-        val activity = Robolectric.buildActivity(PlayerActivity::class.java, PlayerActivity.intent(context, "abc", "A video")).setup().get()
+        val activity = players.open(PlayerActivity.intent(context, "abc", "A video")).get()
         shadowOf(Looper.getMainLooper()).idle()
         return activity to activity.findViewById(R.id.player_view)
     }

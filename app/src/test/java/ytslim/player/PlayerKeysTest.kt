@@ -19,7 +19,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -36,7 +35,7 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
 class PlayerKeysTest {
-    @get:Rule val stream = pendingStream()
+    @get:Rule val players = PlayerFixture()
 
     private lateinit var activity: PlayerActivity
     private lateinit var playerView: PlayerView
@@ -46,7 +45,7 @@ class PlayerKeysTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         // O qualificador "television" não chega ao UiModeManager do Robolectric.
         shadowOf(context.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
-        activity = Robolectric.buildActivity(PlayerActivity::class.java, PlayerActivity.intent(context, "abc", "A video")).setup().get()
+        activity = players.open(PlayerActivity.intent(context, "abc", "A video")).get()
         playerView = activity.findViewById(R.id.player_view)
         // A linha de cima com o nome do canal, como quando a página do vídeo chega.
         playerView.findViewById<View>(R.id.player_channel).visibility = View.VISIBLE

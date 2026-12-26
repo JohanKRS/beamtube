@@ -1,34 +1,32 @@
 package ytslim.player
 
+import android.content.Intent
 import android.os.Looper
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
-import org.junit.rules.TestRule
-import org.junit.runners.model.Statement
+import kotlinx.coroutines.awaitCancellation
+import org.junit.rules.ExternalResource
+import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import ytslim.R
-import ytslim.data.PlaybackRepository
 
-/** Os testes que ligam um player de mentira não dependem da rede do motor real em paralelo. */
-internal fun pendingStream(): TestRule = TestRule { test, _ ->
-    object : Statement() {
-        override fun evaluate() = withPendingStream { test.evaluate() }
+/** Um carregamento independente por tela. Fechar ou trocar o vídeo cancela a espera. */
+internal fun pendingPlayer(intent: Intent): ActivityController<PlayerActivity> =
+    Robolectric.buildActivity(PlayerActivity::class.java, intent).apply {
+        get().loadStream = { awaitCancellation() }
     }
-}
 
-/**
- * Mantém o pedido do vídeo na fila do motor. Uma falha imediata da rede já tiraria o pôster
- * durante o setup da Activity. Os testes de carregamento precisam observar a espera, e os de
- * erro e primeiro quadro exercitam separadamente a saída dela.
- */
-internal fun withPendingStream(checkPlayer: () -> Unit) {
-    val gate = PlaybackRepository.engineGate
-    // Ao terminar uma captura, uma requisição anterior ainda pode estar liberando o motor.
-    runBlocking { withTimeout(10_000) { gate.lock() } }
-    try {
-        checkPlayer()
-    } finally {
-        gate.unlock()
+/** Destrói também as telas em que o teste só chamou finish(), sem esperar outra rodada da UI. */
+class PlayerFixture : ExternalResource() {
+    private val screens = mutableListOf<ActivityController<PlayerActivity>>()
+
+    fun open(intent: Intent): ActivityController<PlayerActivity> =
+        pendingPlayer(intent).also { screens += it }.setup()
+
+    override fun after() {
+        for (screen in screens.asReversed()) {
+            if (!screen.get().isDestroyed) screen.close()
+        }
+        screens.clear()
     }
 }
 

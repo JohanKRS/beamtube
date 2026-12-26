@@ -12,7 +12,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -26,7 +25,7 @@ import java.util.concurrent.TimeUnit
  */
 @RunWith(RobolectricTestRunner::class)
 class SwipeToCloseTest {
-    @get:Rule val stream = pendingStream()
+    @get:Rule val players = PlayerFixture()
 
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val density = 3f
@@ -68,10 +67,9 @@ class SwipeToCloseTest {
 
     private fun openPlayer(): PlayerActivity {
         shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, false)
-        return Robolectric.buildActivity(
-            PlayerActivity::class.java,
+        return players.open(
             PlayerActivity.intent(app, "aqz-KE-bpKQ", "Big Buck Bunny"),
-        ).setup().get()
+        ).get()
     }
 
     /** O dedo no meio do vídeo, descendo [down] px em passos, e solto (a [stepMs] por passo). */
@@ -164,8 +162,7 @@ class SwipeToCloseTest {
     fun openingAndClosingUseTheShortAnimations() {
         // Android 11, como as TVs: a animação vale pedida logo depois de abrir e de fechar.
         shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
-        val player = Robolectric.buildActivity(PlayerActivity::class.java, PlayerActivity.intent(app, "aqz-KE-bpKQ", "Big Buck Bunny"))
-            .setup().get()
+        val player = players.open(PlayerActivity.intent(app, "aqz-KE-bpKQ", "Big Buck Bunny")).get()
         assertEquals(R.anim.player_open_enter, shadowOf(player).pendingTransitionEnterAnimationResourceId)
         player.finish()
         assertEquals(R.anim.player_close_exit, shadowOf(player).pendingTransitionExitAnimationResourceId)

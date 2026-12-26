@@ -85,6 +85,7 @@ class PlaybackController(
     private val scope: CoroutineScope,
     /** O teto de qualidade do aparelho ([QualityRules.top]): 4K na TV, 1080p no celular e no tablet. */
     private val top: Int = QualityRules.MAX_HEIGHT,
+    private val loadStream: suspend (String) -> PlaybackResult = PlaybackRepository::load,
 ) {
     private val app = context.applicationContext
     private val res = app.resources
@@ -369,7 +370,7 @@ class PlaybackController(
             // Lê onde o vídeo parou e as preferências em paralelo ao pedido do stream.
             val savedStart = if (startPositionMs > 0) null else async { WatchPositions.startAt(videoId, resumeHintMs) }
             val settingsDeferred = async { SettingsRepository.current() }
-            val result = runCatching { PlaybackRepository.load(videoId) }
+            val result = runCatching { loadStream(videoId) }
                 .getOrElse { PlaybackResult.Unplayable(null, requestFailed = true) }
             // Trocar de vídeo ou fechar a tela não é falha de reprodução. Um erro da carga
             // anterior poderia até pular mais um vídeo da sequência.

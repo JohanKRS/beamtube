@@ -147,8 +147,7 @@ object PlaybackRepository {
      * 1.0.21: a suíte de testes travou). Com a fila aqui, quem espera não ocupa thread, e um pedido
      * cancelado sai dela sem chegar ao motor.
      */
-    @androidx.annotation.VisibleForTesting
-    internal val engineGate = Mutex()
+    private val engineGate = Mutex()
 
     /**
      * Pede o vídeo ao motor, trocando de cliente do YouTube até um entregar DASH ou HLS. Um
