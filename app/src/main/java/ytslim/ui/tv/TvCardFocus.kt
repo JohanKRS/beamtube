@@ -24,6 +24,8 @@ import ytslim.ui.Look
  */
 internal class TvCardFocus(private val scope: CoroutineScope, private val preloadId: String?) {
     private var focused by mutableStateOf(false)
+    private var hasFocus = false
+    private var hasMenu = false
     private var pressed = false
     private var scale by mutableFloatStateOf(1f)
     private var animation: Job? = null
@@ -35,6 +37,17 @@ internal class TvCardFocus(private val scope: CoroutineScope, private val preloa
     }
 
     fun focusChanged(active: Boolean) {
+        hasFocus = active
+        update()
+    }
+
+    fun menuVisible(visible: Boolean) {
+        hasMenu = visible
+        update()
+    }
+
+    private fun update() {
+        val active = hasFocus || hasMenu
         if (focused == active) return
         focused = active
         if (preloadId != null) {

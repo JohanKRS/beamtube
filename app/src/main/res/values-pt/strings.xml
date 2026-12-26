@@ -108,7 +108,11 @@
     <string name="playlist_subscribed_hint_touch">Toque de novo para cancelar a inscrição. Os vídeos novos desta playlist aparecem nas Inscrições.</string>
     <string name="playlist_subscribed_hint_tv">Aperte de novo para cancelar a inscrição. Os vídeos novos desta playlist aparecem nas Inscrições.</string>
     <string name="reorder">Reordenar</string>
-    <string name="reorder_hint_tv">Aperte OK num vídeo para pegá-lo, mova com cima e baixo e aperte OK de novo para soltar. Cada mudança vai para a sua conta na hora.</string>
+    <string name="reorder_hint_tv">Setas escolhem o vídeo  ·  OK pega  ·  Voltar sai</string>
+    <string name="reorder_moving_tv">Setas movem o vídeo  ·  OK salva na conta  ·  Voltar cancela</string>
+    <string name="reorder_target_tv">Posição %1$d → %2$d</string>
+    <string name="reorder_position_tv">Posição %1$d, OK para mover</string>
+    <string name="reorder_held_tv">Movendo, posição %1$d, OK para confirmar</string>
     <string name="reorder_failed">Não deu para mover: %1$s</string>
     <string name="reorder_done">Pronto</string>
     <string name="move_to_top">Mover para o topo</string>

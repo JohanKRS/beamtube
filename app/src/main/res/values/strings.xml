@@ -112,7 +112,11 @@
     <string name="playlist_subscribed_hint_touch">Tap again to unsubscribe. New videos in this playlist show up in Subscriptions.</string>
     <string name="playlist_subscribed_hint_tv">Press again to unsubscribe. New videos in this playlist show up in Subscriptions.</string>
     <string name="reorder">Reorder</string>
-    <string name="reorder_hint_tv">Press OK on a video to pick it up, move it with up and down, and press OK again to drop it. Each move goes to your account right away.</string>
+    <string name="reorder_hint_tv">Arrows choose a video  ·  OK picks it up  ·  Back exits</string>
+    <string name="reorder_moving_tv">Arrows move the video  ·  OK saves to your account  ·  Back cancels</string>
+    <string name="reorder_target_tv">Position %1$d → %2$d</string>
+    <string name="reorder_position_tv">Position %1$d, press OK to move</string>
+    <string name="reorder_held_tv">Moving, position %1$d, press OK to confirm</string>
     <string name="reorder_failed">Couldn\'t move it: %1$s</string>
     <string name="reorder_done">Done</string>
     <string name="move_to_top">Move to top</string>

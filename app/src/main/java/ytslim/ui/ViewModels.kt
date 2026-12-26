@@ -49,6 +49,7 @@ import ytslim.data.OwnPlaylist
 import ytslim.data.PlayQueue
 import ytslim.data.Playlist
 import ytslim.data.PlaylistEditor
+import ytslim.data.PlaylistEntryMove
 import ytslim.data.PlaylistSubscriptions
 import ytslim.data.SaveTarget
 import ytslim.data.SavedVideos
@@ -559,6 +560,21 @@ class PlaylistViewModel(private val playlist: Playlist) : VideoListViewModel(
         moveShown(from, to)
     }
 
+    /** Na TV a prévia só chega ao ViewModel quando a pessoa confirma com OK. */
+    internal fun moveInGrid(from: Int, to: Int, onError: (String) -> Unit) {
+        val id = playlist.playlistId ?: return
+        val content = shown?.takeIf { !it.cached && _editable.value } ?: return
+        if (from !in content.videos.indices || to !in content.videos.indices || from == to) return
+        val repeated = PlaylistEntryMove.ifRepeated(content.videos, from, to, content.hasMore)
+        if (repeated == null) {
+            move(from, to)
+            drop(onError)
+        } else {
+            moveShown(from, to)
+            edit(onError) { PlaylistEditor.moveEntry(id, repeated) }
+        }
+    }
+
     /**
      * Soltou o vídeo arrastado: a posição nova vai para a conta ("pôr antes de" quem ficou logo
      * depois dele). Os movimentos vão um por vez, na ordem em que foram feitos.
@@ -603,9 +619,13 @@ class PlaylistViewModel(private val playlist: Playlist) : VideoListViewModel(
 
     /** Manda para a conta "pôr [video] antes de [successor]", depois dos movimentos anteriores. */
     private fun send(playlistId: String, video: Video, onError: (String) -> Unit, successor: suspend () -> String?) {
+        edit(onError) { PlaylistEditor.move(playlistId, video.id, successor()) }
+    }
+
+    private fun edit(onError: (String) -> Unit, action: suspend () -> Unit) {
         AppScope.launch {
             edits.withLock {
-                runCatching { PlaylistEditor.move(playlistId, video.id, successor()) }.onFailure {
+                runCatching { action() }.onFailure {
                     onError(it.toMessage())
                     refresh()
                 }

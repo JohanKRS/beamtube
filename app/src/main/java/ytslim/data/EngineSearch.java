@@ -40,6 +40,11 @@ final class EngineSearch {
             // Igual ao motor: uma segunda tentativa, sem login.
             result = RetrofitHelper.get(call.clone(), false);
         }
+        return groups(result);
+    }
+
+    /** Só a leitura é comum às buscas digitadas e às consultas automáticas de relacionados. */
+    static List<MediaGroup> groups(SearchResult result) {
         List<MediaGroup> groups = new ArrayList<>();
         if (result == null) {
             return groups;

@@ -65,12 +65,37 @@ object PlaylistEditor {
     }
 
     private suspend fun sendMove(playlistId: String, videoId: String, successor: String?, ids: Map<String, String>) {
+        val moved = ids[videoId] ?: error("YouTube didn't say where this video is in the playlist")
+        val next = successor?.let { ids[it] ?: error("YouTube didn't say where the next video is in the playlist") }
+        sendMove(playlistId, PlaylistEntryMove.Keys(moved, next))
+    }
+
+    /** Uma entrada repetida nunca usa o mapa pela primeira ocorrência do vídeo. */
+    internal suspend fun moveEntry(playlistId: String, order: PlaylistEntryMove) {
+        for (query in queries) {
+            val entries = LinkedHashMap<String, String>()
+            var more = false
+            var complete = true
+            readUntil(playlistId, query) { page ->
+                page.entries.forEach { (key, video) -> entries.getOrPut(key) { video } }
+                more = page.continuation != null
+                complete = !page.missingPosition
+                !complete || entries.size >= order.required
+            }
+            if (!complete) continue
+            val keys = order.resolve(entries, more) ?: continue
+            synchronized(known) { known.remove(playlistId) }
+            sendMove(playlistId, keys)
+            return
+        }
+        error("YouTube didn't confirm the position of the repeated video")
+    }
+
+    private suspend fun sendMove(playlistId: String, keys: PlaylistEntryMove.Keys) {
         val action = buildJsonObject {
             put("action", "ACTION_MOVE_VIDEO_BEFORE")
-            put("setVideoId", ids[videoId] ?: error("YouTube didn't say where this video is in the playlist"))
-            if (successor != null) {
-                put("movedSetVideoIdSuccessor", ids[successor] ?: error("YouTube didn't say where the next video is in the playlist"))
-            }
+            put("setVideoId", keys.moved)
+            if (keys.successor != null) put("movedSetVideoIdSuccessor", keys.successor)
         }
         val actions = buildJsonArray { add(action) }
         val result = Innertube.post("browse/edit_playlist", PostDataHelper.createQueryTV("\"playlistId\":${JsonPrimitive(playlistId)},\"actions\":$actions"))
@@ -98,32 +123,54 @@ object PlaylistEditor {
         return found
     }
 
+    private val queries = listOf<(String) -> String>(PostDataHelper::createQueryTV, PostDataHelper::createQueryWeb)
+
     private suspend fun scan(playlistId: String, needed: Set<String>, found: MutableMap<String, String>) {
-        for (query in listOf<(String) -> String>(PostDataHelper::createQueryTV, PostDataHelper::createQueryWeb)) {
-            var body = query("\"browseId\":${JsonPrimitive("VL$playlistId")}")
-            for (page in 1..MAX_PAGES) {
-                val root = runCatching { Innertube.post("browse", body) }.getOrNull() ?: break
-                val parsed = io { PlaylistItemIds.parse(root) }
+        for (query in queries) {
+            readUntil(playlistId, query) { parsed ->
                 parsed.setVideoIds.forEach { (video, set) -> found.getOrPut(video) { set } }
-                if (found.keys.containsAll(needed)) return
-                // Esse cliente não traz a posição dos vídeos: tenta o próximo.
-                if (page == 1 && parsed.setVideoIds.isEmpty()) break
-                val token = parsed.continuation ?: break
-                body = query("\"continuation\":${JsonPrimitive(token)}")
+                found.keys.containsAll(needed)
             }
+            if (found.keys.containsAll(needed)) return
+        }
+    }
+
+    private suspend fun readUntil(playlistId: String, query: (String) -> String, done: (PlaylistItemIds.Page) -> Boolean) {
+        var body = query("\"browseId\":${JsonPrimitive("VL$playlistId")}")
+        for (page in 1..MAX_PAGES) {
+            val root = try {
+                Innertube.post("browse", body)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                break
+            }
+            val parsed = io { PlaylistItemIds.parse(root) }
+            if (done(parsed)) break
+            if (page == 1 && parsed.setVideoIds.isEmpty()) break
+            val token = parsed.continuation ?: break
+            body = query("\"continuation\":${JsonPrimitive(token)}")
         }
     }
 }
 
 /** Lê, da resposta do YouTube para uma playlist, o setVideoId de cada vídeo e a continuação. */
 object PlaylistItemIds {
-    class Page(val setVideoIds: Map<String, String>, val continuation: String?)
+    class Page(
+        val setVideoIds: Map<String, String>,
+        val continuation: String?,
+        val entries: Map<String, String>,
+        val missingPosition: Boolean,
+    )
 
     /** Os formatos de item de playlist da TV e da web. */
     private val ITEM_KEYS = listOf("tileRenderer", "playlistVideoRenderer", "playlistPanelVideoRenderer", "lockupViewModel")
 
     fun parse(root: JsonElement): Page {
         val ids = LinkedHashMap<String, String>()
+        // Uma mesma entrada pode ser descrita em mais de um formato na resposta.
+        val entries = LinkedHashMap<String, String>()
+        var missingPosition = false
         var continuation: String? = null
         fun walk(element: JsonElement) {
             when (element) {
@@ -132,7 +179,10 @@ object PlaylistItemIds {
                         val item = element[key] as? JsonObject ?: continue
                         val videoId = item.string("videoId") ?: item.string("contentId")
                         val setVideoId = find(item, "setVideoId")
-                        if (videoId != null && setVideoId != null) ids.getOrPut(videoId) { setVideoId }
+                        if (videoId != null && !setVideoId.isNullOrBlank()) {
+                            ids.getOrPut(videoId) { setVideoId }
+                            entries.getOrPut(setVideoId) { videoId }
+                        } else if (videoId != null) missingPosition = true
                     }
                     (element["nextContinuationData"] as? JsonObject)?.string("continuation")?.let { continuation = continuation ?: it }
                     (element["continuationCommand"] as? JsonObject)?.string("token")?.let { continuation = continuation ?: it }
@@ -143,7 +193,7 @@ object PlaylistItemIds {
             }
         }
         walk(root)
-        return Page(ids, continuation)
+        return Page(ids, continuation, entries, missingPosition)
     }
 
     private fun JsonObject.string(key: String) = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content

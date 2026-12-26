@@ -1748,26 +1748,18 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "pt-rBR-w960dp-h540dp-land-television-xhdpi")
     fun tvReorderPortuguese() = shot("tv-reorder-pt", action = {
-        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        compose.waitForIdle()
-        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.onNode(hasText("Reordenar") and hasClickAction()).requestFocus()
+        for (key in listOf(Key.DirectionCenter, Key.DirectionRight, Key.DirectionCenter, Key.DirectionDown, Key.DirectionRight)) {
+            compose.onRoot().performKeyInput { pressKey(key) }
+            compose.waitForIdle()
+        }
+        compose.onNode(androidx.compose.ui.test.hasContentDescription(videos[1].title) and hasClickAction()).assertIsFocused()
     }) {
-        val held = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Int?>(null) }
         TvUi.Theme {
-            Column(Modifier.fillMaxSize().padding(start = 48.dp, end = 48.dp, top = 26.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    androidx.tv.material3.Text("Assistir mais tarde", style = androidx.tv.material3.MaterialTheme.typography.headlineMedium)
-                    Spacer(Modifier.size(24.dp))
-                    androidx.tv.material3.Button(onClick = {}) { androidx.tv.material3.Text("Pronto") }
-                }
-                androidx.tv.material3.Text(
-                    androidx.compose.ui.res.stringResource(ytslim.R.string.reorder_hint_tv),
-                    style = androidx.tv.material3.MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                Spacer(Modifier.height(24.dp))
-                TvUi.ReorderList(videos, held, { held.value = null }, { _, _ -> }, {})
-            }
+            TvUi.PlaylistContent(
+                "Assistir mais tarde", UiState.Ready(feed()), true, Subscription.Hidden, false,
+                {}, {}, {}, {}, {}, {}, {},
+            )
         }
     }
 

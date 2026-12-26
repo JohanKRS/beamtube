@@ -74,6 +74,7 @@ import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.OpenWith
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Search
@@ -147,6 +148,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -446,7 +448,7 @@ object TvUi : Screens {
     @Composable
     override fun Theme(content: @Composable () -> Unit) {
         MaterialTheme(colorScheme = remember(Look.accent, Look.tones) { colors() }, typography = Type) {
-            Surface(modifier = Modifier.fillMaxSize(), shape = RectangleShape) { content() }
+            Surface(modifier = Modifier.fillMaxSize(), shape = RectangleShape) { VideoMenuLayer(content) }
         }
     }
 
@@ -2755,25 +2757,61 @@ object TvUi : Screens {
         val subscription by vm.subscription.collectAsStateWithLifecycle()
         val editable by vm.editable.collectAsStateWithLifecycle()
         val res = LocalResources.current
+        val target by SavedVideos.target.collectAsStateWithLifecycle()
         val loadedTitle = (state as? UiState.Ready)?.data?.title
         val shownTitle = title.ifBlank { loadedTitle ?: stringResource(R.string.playlist_default_title) }
-        // O modo mover: OK pega e solta em vez de abrir o vídeo. Cada vídeo solto vai para a conta na hora.
-        var arranging by rememberSaveable { mutableStateOf(false) }
-        // Posição do vídeo "pego" no modo mover (null = nenhum).
-        val held = remember { mutableStateOf<Int?>(null) }
-        val drop = {
-            if (held.value != null) {
-                held.value = null
-                vm.drop { Notices.show(res.getString(R.string.reorder_failed, it)) }
-            }
+        key(vm) {
+            PlaylistContent(
+                shownTitle, state, editable, subscription,
+                showSaved = vm.playlistId != target.playlistId,
+                onSubscribe = { vm.toggleSubscription(shownTitle) },
+                onRetry = vm::reload, onNearEnd = vm::loadMore, onPlay = onPlay, onOpenChannel = onOpenChannel,
+                onRemove = { video ->
+                    vm.remove(video) { Notices.show(res.getString(R.string.playlist_remove_failed, it)) }
+                    Notices.show(res.getString(R.string.playlist_removed, shownTitle))
+                },
+                onMove = { move ->
+                    // A conta pode ter atualizado a lista entre o desenho do card e a soltura do OK.
+                    val latest = (vm.state.value as? UiState.Ready)?.data
+                    if (latest != null && !latest.cached && vm.editable.value && move.matches(latest.videos)) {
+                        vm.moveInGrid(move.from, move.to) { Notices.show(res.getString(R.string.reorder_failed, it)) }
+                    }
+                },
+            )
         }
-        BackHandler(enabled = arranging) { if (held.value != null) drop() else arranging = false }
+    }
 
+    /** Reordenar muda os comandos da mesma grade. O cabeçalho conserva a altura e a lista, o lugar. */
+    @Composable
+    internal fun PlaylistContent(
+        title: String,
+        state: UiState<VideoListContent>,
+        editable: Boolean,
+        subscription: Subscription,
+        showSaved: Boolean,
+        onSubscribe: () -> Unit,
+        onRetry: () -> Unit,
+        onNearEnd: () -> Unit,
+        onPlay: (Video) -> Unit,
+        onOpenChannel: (Channel) -> Unit,
+        onRemove: (Video) -> Unit,
+        onMove: (TvPlaylistMove) -> Unit,
+    ) {
+        val content = (state as? UiState.Ready)?.data
+        val canArrange = editable && content != null && !content.cached && content.videos.isNotEmpty()
+        var arranging by remember(canArrange) { mutableStateOf(false) }
+        val submit by rememberUpdatedState(onMove)
+        // Ao entrar de novo, vale o foco atual da grade. Não reaplicar o destino da última edição.
+        val order = remember(arranging) { TvPlaylistOrder { submit(it) } }
+        val picked = order.held
+        BackHandler(enabled = arranging) {
+            if (order.held != null) order.cancel() else arranging = false
+        }
         val header = remember { mutableStateOf(false) }
         Column(Modifier.fillMaxSize().padding(listScreenPadding)) {
-            Row(Modifier.trackHeader(header), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.trackHeader(header).heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    shownTitle,
+                    title,
                     style = MaterialTheme.typography.headlineMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -2781,72 +2819,58 @@ object TvUi : Screens {
                 )
                 (subscription as? Subscription.Shown)?.let { shown ->
                     Spacer(Modifier.width(24.dp))
-                    SubscribeButton(shown) { vm.toggleSubscription(shownTitle) }
+                    SubscribeButton(shown, onSubscribe)
                 }
                 if (editable) {
                     Spacer(Modifier.width(24.dp))
-                    if (arranging) {
-                        Button(onClick = {
-                            drop()
-                            arranging = false
-                        }) { Text(stringResource(R.string.reorder_done)) }
+                    if (picked != null) {
+                        Text(
+                            stringResource(R.string.reorder_target_tv, picked.from + 1, picked.to + 1),
+                            color = Look.OnGlow,
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.background(Look.GlowSoft, CardShape)
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                        )
+                    } else if (arranging) {
+                        Button(onClick = { arranging = false }) {
+                            Text(stringResource(R.string.reorder_done))
+                        }
                     } else {
-                        OutlinedButton(
-                            onClick = { arranging = true },
-                            // A lista guardada no aparelho pode estar velha: mover espera a da conta.
-                            enabled = (state as? UiState.Ready)?.data?.cached == false,
-                        ) { Text(stringResource(R.string.reorder)) }
+                        OutlinedButton(onClick = { arranging = true }, enabled = canArrange) {
+                            Text(stringResource(R.string.reorder))
+                        }
                     }
                 }
             }
-            val note: Pair<String, Boolean>? = when {
-                arranging -> stringResource(R.string.reorder_hint_tv) to false
-                else -> (subscription as? Subscription.Shown)?.let { shown ->
-                    shown.error?.let { stringResource(R.string.action_failed, it) to true }
-                        ?: (stringResource(if (shown.subscribed) R.string.playlist_subscribed_hint_tv else R.string.playlist_subscribe_hint) to false)
-                }
-            }
-            note?.let { (text, isError) ->
+            if (arranging) {
                 Text(
-                    text,
+                    stringResource(if (picked == null) R.string.reorder_hint_tv else R.string.reorder_moving_tv),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = Look.Text,
                     modifier = Modifier.padding(top = 4.dp),
                 )
-            }
-            Spacer(Modifier.height(24.dp))
-            val saveTarget by SavedVideos.target.collectAsStateWithLifecycle()
-            Loadable(state, onRetry = vm::reload, focusRetry = !header.value) { content ->
-                if (arranging) {
-                    ReorderList(
-                        content.videos,
-                        held = held,
-                        onDrop = drop,
-                        onMove = vm::move,
-                        onNearEnd = vm::loadMore,
-                    )
-                } else {
-                    VideoGrid(
-                        content = content,
-                        emptyText = stringResource(R.string.list_empty),
-                        onNearEnd = vm::loadMore,
-                        onPlay = onPlay,
-                        onOpenChannel = onOpenChannel,
-                        takeFocus = true,
-                        onFocusTaken = {},
-                        // Na própria playlist do botão Save, o marcador estaria em todos os vídeos.
-                        showSaved = vm.playlistId != saveTarget.playlistId,
-                        onRemove = if (editable) {
-                            { video ->
-                                vm.remove(video) { Notices.show(res.getString(R.string.playlist_remove_failed, it)) }
-                                Notices.show(res.getString(R.string.playlist_removed, shownTitle))
-                            }
-                        } else {
-                            null
-                        },
-                        removeLabel = stringResource(R.string.playlist_remove),
+            } else {
+                (subscription as? Subscription.Shown)?.let { shown ->
+                    Text(
+                        shown.error?.let { stringResource(R.string.action_failed, it) }
+                            ?: stringResource(if (shown.subscribed) R.string.playlist_subscribed_hint_tv else R.string.playlist_subscribe_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (shown.error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
+                Spacer(Modifier.height(24.dp))
+            }
+            Loadable(state, onRetry = onRetry, focusRetry = !header.value) { ready ->
+                VideoGrid(
+                    ready, stringResource(R.string.list_empty), onNearEnd, onPlay, onOpenChannel,
+                    takeFocus = true, onFocusTaken = {},
+                    // Na playlist do Save, o marcador estaria em todos os vídeos.
+                    showSaved = showSaved,
+                    onRemove = if (editable) onRemove else null,
+                    removeLabel = stringResource(R.string.playlist_remove),
+                    order = if (arranging) order else null,
+                )
             }
         }
     }
@@ -2923,100 +2947,6 @@ object TvUi : Screens {
                     takeFocus = !focusTaken,
                     onFocusTaken = { focusTaken = true },
                 )
-            }
-        }
-    }
-
-    /**
-     * O modo mover: OK pega o vídeo, cima e baixo levam ele pela lista, OK de novo solta (e a
-     * posição nova vai para a conta). Chegando no fim do que carregou, a próxima página vem.
-     */
-    @Composable
-    internal fun ReorderList(
-        videos: List<Video>,
-        held: MutableState<Int?>,
-        onDrop: () -> Unit,
-        onMove: (Int, Int) -> Unit,
-        onNearEnd: () -> Unit,
-    ) {
-        val list = rememberLazyListState()
-        val first = remember { FocusRequester() }
-        val nearEnd by remember(list) {
-            derivedStateOf {
-                val info = list.layoutInfo
-                val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
-                last >= info.totalItemsCount - 5
-            }
-        }
-        LaunchedEffect(nearEnd, videos.size) { if (nearEnd && videos.isNotEmpty()) onNearEnd() }
-        // Só a posição final do quadro precisa rolar a lista. Uma nova seta cancela a animação.
-        val position = held.value
-        LaunchedEffect(position) {
-            if (position == null) return@LaunchedEffect
-            val visible = list.layoutInfo.visibleItemsInfo
-            if (visible.isNotEmpty() && (position <= visible.first().index || position >= visible.last().index)) {
-                list.animateScrollToItem((position - visible.size / 2).coerceAtLeast(0))
-            }
-        }
-        LazyColumn(
-            state = list,
-            modifier = Modifier.fillMaxWidth(0.8f).onPreviewKeyEvent { event ->
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                // Outra seta pode chegar antes da próxima composição. Lê a posição atual,
-                // não o índice que o card tinha quando o Android desenhou a fileira.
-                val from = held.value ?: return@onPreviewKeyEvent false
-                val to = when (event.key) {
-                    Key.DirectionUp -> from - 1
-                    Key.DirectionDown -> from + 1
-                    else -> return@onPreviewKeyEvent false
-                }
-                if (from in videos.indices && to in videos.indices) {
-                    onMove(from, to)
-                    held.value = to
-                }
-                true
-            },
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            contentPadding = PaddingValues(bottom = 48.dp),
-        ) {
-            itemsIndexed(videos, key = { _, video -> video.rowKey }) { index, video ->
-                val isHeld = position == index
-                val channel = remember(video) { channelNameOf(video) }
-                ListItem(
-                    selected = isHeld,
-                    onClick = {
-                        // Pegar outro vídeo solta o que estava pego.
-                        onDrop()
-                        if (!isHeld) held.value = index
-                    },
-                    headlineContent = { Text(video.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    supportingContent = channel?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
-                    leadingContent = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("${index + 1}", textAlign = TextAlign.End, modifier = Modifier.width(36.dp))
-                            Spacer(Modifier.width(12.dp))
-                            AsyncImage(
-                                model = video.thumbnailUrl,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.width(112.dp).aspectRatio(16f / 9f).clip(BadgeShape)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                            )
-                        }
-                    },
-                    trailingContent = if (isHeld) {
-                        { Text("↕", style = MaterialTheme.typography.titleLarge) }
-                    } else {
-                        null
-                    },
-                    modifier = if (index == 0) Modifier.focusRequester(first) else Modifier,
-                )
-            }
-        }
-        LaunchedEffect(videos.isNotEmpty()) {
-            if (videos.isNotEmpty()) {
-                withFrameNanos { }
-                first.requestFocus()
             }
         }
     }
@@ -3290,13 +3220,17 @@ object TvUi : Screens {
         onRemove: ((Video) -> Unit)? = null,
         removeLabel: String? = null,
         onSeen: ((Int) -> Unit)? = null,
+        order: TvPlaylistOrder? = null,
     ) {
         val firstFocus = remember { FocusRequester() }
         val savedIds = SavedVideos.ids.collectAsStateWithLifecycle()
         val grid = rememberLazyGridState()
         val scope = rememberCoroutineScope()
         val inGrid = remember { booleanArrayOf(false) }
-        val navigation = key(content.jumpToTop) { rememberTvGridFocus(grid, columns = 4, items = content.videos, takeFocus = takeFocus) }
+        val navigation = key(content.jumpToTop) { rememberTvGridFocus(grid, columns = VIDEO_COLUMNS, items = content.videos, takeFocus = takeFocus) }
+        val controls = order?.run { Modifier.controls(grid, navigation, content.videos) } ?: Modifier
+        val moving = order?.held?.takeIf { it.matches(content.videos) }
+        fun videoAt(index: Int): Video = content.videos[moving?.source(index) ?: index]
         val gridFocus = remember { FocusRequester() }
         val hadFocus = remember { booleanArrayOf(false) }
         var resetFocus by remember { mutableStateOf(false) }
@@ -3342,7 +3276,9 @@ object TvUi : Screens {
         // Com o foco fora (nas abas ou no menu lateral), o focusRestorer ainda lembraria o card
         // antigo (agora fileiras abaixo), e entrar na grade rolaria até ele: [resetFocus] faz a
         // próxima entrada cair no primeiro vídeo.
-        ListTop(
+        // Ao confirmar a mudança do primeiro vídeo, o novo início é resultado do próprio
+        // movimento. Não é uma atualização da lista que deva levar o foco de volta ao topo.
+        if (order == null) ListTop(
             grid = grid,
             content = content,
             onStartTop = { hadFocus[0] = inGrid[0] },
@@ -3363,10 +3299,10 @@ object TvUi : Screens {
         val firstKey = content.videos.firstOrNull()?.rowKey
         val playVideo = remember(onPlay) { { video: Video -> UpNext.opened(currentVideos, video); onPlay(video) } }
         MediaGrid(
-            state = grid,
+            state = grid, columns = VIDEO_COLUMNS,
             // Ir ao menu (ou às abas) e voltar devolve o foco a este card (1.0.9, [Home]);
             // depois de subir ao topo com o foco fora, [resetFocus] ignora o card antigo.
-            modifier = navigation.keys.focusRequester(gridFocus)
+            modifier = controls.then(navigation.keys).focusRequester(gridFocus)
                 .onFocusChanged {
                     inGrid[0] = it.hasFocus
                     if (it.hasFocus) resetFocus = false
@@ -3386,11 +3322,12 @@ object TvUi : Screens {
                     Text(emptyText, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(24.dp))
                 }
             }
-            itemsIndexed(
-                content.videos,
-                key = { _, video -> video.rowKey },
-                contentType = { _, _ -> "video" },
-            ) { index, video ->
+            items(
+                count = content.videos.size,
+                key = { index -> videoAt(index).rowKey },
+                contentType = { "video" },
+            ) { index ->
+                val video = videoAt(index)
                 val key = video.rowKey
                 val itemModifier = when {
                     key == firstKey && refocus?.second == key -> Modifier.focusRequester(firstFocus).focusRequester(refocusRequester)
@@ -3406,7 +3343,9 @@ object TvUi : Screens {
                     onOpenChannel = onOpenChannel,
                     onRemove = removeAction,
                     modifier = itemModifier.gridItem(navigation, key, index),
-                    onPlay = playVideo,
+                    playlistPosition = if (order != null) index + 1 else null,
+                    picked = moving?.key == key,
+                    onPlay = if (order == null) playVideo else { _ -> order.select(key, index, content.videos) },
                 )
             }
             // Parou com mais páginas (os filtros esvaziaram várias seguidas): um botão para continuar.
@@ -3418,8 +3357,8 @@ object TvUi : Screens {
                 }
             }
         }
-        LaunchedEffect(content.videos.isNotEmpty()) {
-            if (takeFocus && content.videos.isNotEmpty()) {
+        LaunchedEffect(content.videos.isNotEmpty(), order != null) {
+            if (takeFocus && content.videos.isNotEmpty() && !inGrid[0]) {
                 // Ao voltar, o primeiro vídeo pode estar muitas telas acima e nem existir no layout.
                 for (attempt in 0..FOCUS_TRIES) {
                     if (attempt > 0) withFrameNanos { }
@@ -3430,8 +3369,6 @@ object TvUi : Screens {
             }
         }
     }
-
-    private enum class VideoMenuState { WAITING_FOR_RELEASE, OPEN }
 
     /**
      * Card de vídeo. OK abre o vídeo; segurar o OK abre um menu pequeno ao lado do card, com
@@ -3451,6 +3388,8 @@ object TvUi : Screens {
         modifier: Modifier = Modifier,
         showSaved: Boolean = true,
         onRemove: Pair<String, (Video) -> Unit>? = null,
+        playlistPosition: Int? = null,
+        picked: Boolean = false,
         onPlay: (Video) -> Unit,
     ) {
         // O convidado não tem conta: nem playlist do Save, nem marcador.
@@ -3462,34 +3401,53 @@ object TvUi : Screens {
         // O menu aparece no toque longo, com o OK ainda apertado (pedido do Johan), mas só pega o
         // foco quando o OK é solto: se pegasse antes, o "soltar" iria para o menu (e escolheria a
         // primeira opção) e o card ficaria esperando um soltar que não vem.
-        var menu by remember { mutableStateOf<VideoMenuState?>(null) }
+        var menu by remember { mutableStateOf<VideoMenuAnchor?>(null) }
+        val anchor = menu
         val res = LocalResources.current
         val openRelated = LocalOpenRelated.current
         val options = stringResource(R.string.video_menu_open)
-        val openMenu: (VideoMenuState) -> Unit = { state ->
-            menu = state
-            // A página do vídeo vem enquanto a pessoa escolhe os relacionados ou o canal.
-            if (openRelated != null || onOpenChannel != null) RelatedVideos.prefetch(video, related = openRelated != null)
+        val canOpen = showSaved || onRemove != null || openRelated != null || onOpenChannel != null
+        val openMenu: (Boolean) -> Unit = { ready ->
+            if (canOpen && menu == null) {
+                menu = VideoMenuAnchor(ready)
+                // Enquanto a pessoa escolhe, adianta a página e a consulta de relacionados.
+                if (openRelated != null || onOpenChannel != null) RelatedVideos.prefetch(video, related = openRelated != null)
+            }
         }
         val duration = remember(video.durationMs) { video.durationMs.takeIf { it > 0 }?.let(::formatDuration) }
         val click = remember(onPlay, video) { { onPlay(video) } }
+        val position = playlistPosition?.let {
+            stringResource(if (picked) R.string.reorder_held_tv else R.string.reorder_position_tv, it)
+        }
         Column(modifier) {
             Box {
                 GlowCard(
                     onClick = click,
                     scope = scope,
                     // O que o YouTube entrega para uma live ou estreia muda a cada instante.
-                    preloadId = video.id.takeUnless { video.isLive || video.isUpcoming },
-                    modifier = Modifier.semantics {
+                    preloadId = video.id.takeUnless { position != null || video.isLive || video.isUpcoming },
+                    menuOpen = anchor != null,
+                    modifier = when {
+                        position != null -> Modifier.playlistOk(click)
+                        anchor != null -> Modifier.focusRequester(anchor.origin)
+                        else -> Modifier
+                    }.semantics {
                         contentDescription = video.title
-                        onLongClick(label = options) {
-                            openMenu(VideoMenuState.OPEN)
+                        if (position != null) {
+                            stateDescription = position
+                            selected = picked
+                        } else if (canOpen) onLongClick(label = options) {
+                            openMenu(true)
                             true
                         }
                     },
-                    onLongClick = { openMenu(VideoMenuState.WAITING_FOR_RELEASE) },
+                    onLongClick = if (position != null) null else ({ openMenu(false) }),
                     onLongRelease = { canceled ->
-                        if (menu == VideoMenuState.WAITING_FOR_RELEASE) menu = if (canceled) null else VideoMenuState.OPEN
+                        menu?.let { shown ->
+                            if (!shown.ready) {
+                                if (canceled) menu = null else shown.ready = true
+                            }
+                        }
                     },
                 ) {
                     Box(Modifier.fillMaxSize()) {
@@ -3499,6 +3457,9 @@ object TvUi : Screens {
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
                         )
+                        if (playlistPosition != null) {
+                            PositionBadge(playlistPosition, picked, Modifier.align(Alignment.TopStart))
+                        }
                         val badge = if (video.isLive) stringResource(R.string.search_live) else duration
                         if (badge != null) Badge(badge, if (video.isLive) Look.Live else Look.Badge, Modifier.align(Alignment.BottomEnd))
                         if (video.percentWatched > 0) {
@@ -3522,13 +3483,17 @@ object TvUi : Screens {
                         }
                     }
                 }
-                if (menu != null) {
+                if (anchor != null) {
                     val channelName = remember(video) { channelNameOf(video) }
                     VideoMenu(
                         saved = saved,
                         channelName = channelName,
-                        focusable = menu == VideoMenuState.OPEN,
-                        onDismiss = { menu = null },
+                        anchor = anchor,
+                        label = options,
+                        onDismiss = {
+                            anchor.close()
+                            menu = null
+                        },
                         onSave = if (showSaved) {
                             { toggleSaved(res, video) }
                         } else {
@@ -3547,10 +3512,11 @@ object TvUi : Screens {
 
     /** O menu do OK longo: abre ao lado do card (à direita, ou à esquerda na última coluna). */
     @Composable
-    private fun VideoMenu(
+    private fun BoxScope.VideoMenu(
         saved: Boolean,
         channelName: String?,
-        focusable: Boolean,
+        anchor: VideoMenuAnchor,
+        label: String,
         onDismiss: () -> Unit,
         onSave: (() -> Unit)?,
         onChannel: (() -> Unit)?,
@@ -3562,11 +3528,25 @@ object TvUi : Screens {
         val playlist = target.title ?: stringResource(R.string.watch_later)
         val first = remember { FocusRequester() }
         val dim = sleepDim(tv = true)
-        Popup(
-            popupPositionProvider = remember(gap) { BesideAnchor(gap) },
-            onDismissRequest = onDismiss,
-            properties = PopupProperties(focusable = focusable),
+        fun choose(action: () -> Unit) {
+            // Mesmo um toque direto ou uma ação de acessibilidade precisa esperar o fim do OK.
+            if (anchor.ready && !anchor.closing) {
+                onDismiss()
+                action()
+            }
+        }
+        @Composable
+        fun VideoOption(
+            text: String,
+            supporting: String?,
+            leading: @Composable () -> Unit,
+            modifier: Modifier,
+            action: () -> Unit,
         ) {
+            val activate by rememberUpdatedState { choose(action) }
+            MenuItem(text, supporting, leading, modifier.menuTap { activate() }) { activate() }
+        }
+        InlineVideoMenu(anchor, label, remember(gap) { BesideAnchor(gap) }, onDismiss) {
             Column(
                 Modifier.width(320.dp)
                     .sleepDim(dim, MenuShape)
@@ -3585,7 +3565,7 @@ object TvUi : Screens {
                 }
                 if (onSave != null) {
                     var saveFocused by remember { mutableStateOf(false) }
-                    MenuItem(
+                    VideoOption(
                         text = stringResource(if (saved) R.string.video_menu_remove else R.string.video_menu_save, playlist),
                         supporting = null,
                         leading = {
@@ -3597,13 +3577,11 @@ object TvUi : Screens {
                             )
                         },
                         modifier = firstFocus.onFocusChanged { saveFocused = it.isFocused },
-                    ) {
-                        onDismiss()
-                        onSave()
-                    }
+                        action = onSave,
+                    )
                 }
                 if (onChannel != null) {
-                    MenuItem(
+                    VideoOption(
                         text = stringResource(R.string.video_menu_channel),
                         supporting = channelName,
                         modifier = if (firstItem == 1) firstFocus else Modifier,
@@ -3615,35 +3593,29 @@ object TvUi : Screens {
                                 Text(ytslim.ui.monogramOf(channelName), style = MaterialTheme.typography.labelMedium, color = Look.Text)
                             }
                         },
-                    ) {
-                        onDismiss()
-                        onChannel()
-                    }
+                        action = onChannel,
+                    )
                 }
                 if (onRelated != null) {
-                    MenuItem(
+                    VideoOption(
                         text = stringResource(R.string.video_menu_related),
                         supporting = null,
                         leading = { Icon(Icons.Outlined.VideoLibrary, contentDescription = null, tint = LocalContentColor.current.copy(alpha = 0.75f), modifier = Modifier.size(22.dp)) },
                         modifier = if (firstItem == 2) firstFocus else Modifier,
-                    ) {
-                        onDismiss()
-                        onRelated()
-                    }
+                        action = onRelated,
+                    )
                 }
                 if (remove != null) {
-                    MenuItem(
+                    VideoOption(
                         text = remove.first,
                         supporting = null,
                         leading = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = LocalContentColor.current.copy(alpha = 0.75f), modifier = Modifier.size(22.dp)) },
                         modifier = if (firstItem == 3) firstFocus else Modifier,
-                    ) {
-                        onDismiss()
-                        remove.second()
-                    }
+                        action = remove.second,
+                    )
                 }
             }
-            LaunchedEffect(focusable) { if (focusable) runCatching { first.requestFocus() } }
+            LaunchedEffect(anchor.ready) { if (anchor.ready && !anchor.closing) first.requestFocus() }
         }
     }
 
@@ -3702,6 +3674,7 @@ object TvUi : Screens {
         modifier: Modifier = Modifier,
         scope: CoroutineScope? = null,
         preloadId: String? = null,
+        menuOpen: Boolean = false,
         onLongClick: (() -> Unit)? = null,
         onLongRelease: (Boolean) -> Unit = {},
         content: @Composable () -> Unit,
@@ -3721,6 +3694,12 @@ object TvUi : Screens {
                 hold?.cancel()
                 focus.dispose()
             }
+        }
+        // O foco real vai para as opções. O contorno continua identificando o vídeo de origem
+        // mesmo se a transferência de foco chegar antes da próxima composição do card.
+        if (menuOpen) DisposableEffect(focus) {
+            focus.menuVisible(true)
+            onDispose { focus.menuVisible(false) }
         }
         // Um único alvo de foco e clique, inclusive para a acessibilidade. A própria miniatura
         // já mostra o foco e o estado apertado, sem um observador de interações por card.
@@ -3761,11 +3740,26 @@ object TvUi : Screens {
             val key = event.nativeKeyEvent
             if (key.keyCode !in OkKeys) return@onPreviewKeyEvent false
             when (event.type) {
-                KeyEventType.KeyDown -> if (key.repeatCount == 0) hold.down()
-                KeyEventType.KeyUp -> if (key.isCanceled) hold.cancel() else hold.up()
+                KeyEventType.KeyDown -> if (key.repeatCount == 0) hold.down(key.eventTime) else hold.repeatedDown()
+                KeyEventType.KeyUp -> if (key.isCanceled) hold.cancel() else hold.up(key.downTime, key.eventTime)
             }
             true
         }
+
+    /** A posição e o símbolo de mover distinguem o vídeo pego mesmo em temas sem cor. */
+    @Composable
+    private fun PositionBadge(number: Int, picked: Boolean, modifier: Modifier) {
+        val foreground = if (picked) Look.OnGlow else Look.Text
+        Row(
+            modifier.padding(8.dp).background(if (picked) Look.GlowSoft else Look.Badge, BadgeShape)
+                .padding(horizontal = 7.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (picked) Icon(Icons.Outlined.OpenWith, contentDescription = null, tint = foreground, modifier = Modifier.size(18.dp))
+            BasicText(number.toString(), style = TypeScale.labelLarge.copy(color = foreground))
+        }
+    }
 
     @Composable
     private fun Badge(text: String, color: Color, modifier: Modifier) {

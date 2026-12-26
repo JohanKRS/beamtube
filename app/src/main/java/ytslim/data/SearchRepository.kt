@@ -150,17 +150,32 @@ object SearchRepository {
     private val pages = Dispatchers.IO.limitedParallelism(2)
     private val suggestions = Dispatchers.IO.limitedParallelism(2)
 
-    suspend fun search(query: String, filters: SearchFilters): SearchPage {
+    private fun fields(query: String, filters: SearchFilters): String {
         val params = SearchParams.of(filters)
-        val fields = "\"query\":" + JsonPrimitive(SearchParams.query(query, filters)) + (params?.let { ",\"params\":\"$it\"" } ?: "")
-        return runInterruptible(pages) {
-            val groups = EngineSearch.search(PostDataHelper.createQueryTV(fields))
-            // O primeiro grupo é o dos resultados (com continuação). Os outros são prateleiras
-            // ("People also watched", Shorts…), que ficam de fora.
-            val main = groups.orEmpty().firstOrNull { it.nextPageKey != null } ?: groups.orEmpty().firstOrNull { !it.isEmpty }
-            main.toSearchPage()
-        }
+        return "\"query\":" + JsonPrimitive(SearchParams.query(query, filters)) + (params?.let { ",\"params\":\"$it\"" } ?: "")
     }
+
+    suspend fun search(query: String, filters: SearchFilters): SearchPage = runInterruptible(pages) {
+        results(EngineSearch.search(PostDataHelper.createQueryTV(fields(query, filters))))
+    }
+
+    // A consulta do player e do menu não deve ocupar a fila das buscas digitadas.
+    private val automatic = Dispatchers.IO.limitedParallelism(2)
+    private val related by lazy { RelatedSearchClient(RelatedSearchClient.guestClient()) }
+
+    internal suspend fun forRelated(request: TitleSearch, client: RelatedSearchClient = related): SearchPage =
+        runInterruptible(automatic) {
+            results(client.first(fields(request.title, request.filters.copy(type = ResultType.VIDEO))))
+        }
+
+    internal suspend fun moreRelated(next: String, client: RelatedSearchClient = related): VideoPage =
+        runInterruptible(automatic) {
+            client.more("\"continuation\":" + JsonPrimitive(next)).toPage()
+        }
+
+    // O primeiro grupo é o dos resultados. Os outros são prateleiras e Shorts.
+    private fun results(groups: List<MediaGroup>): SearchPage =
+        (groups.firstOrNull { it.nextPageKey != null } ?: groups.firstOrNull { !it.isEmpty }).toSearchPage()
 
     suspend fun more(page: SearchPage): SearchPage {
         val next = page.next ?: return SearchPage(emptyList(), null)

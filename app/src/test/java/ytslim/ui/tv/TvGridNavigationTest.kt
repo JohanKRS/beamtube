@@ -246,35 +246,35 @@ class TvGridNavigationTest {
     @Test
     fun reorderingMovesOnlyThePickedVideoAcrossFastRepeats() {
         var order by mutableStateOf(videos)
-        val held = mutableStateOf<Int?>(null)
+        val preview = TvPlaylistOrder { order = ListEdits.moved(order, it.from, it.to) }
         compose.setContent {
             TvUi.Theme {
-                TvUi.ReorderList(
-                    order, held, onDrop = { held.value = null },
-                    onMove = { from, to -> order = ListEdits.moved(order, from, to) },
-                    onNearEnd = {},
-                )
+                TvUi.VideoGrid(grid.copy(videos = order), "", {}, {}, null, true, {}, order = preview)
             }
         }
         compose.waitForIdle()
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals(0, held.value)
+        assertEquals(0, preview.held?.to)
         press(KeyEvent.KEYCODE_DPAD_DOWN, 12, held = true)
-        assertEquals(ListEdits.moved(videos, 0, 12), order)
-        compose.onNodeWithText("Video 1").assertIsFocused()
+        assertEquals(48, preview.held?.to)
+        assertEquals(videos, order)
+        compose.onNodeWithContentDescription("Video 1").assertIsFocused()
         press(KeyEvent.KEYCODE_DPAD_UP, 5, held = true)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        assertEquals(null, held.value)
-        assertEquals(ListEdits.moved(videos, 0, 7), order)
-        compose.onNodeWithText("Video 1").assertIsFocused()
+        assertEquals(null, preview.held)
+        assertEquals(ListEdits.moved(videos, 0, 29), order)
+        compose.onNodeWithContentDescription("Video 1").assertIsFocused()
     }
 
     @Test
     fun theLastRowsOfReorderRequestOneMorePage() {
         var calls = 0
-        val held = mutableStateOf<Int?>(null)
+        val order = TvPlaylistOrder {}
         compose.setContent {
-            TvUi.Theme { TvUi.ReorderList(videos.take(6), held, {}, { _, _ -> }, { calls++ }) }
+            TvUi.Theme {
+                TvUi.VideoGrid(grid.copy(videos = videos.take(6)), "", { calls++ }, {}, null, true, {}, order = order)
+            }
         }
         compose.waitForIdle()
         assertEquals(1, calls)
@@ -586,7 +586,7 @@ class TvGridNavigationTest {
         compose.onNodeWithText("Remove from list").assertIsFocused()
         assertEquals(emptyList<String>(), chosen)
         assertEquals(emptyList<String>(), removed)
-        // O menu tem sua própria janela de entrada.
+        // Um segundo OK escolhe a opção. Soltar a tecla original só entrega o foco.
         compose.onNodeWithText("Remove from list").performKeyInput { pressKey(Key.DirectionCenter) }
         compose.waitForIdle()
         assertEquals(listOf("v41"), removed)

@@ -1,6 +1,6 @@
 # BeamTube | Fluidez e navegação na TV
 
-Base de comparação `f3cf0c6`, versão 1.0.31 (55). As mudanças estão no cliente Android. As bibliotecas de terceiros, a conta, o serviço do controle e os números da versão permanecem como estavam.
+Base de comparação `f3cf0c6`, versão 1.0.31 (55). As mudanças estão no cliente Android. As bibliotecas de terceiros, o serviço do controle e os números da versão permanecem como estavam.
 
 ## O que verificar primeiro
 
@@ -10,6 +10,35 @@ Base de comparação `f3cf0c6`, versão 1.0.31 (55). As mudanças estão no clie
 4. Em Ajustes, alterne entre Direita e Esquerda. Cada toque pula uma seção com opções. Teste também uma sequência de toques um pouco antes de cada mudança de foco. O último destino precisa sobreviver a uma resposta atrasada da linha anterior. Segurar não deve alterar uma preferência. Confira a volta de uma tela secundária e o que acontece ao recolher a lista de destinos para salvar.
 5. No player, avance sem confirmar e pressione Voltar. A posição original deve ser preservada. Faça isso com a barra sozinha e com todos os controles. Desça até os próximos vídeos, avance 40 posições e volte. Subir deve recuperar o botão de origem.
 6. Teste com conta de teste, sem rede e com a rede de volta. Verifique se há só uma ação por OK, se a tentativa mantém a opção de histórico e se uma faixa com erro pode ceder lugar à próxima. Para alterar inscrições ou listas, use conteúdo de teste.
+
+## Mover na própria playlist da TV
+
+Abra uma playlist de teste da sua conta ou **Assistir mais tarde** e use **Reordenar**. A grade mantém as quatro colunas. A posição de cada vídeo aparece na miniatura. O usuário precisa ser o dono e a lista precisa ter vindo da conta. O celular e o tablet continuam com o gesto de arrastar.
+
+| Situação | Setas | OK | Voltar |
+| --- | --- | --- | --- |
+| Escolhendo um vídeo | Navegam na grade | Pega o vídeo em foco | Encerra a edição |
+| Movendo | Esquerda e Direita mudam de coluna. Cima e Baixo mudam de fileira. | Confirma a posição na conta | Cancela a prévia e retorna à origem |
+| Depois de confirmar | Navegam a partir do vídeo movido | Pode pegar outro vídeo | Encerra a edição |
+
+1. Pegue o segundo vídeo. Baixo e Direita devem levar à posição 7. Confira o símbolo de movimento, a posição indicada no cabeçalho e a ordem dos outros vídeos. Voltar deve devolver o vídeo ao lugar original.
+2. Repita e confirme. O foco deve continuar no mesmo vídeo. Repita com a seta segurada e com uma última linha incompleta. A seta lateral na borda não pula de linha. Se faltar a coluna ao descer, o destino será o último vídeo da nova linha.
+3. Pegue o primeiro vídeo e confirme logo após as setas. A mudança do primeiro item não deve devolver o foco ao topo. Confira também a chegada de outra página durante o movimento.
+4. Cada confirmação que altera a ordem envia um movimento. O botão **Pronto** sai da edição. Em caso de recusa, confira o aviso e a ordem após a atualização. Confirme a sincronização em outro aparelho com a mesma conta de teste.
+
+A prévia consulta índices só quando a grade precisa deles. A cada seta, o aplicativo evita copiar a playlist e gravar na conta. Se uma atualização trocar a origem ou o destino, o movimento perde a validade. A mesma proteção vale se o Android cancelar a soltura da tecla.
+
+Com duas cópias de um vídeo, mova a segunda para antes da primeira. Depois pegue outro vídeo e coloque-o antes da segunda cópia. Ao confirmar, o aplicativo verifica o trecho da lista até as posições necessárias para identificar as entradas repetidas. Se a ordem não conferir ou faltar uma identificação, a TV avisa e pede a lista atualizada. Confira em uma conta de teste, inclusive na passagem entre páginas.
+
+## Relacionados e o histórico de pesquisa
+
+O menu de um vídeo já podia iniciar uma busca por assunto antes da escolha de “Vídeos relacionados”. O player da TV também buscava pelo título ao criar a fileira de sugestões. Usar a sessão de pesquisa normal permitia que essas consultas aparecessem no histórico da conta.
+
+A revisão usa um cliente separado para essas buscas automáticas. Ele envia ao YouTube o texto, o idioma, a região e os filtros necessários. Os pedidos saem sem autorização da conta, sem cookies e sem o identificador do visitante da sessão. A continuação da pesquisa usa o mesmo cliente. Uma recusa não provoca outra tentativa com o login. Os resultados podem ser diferentes dos personalizados. A página do vídeo e as recomendações normais continuam podendo usar a conta.
+
+Para conferir, use uma conta de teste com o histórico de pesquisa ativo. Anote as consultas recentes no YouTube. Abra um menu e feche. Em outro vídeo, entre em Relacionados, altere a duração e avance até a próxima página. Depois abra a fileira do player. Confira o histórico em outro aparelho após a sincronização. Não deve aparecer uma consulta pelo título ou pelo assunto. Compare com uma busca digitada de propósito. A revisão preserva o histórico anterior, as pesquisas manuais e as preferências de reprodução.
+
+Os testes locais verificam cabeçalhos, corpo, filtros, paginação e falhas com respostas simuladas. Eles não verificam a atividade gravada nos servidores do YouTube. O serviço recebe o texto e pode identificar a conexão de rede.
 
 ## Onde mudar a interface a seguir
 
@@ -25,11 +54,11 @@ A coluna do meio descreve comportamentos disponíveis para verificar, incluindo 
 | Explorar | Testar a fileira de canais, o nome focado e a grade depois de mudar data, duração e ordem. | P1. Oferecer “Limpar filtros” quando houver filtros ativos, em especial na lista vazia. |
 | Buscar | Uma nova entrada cancela a consulta anterior. Após uma falha, Direita na borda do teclado vai a “Tentar de novo”. Cima leva aos filtros e Baixo retorna ao botão. Esquerda recupera a tecla. | P1. Indicar discretamente na borda direita do teclado que a seta leva aos resultados, sem apagar a pesquisa. |
 | Música | A busca compartilha o fluxo de consulta. A grade tem três colunas. Conferir clipes, histórico e o próximo da sequência. | P2. Distinguir o que está tocando do item apenas focado e dizer se a sequência vem da rádio ou de uma lista. |
-| Playlists e Assistir mais tarde | Testar abrir, voltar, remover e desfazer. Em Reordenar, OK pega e solta. Cima e Baixo movem só o vídeo escolhido. A última linha deve pedir outra página. | P1. Mostrar a posição de destino durante o movimento. Distinguir “sair do modo” de “soltar e salvar”. |
+| Playlists e Assistir mais tarde | Em Reordenar, OK pega o vídeo. As quatro setas movem na grade. OK confirma e Voltar cancela a prévia. | P1. Avaliar um aviso curto de sincronização ao alterar a ordem em uma conexão lenta. |
 | Histórico | Testar remoção, o prazo de Desfazer e o retorno ao vizinho após a exclusão. | P1. Manter a ação de desfazer acessível pelo controle e testar um prazo maior para quem usa leitor de tela. |
 | Canal | Vídeos, playlists e canais mantêm contextos próprios. Andar entre guias não deve abrir a grade. | P2. Deixar o estado de inscrição visível quando o nome é longo. Separar a ação de bloqueio das ações frequentes. |
 | Canais e playlists inscritos | Conferir iniciais quando a foto falha, a grade de seis canais por linha e a volta de uma playlist inscrita. | P2. Testar saltos por letra em contas com muitas inscrições, sem criar uma parada extra em listas curtas. |
-| OK longo e relacionados | Segure por 300 ms. Soltar depois da abertura não deve executar uma ação adicional. Confira remoção, salvar e o caminho até os relacionados. | P1. Dar uma única dica contextual do OK longo e indicar a playlist de destino antes de salvar. |
+| OK longo e relacionados | Segure por 300 ms. Soltar permite escolher a ação. Confira filtros e histórico após abrir os relacionados. | P1. Dar uma única dica contextual do OK longo e indicar a playlist de destino antes de salvar. |
 | Filtros e menus | Voltar fecha um menu de valores. O foco do filtro não deve percorrer outro item quando a rede responde. | P1. Conservar o valor ativo ao reabrir e tornar a opção padrão fácil de identificar sem depender da cor. |
 | Espera, lista vazia e falhas | Os espaços de carregamento são estáticos. Se uma página da busca falhar, há nova tentativa sem descartar a continuação. Confira o botão com e sem teclado ativo. | P1. Distinguir “sem vídeos”, “filtros sem correspondência” e “mostrando conteúdo salvo”. Oferecer a ação apropriada em cada um. |
 | Ajustes e preferências | Use os lados para avançar por seções. Cima e Baixo ainda percorrem cada linha. Sem opções de desbloqueio, a navegação deve pular esse grupo. | P2. Manter o nome do grupo e a dica das setas visíveis durante listas longas. Testar contador de seção antes de criar um índice. |
@@ -86,6 +115,14 @@ Na primeira tentativa com a base no Android TV 14, o Android sinalizou espera po
 
 Depois da comparação, em dois testes adicionais no Android TV 14, o OK enviado pelo ADB abriu o menu de toque longo. O laboratório de grade estava sem ações e mostrou um menu vazio. O aplicativo completo fornece a ação de relacionados pelo `AppRoot`. Voltar recuperou o foco nas duas ocasiões. Verifique o tempo de soltar o OK na TV real com as miniaturas chegando. O toque curto deve abrir só o vídeo e a soltura de um toque longo deve deixar a primeira ação em foco.
 
+### Identificar a duração do OK quando a interface demora
+
+Na revisão `c1b71d4`, 26 de 30 OK comuns enviados pelo ADB logo após as setas abriram os vídeos esperados. Os outros quatro abriram o menu. Na simulação de 16 combinações de duração da tecla, repetição, cancelamento e atraso de entrega, sete ações divergiram do gesto simulado.
+
+A TV continua mostrando as opções depois de 300 ms com o OK apertado. Ao soltar, o app consulta as marcas de tempo da mesma pressão. Se a tecla já tinha sido solta antes dos 300 ms, a prévia fecha e o vídeo abre. Se o toque foi longo, só um novo comando pode escolher uma opção. Sem um par de marcas confiável, o app usa o temporizador. O menu fica na própria janela da grade. O cartão de origem deve continuar contornado até fechar o menu.
+
+No primeiro piloto com essa mudança, a sessão inicial no Android TV 14 perdeu a janela antes do primeiro OK. O sistema registrou uma espera sem resposta no laboratório e em serviços do próprio emulador. Na outra abertura da mesma instalação, as 240 setas e os 30 OK intercalados chegaram aos destinos previstos. Três capturas de menu ficaram sem o contorno do vídeo. Por isso o realce da miniatura agora considera também o menu aberto. A carga do emulador variou entre ensaios. Não use essa comparação para estimar desempenho em uma TV física.
+
 ### Preparar vídeos na TV sem prejudicar a navegação
 
 Num ensaio posterior à tabela, usei a mesma grade no Android TV 14 com um menu de teste. Nos primeiros 30 toques, os sete OK comuns do ADB abriram o item certo e os três longos abriram o menu. Nos demais, o laboratório agendou a soltura com várias durações. Perto de 300 ms, a ordem em que o sistema entregou a soltura e executou o temporizador variou sob carga. Mantive os 300 ms. Ao repetir na TV, verifique se cada pressão executa uma única ação.
@@ -130,7 +167,7 @@ Compare a mediana do percentual de quadros atrasados, a faixa aproximada de temp
 
 ## Testes do projeto
 
-A execução local do app passou nos 702 testes de 109 classes. `TvPlaybackNetworkTest` verifica mudanças nas capacidades da rede, inclusive no Android 6 simulado. `EarlyRequestsTest` cobre o foco em movimento, a volta da conexão, o reaproveitamento de um vídeo preparado e um OK que chega durante a consulta.
+A execução local do app passou nos 764 testes de 115 classes. Entre eles, `TvPlaylistGridTest` e `TvPlaylistOrderTest` verificam os movimentos no controle, `PlaylistEntryMoveTest` verifica as cópias de um vídeo e `RelatedSearchPrivacyTest` verifica as consultas automáticas com respostas locais. `TvGridKeyTimeTest` e `TvInlineMenuTest` verificam as teclas e o foco do menu. `TvPlaybackNetworkTest` verifica mudanças nas capacidades da rede, inclusive no Android 6 simulado. `EarlyRequestsTest` cobre o foco em movimento, a volta da conexão, o reaproveitamento de um vídeo preparado e um OK que chega durante a consulta.
 
 A montagem otimizada usa a verificação de distribuição do Android. Rode também o Lint completo de depuração para acompanhar os diagnósticos de desenvolvimento. Há uma chamada preexistente a uma API marcada para testes em `EngineWarm.java`. Antes de distribuir, conferir com a biblioteca qual é a interface pública suportada e validar a primeira reprodução a frio nas duas TVs. Os submódulos continuam intactos.
 
