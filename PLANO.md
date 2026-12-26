@@ -460,12 +460,21 @@ O YouTube só tem inscrição em canais; "salvar playlist" não gera feed. O Bea
    - *Versão 1.0.30 (2026-12-13), três PRs mesclados juntos* ("Pode fazer o merge de todos os PRs abertos e publicar o novo release"; ver "Como testar a 1.0.30"): **pular para a frente à escolha** (PR #80, aberto pelo Johan): os trechos que o público pula pintados na barra, na TV direita, direita e OK (a bolinha branca no destino), no celular e no tablet o botão "Jump ahead" por 4 s depois do toque duplo e segurar o vídeo para 2×; o avanço não pula mais sozinho (ver "Pular para a frente" em Player). **O botão de pular também na TV** (PR #83, pedido do Johan, 2026-12-13: "não ficou ativo aquele ícone para pular para a próxima música"), na rádio da Music e nas playlists, logo depois do tocar (ver "No player" em Music). **Relacionados pelo assunto** (PR #81, aberto pelo Johan): capítulos e descrição do vídeo na busca e na ordem, e uma segunda busca para vídeos recém-publicados com poucos resultados (ver "Relacionados" em Telas). Foto do pular da TV em `/mnt/project-files/beamtube-pular-tv/`, fora do repo.
    - *Versão 1.0.31 (2026-12-13), PR #85* (ver "Como testar a 1.0.31" e "Comparar na mesma TV"). Navegação entre abas e fileiras com o controle, preparação das miniaturas conforme a memória disponível e abertura do player em paralelo com a leitura das preferências. As listas das abas voltam ao topo depois de 10 minutos fora do app ou ao religar a TV, mesmo sem rede. Voltar do player preserva o lugar.
    - *Versão 1.0.32 (2026-12-26)* (ver “Como testar a 1.0.32”). O menu do OK longo permite mover vídeos na grade da TV. As buscas automáticas de relacionados estão separadas da conta. A revisão inclui o foco das listas, a fila de capas, os atalhos nos Ajustes e novas tentativas na busca e no player.
+   - *Versão 1.0.33 (2026-12-26), PR #87* (ver “Como testar a 1.0.33”). No celular e no tablet, o título e os atalhos do topo acompanham a aba que ocupa mais da metade da tela, inclusive ao inverter o gesto ou interromper a animação.
 
 Extensão do Firefox: deixa de ser necessária para o "Assistir mais tarde", porque o motor acessa o real. Fica como ideia opcional para limpar o site.
 
 ## Perguntas em aberto
 
 Nenhuma no momento. Falta a rotina de atualização do motor (resto da etapa 6) e os testes no aparelho das etapas 3 a 6.
+
+## Como testar a 1.0.33
+
+Versão 1.0.33 (57), com base na 1.0.32 (56). A mudança é no celular e no tablet. A TV continua com a mesma interface.
+
+1. Deslize de Inscrições para Recomendados. Passe da metade sem soltar o dedo. O título deve mudar para Recomendados e o atalho de canais deve sair. Volte pelo mesmo caminho e confira se os dois retornam juntos.
+2. De Recomendados, deslize rapidamente em direção a Explorar e solte antes da metade. Quando o título mudar, interrompa a animação com outro toque e arraste de volta. A tela deve terminar em Recomendados sem registrar uma visita a Explorar.
+3. No tablet deitado, entre em Explorar, abra os filtros e deslize para outra aba. Ao voltar, confira se o nome, o botão e a fileira de filtros reaparecem juntos. Toque em Histórico a partir de Inscrições e confira se o título vai direto ao destino.
 
 ## Como testar a 1.0.32
 
