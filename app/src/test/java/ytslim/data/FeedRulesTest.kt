@@ -3,6 +3,7 @@ package ytslim.data
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -66,6 +67,38 @@ class FeedRulesTest {
         assertEquals(timed[0].atMs, timed[1].atMs) // sem data: herda a anterior
         assertEquals(timed[1].atMs, timed[2].atMs) // "30 min" depois de "1 h" não sobe na lista
         assertTrue(timed[3].atMs < timed[2].atMs)
+    }
+
+    @Test
+    fun incrementalSubscriptionsMatchTheFullMergeAsPagesAndFiltersChange() {
+        val selection = SubscriptionVideos()
+        val channels = (0..99).map { n ->
+            Timed(video("v$n", live = n % 5 == 0, shorts = n % 13 == 0), 500L - n / 2)
+        }
+        val extras = listOf(
+            Timed(video("late"), 200L), Timed(video("first"), 600L), Timed(video("v2"), 590L),
+            Timed(video("tie"), 499L), Timed(video("tie2"), 499L), Timed(video("live", live = true), 540L),
+            Timed(video("tie"), 525L), Timed(video("blocked"), 580L), Timed(video("short", shorts = true), 550L),
+        )
+        val selected = ContentFilters(
+            excluded = listOf(Topic("topic", listOf("tie2", "v3"))),
+            blocked = listOf(BlockedChannel("UCblocked", "Blocked channel"), BlockedChannel("UCv5", "Five")),
+        )
+        val pages = listOf(emptyList(), channels.take(20), channels.take(40), channels, channels.drop(55))
+        for (filters in listOf(ContentFilters(), selected)) for (lives in listOf(false, true)) {
+            for (feed in pages) for (additional in listOf(emptyList(), extras)) for (complete in listOf(false, true)) {
+                val kept = feed.filter { FeedRules.keep(it.video, lives) && !TopicRules.isBlocked(it.video, filters) }
+                val ids = kept.mapTo(hashSetOf()) { it.video.id }
+                val minimum = if (complete) Long.MIN_VALUE else kept.lastOrNull()?.atMs ?: Long.MIN_VALUE
+                val shown = additional.filter {
+                    FeedRules.keep(it.video, lives) && !TopicRules.isExcluded(it.video, filters) && it.atMs >= minimum && ids.add(it.video.id)
+                }
+                val expected = (kept + shown).sortedByDescending { it.atMs }.map { it.video }
+                val actual = selection.shown(feed, additional, lives, filters, complete)
+                assertEquals(expected, actual)
+                assertSame(actual, selection.shown(feed, additional, lives, filters, complete))
+            }
+        }
     }
 
     @Test

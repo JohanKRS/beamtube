@@ -19,9 +19,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -33,6 +33,8 @@ import ytslim.data.SkipRules
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w891dp-h411dp-land-xxhdpi")
 class JumpAheadTouchTest {
+    @get:Rule val players = PlayerFixture()
+
     private lateinit var activity: PlayerActivity
     private lateinit var view: PlayerView
     private val video = Video()
@@ -45,7 +47,7 @@ class JumpAheadTouchTest {
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         shadowOf(context.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, false)
-        activity = Robolectric.buildActivity(PlayerActivity::class.java, PlayerActivity.intent(context, "abc", "A video")).setup().get()
+        activity = players.open(PlayerActivity.intent(context, "abc", "A video")).get()
         view = activity.findViewById(R.id.player_view)
         view.player = video
         view.hideController()

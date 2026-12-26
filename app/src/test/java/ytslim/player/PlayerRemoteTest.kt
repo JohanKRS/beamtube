@@ -20,9 +20,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -40,6 +40,8 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
 class PlayerRemoteTest {
+    @get:Rule val players = PlayerFixture()
+
     private lateinit var screen: org.robolectric.android.controller.ActivityController<PlayerActivity>
     private lateinit var activity: PlayerActivity
     private lateinit var playerView: PlayerView
@@ -50,7 +52,7 @@ class PlayerRemoteTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         // O qualificador "television" não chega ao UiModeManager do Robolectric.
         shadowOf(context.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
-        screen = Robolectric.buildActivity(PlayerActivity::class.java, PlayerActivity.intent(context, "abc", "A video")).setup()
+        screen = players.open(PlayerActivity.intent(context, "abc", "A video"))
         activity = screen.get()
         playerView = activity.findViewById(R.id.player_view)
         playerView.findViewById<View>(R.id.player_channel).visibility = View.VISIBLE
@@ -281,6 +283,69 @@ class PlayerRemoteTest {
     }
 
     @Test
+    fun physicalNavigationPreparesTheShelfButMediaAndVolumeKeysDoNot() {
+        fun asks(key: Int, repeat: Int = 0) = KeyEvent(0, 0, KeyEvent.ACTION_DOWN, key, repeat).requestsShelf()
+        assertTrue(asks(KeyEvent.KEYCODE_DPAD_DOWN))
+        assertTrue(asks(KeyEvent.KEYCODE_DPAD_CENTER))
+        assertTrue(asks(KeyEvent.KEYCODE_ENTER))
+        assertFalse(asks(KeyEvent.KEYCODE_DPAD_DOWN, repeat = 6))
+        assertFalse(asks(KeyEvent.KEYCODE_VOLUME_UP))
+        assertFalse(asks(KeyEvent.KEYCODE_VOLUME_MUTE))
+        assertFalse(asks(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE))
+        assertFalse(asks(KeyEvent.KEYCODE_BACK))
+    }
+
+    @Test
+    fun systemBackCancelsAPreviewOnTheSlimBarWithoutSeeking() {
+        hide()
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(timeBar.keyScrubbing)
+        activity.onBackPressedDispatcher.onBackPressed()
+        settle()
+        assertFalse(timeBar.keyScrubbing)
+        assertFalse(controlsShowing())
+        assertFalse(activity.isFinishing)
+        assertEquals(0, video.seekCount)
+    }
+
+    @Test
+    fun systemBackOnFullControlsFirstCancelsThePointThenHidesTheControls() {
+        focus(R.id.exo_progress)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(timeBar.keyScrubbing)
+        activity.onBackPressedDispatcher.onBackPressed()
+        settle()
+        assertFalse(timeBar.keyScrubbing)
+        assertTrue(controlsShowing())
+        activity.onBackPressedDispatcher.onBackPressed()
+        settle()
+        assertFalse(controlsShowing())
+        assertFalse(activity.isFinishing)
+        assertEquals(0, video.seekCount)
+    }
+
+    @Test
+    @Config(sdk = [23, 30, 34, 35])
+    fun physicalBackOnTvCancelsBothKindsOfPreviewWithoutClosingTheActivity() {
+        focus(R.id.exo_progress)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(timeBar.keyScrubbing)
+        press(KeyEvent.KEYCODE_BACK)
+        assertFalse(timeBar.keyScrubbing)
+        assertTrue(controlsShowing())
+        assertEquals(0, video.seekCount)
+        press(KeyEvent.KEYCODE_BACK)
+        assertFalse(controlsShowing())
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertTrue(timeBar.keyScrubbing)
+        press(KeyEvent.KEYCODE_BACK)
+        assertFalse(timeBar.keyScrubbing)
+        assertFalse(controlsShowing())
+        assertFalse(activity.isFinishing)
+        assertEquals(0, video.seekCount)
+    }
+
+    @Test
     fun backOnTheBarAloneGivesUpAndHidesIt() {
         hide()
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
@@ -340,6 +405,19 @@ class PlayerRemoteTest {
         assertTrue(controlsShowing())
     }
 
+    @Test
+    fun closedShelfMountsOnlyVisibleCardsAndReusesThemOnTheNextVideo() {
+        assertFalse(shelf.move(1))
+        showShelf(count = 120)
+        assertEquals(6, shelf.mounted)
+        assertEquals(6, shelf.createdCards)
+        showShelf(count = 60)
+        assertEquals(6, shelf.createdCards)
+        shelf.clear()
+        assertFalse(shelf.move(-1))
+        assertEquals(0, shelf.mounted)
+    }
+
     /**
      * A lista é longa, mas só existem os cards em volta do foco: andando 40 para a direita, os da
      * frente foram montados (o foco está num deles) e os de trás saíram. Voltando, os do começo voltam.
@@ -348,16 +426,19 @@ class PlayerRemoteTest {
     fun aLongRowOnlyKeepsTheCardsAroundTheFocus() {
         openShelf(count = 100)
         val atFirst = shelf.mounted
-        assertTrue("$atFirst cards for 100 videos", atFirst in 7..20)
+        assertEquals(8, atFirst)
         press(KeyEvent.KEYCODE_DPAD_RIGHT, repeats = 39)
         assertEquals(40, shelf.index)
         assertEquals("v41", shelf.current?.id)
         assertEquals("Next video 41", playerView.findFocus()?.contentDescription)
-        assertTrue("${shelf.mounted} cards after walking", shelf.mounted <= 22)
+        assertTrue("${shelf.mounted} cards after walking", shelf.mounted <= 13)
+        val created = shelf.createdCards
         press(KeyEvent.KEYCODE_DPAD_LEFT, repeats = 39)
         assertEquals(0, shelf.index)
         assertEquals("Next video 1", playerView.findFocus()?.contentDescription)
-        assertTrue("${shelf.mounted} cards back at the start", shelf.mounted <= 22)
+        assertTrue("${shelf.mounted} cards back at the start", shelf.mounted <= 10)
+        assertEquals(created, shelf.createdCards)
+        assertTrue("$created cards created", created <= 13)
     }
 
     @Test

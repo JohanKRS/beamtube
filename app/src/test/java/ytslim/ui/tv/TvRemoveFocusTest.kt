@@ -2,7 +2,6 @@ package ytslim.ui.tv
 
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.geometry.Rect
@@ -16,8 +15,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.toSize
-import androidx.tv.material3.OutlinedButton
-import androidx.tv.material3.Text
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -27,6 +24,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import ytslim.data.Video
+import ytslim.ui.Subscription
+import ytslim.ui.UiState
 import ytslim.ui.VideoListContent
 
 /**
@@ -49,30 +48,19 @@ class TvRemoveFocusTest {
     private val played = mutableListOf<String>()
     private var removes = true
 
-    /** A página de uma playlist: o título e o botão de mover em cima, a grade embaixo. */
     private fun open(count: Int = 32) {
         content.value = VideoListContent((1..count).map(::video), hasMore = false, loadingMore = false)
         compose.setContent {
             val shown by content.collectAsState()
             TvUi.Theme {
-                Column {
-                    Text("Watch later")
-                    OutlinedButton(onClick = {}) { Text("Reorder") }
-                    TvUi.VideoGrid(
-                        content = shown,
-                        emptyText = "",
-                        onNearEnd = {},
-                        onPlay = { played += it.id },
-                        onOpenChannel = null,
-                        takeFocus = true,
-                        onFocusTaken = {},
-                        showSaved = false,
-                        onRemove = { gone ->
-                            if (removes) content.value = content.value.copy(videos = content.value.videos.filterNot { it.id == gone.id })
-                        },
-                        removeLabel = REMOVE,
-                    )
-                }
+                TvUi.PlaylistContent(
+                    "Watch later", UiState.Ready(shown), true, Subscription.Hidden, false,
+                    {}, {}, {}, { played += it.id }, {},
+                    onRemove = { gone ->
+                        if (removes) content.value = content.value.copy(videos = content.value.videos.filterNot { it.id == gone.id })
+                    },
+                    onMove = { error("Moveu em vez de remover") },
+                )
             }
         }
         compose.waitForIdle()
@@ -141,6 +129,20 @@ class TvRemoveFocusTest {
         // O D-pad segue dali: a direita é o vídeo 16, logo depois.
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
         assertFocusedCardIs("Video v16")
+    }
+
+    @Test
+    fun removingTheLastCardOfARowBringsTheNextVideoToThatSamePlace() {
+        open()
+        press(KeyEvent.KEYCODE_DPAD_DOWN, times = 3)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT, times = 3)
+        assertFocusedCardIs("Video v16")
+        val top = topOf("Video v16")
+        removeFocused()
+        assertFocusedCardIs("Video v17")
+        assertEquals(top, topOf("Video v17"), 2f)
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertFocusedCardIs("Video v21")
     }
 
     @Test

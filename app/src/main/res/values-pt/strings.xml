@@ -9,7 +9,7 @@
     <string name="sign_in_tv_url">youtube.com/activate</string>
     <string name="sign_in_tv_enter">e digite o código</string>
     <string name="sign_in_waits">Esta tela segue sozinha assim que você confirmar.</string>
-    <string name="sign_in_error">Não deu para pegar um código: %1$s</string>
+    <string name="sign_in_error">Não foi possível obter o código. Tente de novo em instantes.</string>
     <string name="sign_in_tv_scan">Ou aponte a câmera do celular para cá. O código já vai preenchido.</string>
     <string name="tab_subscriptions">Inscrições</string>
     <string name="tab_recommended">Recomendados</string>
@@ -21,6 +21,7 @@
     <string name="tab_playlists">Playlists</string>
     <string name="tab_history">Histórico</string>
     <string name="tab_settings">Ajustes</string>
+    <string name="settings_jump_section">Mudar de seção</string>
     <string name="feed_empty">Nada novo dos seus canais.</string>
     <string name="from_playlist">%1$s • de %2$s</string>
     <string name="from_playlist_no_channel">De %1$s</string>
@@ -48,6 +49,11 @@
     <string name="undo">Desfazer</string>
     <string name="playlist_remove_failed">Não deu para tirar da playlist: %1$s</string>
     <string name="search_hint">Buscar no YouTube</string>
+    <plurals name="search_tv_hint">
+        <item quantity="one">Use OK para digitar. A busca começa com %1$d caractere.</item>
+        <item quantity="many">Use OK para digitar. A busca começa com %1$d caracteres.</item>
+        <item quantity="other">Use OK para digitar. A busca começa com %1$d caracteres.</item>
+    </plurals>
     <string name="search_clear">Limpar</string>
     <string name="search_recent">Buscas recentes</string>
     <string name="search_recent_clear">Apagar buscas recentes</string>
@@ -102,7 +108,11 @@
     <string name="playlist_subscribed_hint_touch">Toque de novo para cancelar a inscrição. Os vídeos novos desta playlist aparecem nas Inscrições.</string>
     <string name="playlist_subscribed_hint_tv">Aperte de novo para cancelar a inscrição. Os vídeos novos desta playlist aparecem nas Inscrições.</string>
     <string name="reorder">Reordenar</string>
-    <string name="reorder_hint_tv">Aperte OK num vídeo para pegá-lo, mova com cima e baixo e aperte OK de novo para soltar. Cada mudança vai para a sua conta na hora.</string>
+    <string name="reorder_hint_tv">Setas escolhem o vídeo  ·  OK pega  ·  Voltar sai</string>
+    <string name="reorder_moving_tv">Setas movem o vídeo  ·  OK salva na conta  ·  Voltar cancela</string>
+    <string name="reorder_target_tv">Posição %1$d → %2$d</string>
+    <string name="reorder_position_tv">Posição %1$d, OK para mover</string>
+    <string name="reorder_held_tv">Movendo, posição %1$d, OK para confirmar</string>
     <string name="reorder_failed">Não deu para mover: %1$s</string>
     <string name="reorder_done">Pronto</string>
     <string name="move_to_top">Mover para o topo</string>
@@ -200,13 +210,17 @@
     <string name="sign_out">Sair</string>
     <string name="back">Voltar</string>
     <string name="loading">Carregando…</string>
-    <string name="error_generic">Algo deu errado: %1$s</string>
+    <string name="error_generic">Não foi possível carregar esta página. Tente de novo em instantes.</string>
+    <string name="error_network">Confira a conexão com a internet e tente de novo.</string>
+    <string name="error_timeout">O serviço demorou para responder. Tente de novo.</string>
+    <string name="error_subscriptions">Não foi possível carregar suas inscrições agora.</string>
     <string name="retry">Tentar de novo</string>
     <string name="load_more">Carregar mais</string>
     <string name="save">Salvar</string>
     <string name="cancel">Cancelar</string>
     <string name="watch_later">Assistir mais tarde</string>
     <string name="player_unplayable">Este vídeo não pode ser tocado.</string>
+    <string name="player_load_failed">Não foi possível carregar o vídeo. Confira a conexão e tente de novo.</string>
     <string name="player_error">Erro ao tocar: %1$s</string>
     <string name="player_no_history">fora do histórico</string>
     <string name="published_today">hoje</string>

@@ -30,9 +30,9 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import ytslim.R
@@ -45,6 +45,8 @@ import ytslim.data.Storyboard
 @OptIn(DelicateCoilApi::class)
 @RunWith(RobolectricTestRunner::class)
 class LivePreviewTest {
+    @get:Rule val players = PlayerFixture()
+
     private lateinit var activity: PlayerActivity
     private lateinit var playerView: PlayerView
 
@@ -73,7 +75,7 @@ class LivePreviewTest {
                 )
             }.build(),
         )
-        activity = Robolectric.buildActivity(PlayerActivity::class.java, PlayerActivity.intent(context, "abc", "A live")).setup().get()
+        activity = players.open(PlayerActivity.intent(context, "abc", "A live")).get()
         playerView = activity.findViewById(R.id.player_view)
         playerView.player = LiveVideo(manifest())
         playerView.showController()

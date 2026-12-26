@@ -7,7 +7,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -19,7 +18,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -41,9 +39,7 @@ import ytslim.data.Playlist
 import ytslim.data.SearchDuration
 import ytslim.data.SearchFilters
 import ytslim.data.SearchItem
-import ytslim.data.SearchPage
 import ytslim.data.SearchOrder
-import ytslim.data.SearchRepository
 import ytslim.data.SettingsRepository
 import ytslim.data.TopicRules
 import ytslim.data.Video
@@ -61,7 +57,7 @@ import ytslim.data.VideoPage
 class RecommendedViewModel : ViewModel(), Refreshable {
     private sealed interface Raw {
         data object Loading : Raw
-        data class Error(val message: String) : Raw
+        data class Error(val reason: PageError) : Raw
         /**
          * [cached]: a lista guardada no aparelho ([ListCache]), na tela até a da conta chegar.
          * [kept]: a primeira página são as fileiras da lista guardada que a pessoa já tinha visto,
@@ -97,7 +93,7 @@ class RecommendedViewModel : ViewModel(), Refreshable {
 
     private fun content(raw: Raw, filters: ContentFilters): UiState<VideoListContent> = when (raw) {
         Raw.Loading -> UiState.Loading
-        is Raw.Error -> UiState.Error(raw.message)
+        is Raw.Error -> UiState.Error(raw.reason)
         is Raw.Loaded -> UiState.Ready(
             VideoListContent(shown(raw.pages, filters), raw.lastPage.hasMore, raw.loadingMore, cached = raw.cached, jumpToTop = raw.jump),
         )
@@ -194,7 +190,7 @@ class RecommendedViewModel : ViewModel(), Refreshable {
             val fresh = runCatching { LibraryRepository.recommended() }
                 .onSuccess { ChannelFeedback.note(it.videos) }
                 // Sem rede, a lista que está na tela (a guardada, ou a de antes do puxar) fica.
-                .fold({ Raw.Loaded(listOf(it.videos), it, loadingMore = false, jump = jumps) }, { if (quiet) raw.value else Raw.Error(it.toMessage()) })
+                .fold({ Raw.Loaded(listOf(it.videos), it, loadingMore = false, jump = jumps) }, { if (quiet) raw.value else Raw.Error(it.pageError()) })
             val old = raw.value
             val below = quiet && !byUser && onScreen && fresh is Raw.Loaded && old is Raw.Loaded && fresh !== old
             val keep = if (below) withContext(Dispatchers.Default) { FreshBelow.keep(shown(old.pages, filters.value), seen.value) } else null
@@ -264,27 +260,30 @@ class HistoryViewModel : VideoListViewModel("history", { LibraryRepository.histo
 }
 
 /** Busca com filtros. Shorts e canais bloqueados ficam de fora; lives aparecem (só aqui). */
-@OptIn(FlowPreview::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class SearchViewModel private constructor(private val preset: Preset?) : ViewModel() {
     constructor() : this(null)
 
-    /** Para as fotos de tela: o texto, as sugestões e os resultados já prontos, sem rede. */
-    internal constructor(query: String, suggestions: List<String>, results: Results) : this(Preset(query, suggestions, results))
+    /** Estado inicial para as fotos de tela e os testes do controle sem rede. */
+    internal constructor(query: String, suggestions: List<String>, results: Results) : this(Preset(query, suggestions, UiState.Ready(results)))
+    internal constructor(query: String, error: PageError) : this(Preset(query, emptyList(), UiState.Error(error)))
 
-    internal class Preset(val query: String, val suggestions: List<String>, val results: Results)
+    private class Preset(val query: String, val suggestions: List<String>, val results: UiState<Results>)
 
     @Immutable
-    data class Results(val query: String, val items: List<SearchItem>, val hasMore: Boolean, val loadingMore: Boolean)
+    data class Results(
+        val query: String, val items: List<SearchItem>, val hasMore: Boolean, val loadingMore: Boolean,
+        val moreFailed: Boolean = false,
+    )
 
-    private val _query = MutableStateFlow("")
-    val query: StateFlow<String> = _query.asStateFlow()
+    private val session = SearchSession(viewModelScope, initial = preset?.query.orEmpty())
+    val query = session.query
+    val suggestions: StateFlow<List<String>> = if (preset == null) session.suggestions else MutableStateFlow(preset.suggestions)
 
     private val _filters = MutableStateFlow(SearchFilters())
     val filters: StateFlow<SearchFilters> = _filters.asStateFlow()
 
     /** null = nada buscado ainda. */
     private val raw = MutableStateFlow<UiState<Results>?>(null)
-    private var lastPage: SearchPage? = null
     private val contentFilters = SettingsRepository.settings
         .map { it.filters }
         .distinctUntilChanged { a, b -> a.blocked == b.blocked }
@@ -298,33 +297,9 @@ class SearchViewModel private constructor(private val preset: Preset?) : ViewMod
     private fun shown(items: List<SearchItem>, content: ContentFilters, filters: SearchFilters) =
         items.filter { it.isAllowed(content, filters.duration) }
 
-    /**
-     * A última busca pedida pela pessoa (a tecla de busca, uma sugestão, uma busca recente), e não a
-     * que o app fez sozinho enquanto ela digitava na TV ([type]).
-     */
-    private var asked: String? = null
-
-    /** Sugestões do YouTube para o texto digitado (somem quando a busca é pedida). */
-    val suggestions: StateFlow<List<String>> = if (preset != null) MutableStateFlow(preset.suggestions) else _query
-        .map { it.trim() }
-        .debounce(250)
-        .distinctUntilChanged()
-        .mapLatest { text ->
-            if (text.isEmpty() || text == asked) emptyList() else SearchRepository.suggestions(text)
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
     init {
-        if (preset != null) {
-            _query.value = preset.query
-            raw.value = UiState.Ready(preset.results)
-        }
+        if (preset != null) raw.value = preset.results
     }
-
-    private var job: Job? = null
-
-    /** A busca que o app faz sozinho enquanto a pessoa digita na TV ([type]), esperando a pausa. */
-    private var liveJob: Job? = null
 
     /** O usuário desta busca (os ViewModels são de cada usuário, [UserStores]). */
     private val slot = Users.slot
@@ -356,45 +331,20 @@ class SearchViewModel private constructor(private val preset: Preset?) : ViewMod
     }
 
     fun onQueryChange(text: String) {
-        _query.value = text
-    }
-
-    /**
-     * O texto mudou no teclado da TV: os resultados vêm sozinhos, uma pausa depois da última tecla
-     * (pedido do Johan, 2026-12-11: "no momento que aparecer ali ... eu já posso clicar direto no
-     * vídeo"). Os resultados que estão na tela ficam até os novos chegarem, sem piscar o carregando,
-     * e a busca só entra nas recentes quando a pessoa abre um resultado ([keep]). Sem texto, a tela
-     * volta para as buscas recentes.
-     */
-    fun type(text: String) {
-        _query.value = text
-        liveJob?.cancel()
-        val query = text.trim()
-        if (query.isEmpty()) {
-            job?.cancel()
-            lastPage = null
+        session.edit(text)
+        if (text.isBlank()) {
+            session.clear()
             raw.value = null
-            return
-        }
-        if (query.length < LiveSearch.MIN_CHARS) return
-        liveJob = viewModelScope.launch {
-            delay(LiveSearch.PAUSE_MS)
-            if ((raw.value as? UiState.Ready)?.data?.query == query) return@launch
-            run(query, live = true)
         }
     }
 
-    /**
-     * O foco entrou nos resultados: o que está na tela não troca mais por baixo do foco (a busca que
-     * esperava a pausa, ou estava a caminho, fica para a próxima tecla).
-     */
-    fun settle() {
-        liveJob?.cancel()
-        if (live && raw.value is UiState.Ready) {
-            job?.cancel()
-            live = false
-        }
+    /** Na TV a busca vem sozinha depois de uma pausa. Abrir um resultado a guarda nas recentes. */
+    fun type(text: String) {
+        val shown = (raw.value as? UiState.Ready)?.data?.query
+        session.type(text, shown, onClear = { raw.value = null }) { run(it, live = true) }
     }
+
+    fun settle() = session.settle(raw.value is UiState.Ready)
 
     /** A pessoa abriu um resultado da busca que o app fez sozinho: ela entra nas buscas recentes. */
     fun keep() {
@@ -410,58 +360,42 @@ class SearchViewModel private constructor(private val preset: Preset?) : ViewMod
         }
     }
 
-    /** A busca em curso é a que o app fez sozinho ([type]). */
-    private var live = false
-
-    /** Os resultados na tela vieram da busca que o app fez sozinho, com este texto. */
-    private var liveShown: String? = null
-
-    fun search(text: String = _query.value) {
-        val query = text.trim()
-        if (query.isEmpty()) return
-        _query.value = query
-        asked = query
-        remember(query)
-        liveJob?.cancel()
-        // Os resultados deste texto já estão na tela: não busca de novo.
-        if (query == liveShown && !live) return
-        run(query, live = false)
+    fun search(text: String = query.value) {
+        val input = text.trim()
+        if (input.isEmpty()) return
+        remember(input)
+        if (session.submit(input)) run(input, live = false)
     }
 
-    /**
-     * Busca [query]. Na busca que o app faz sozinho ([live]), os resultados que estão na tela ficam
-     * até os novos chegarem, e um erro não apaga os que estão lá.
-     */
+    /** Mantém os resultados anteriores enquanto a pessoa digita. */
     private fun run(query: String, live: Boolean) {
-        job?.cancel()
-        this.live = live
-        liveShown = null
         autoPages = 0
-        val before = raw.value as? UiState.Ready
-        if (!live || before == null) raw.value = UiState.Loading
+        val before = if (live) (raw.value as? UiState.Ready)?.data?.copy(loadingMore = false) else null
+        raw.value = before?.let { UiState.Ready(it) } ?: UiState.Loading
         val filters = _filters.value
-        job = viewModelScope.launch {
-            raw.value = runCatching { SearchRepository.search(query, filters) }.fold(
-                { page ->
-                    lastPage = page
-                    if (live) liveShown = query
-                    val ordered = withContext(Dispatchers.Default) {
-                        SearchOrder.ordered(page.items.distinctBy { it.key }, filters.sort)
-                    }
-                    UiState.Ready(Results(query, ordered, page.hasMore, loadingMore = false))
-                },
-                { if (live && before != null) before else UiState.Error(it.toMessage()) },
+        session.first(query, filters, live, prepare = { page ->
+            val ordered = withContext(Dispatchers.Default) {
+                SearchOrder.ordered(page.items.distinctBy { it.key }, filters.sort)
+            }
+            Results(query, ordered, page.hasMore, loadingMore = false)
+        }) { result ->
+            raw.value = result.fold(
+                { UiState.Ready(it) },
+                { error -> UiState.Error(error.pageError()) },
             )
-            this@SearchViewModel.live = false
-            fillScreen()
+            if (result.isSuccess) fillScreen()
         }
     }
 
     fun setFilters(filters: SearchFilters) {
         if (filters == _filters.value) return
         _filters.value = filters
-        liveShown = null
-        (raw.value as? UiState.Ready)?.data?.query?.let { search(it) }
+        // Durante a digitação a grade ainda pode ser da consulta anterior.
+        val input = query.value.trim()
+        if (raw.value != null && input.isNotEmpty()) {
+            session.submit(input)
+            run(input, live = false)
+        }
     }
 
     fun loadMore() {
@@ -471,19 +405,20 @@ class SearchViewModel private constructor(private val preset: Preset?) : ViewMod
 
     private fun more() {
         val current = (raw.value as? UiState.Ready)?.data ?: return
-        val page = lastPage ?: return
-        if (!page.hasMore || current.loadingMore) return
-        raw.value = UiState.Ready(current.copy(loadingMore = true))
+        if (current.loadingMore || !session.canLoadMore) return
+        raw.value = UiState.Ready(current.copy(loadingMore = true, moreFailed = false))
         val sort = _filters.value.sort
-        job = viewModelScope.launch {
-            val next = runCatching { SearchRepository.more(page) }.getOrNull()
-            lastPage = next ?: SearchPage(emptyList(), null)
-            // Cada página na ordem pedida, abaixo das que já estão na tela ([SearchOrder]).
-            val added = withContext(Dispatchers.Default) {
+        session.next(prepare = { page ->
+            // A ordem pedida vale dentro de cada página. As anteriores ficam no mesmo lugar.
+            withContext(Dispatchers.Default) {
                 val known = current.items.mapTo(HashSet(current.items.size * 2)) { it.key }
-                SearchOrder.ordered(next?.items.orEmpty().filter { known.add(it.key) }, sort)
+                val added = SearchOrder.ordered(page.items.filter { known.add(it.key) }, sort)
+                if (added.isEmpty()) current.items else current.items + added
             }
-            raw.value = UiState.Ready(current.copy(items = current.items + added, hasMore = next?.hasMore == true, loadingMore = false))
+        }, onError = {
+            raw.value = UiState.Ready(current.copy(loadingMore = false, moreFailed = true))
+        }) { items, hasMore ->
+            raw.value = UiState.Ready(current.copy(items = items, hasMore = hasMore, loadingMore = false, moreFailed = false))
             fillScreen()
         }
     }
@@ -495,8 +430,11 @@ class SearchViewModel private constructor(private val preset: Preset?) : ViewMod
         val data = (raw.value as? UiState.Ready)?.data ?: return
         val filters = _filters.value
         if (!filters.duration.checkedLocally || !data.hasMore || autoPages >= MAX_AUTO_PAGES) return
-        val count = withContext(Dispatchers.Default) { shown(data.items, contentFilters.value, filters).size }
-        if (count >= MIN_ON_SCREEN) return
+        val enough = withContext(Dispatchers.Default) {
+            val content = contentFilters.value
+            data.items.asSequence().filter { it.isAllowed(content, filters.duration) }.take(MIN_ON_SCREEN).count() == MIN_ON_SCREEN
+        }
+        if (enough || (raw.value as? UiState.Ready)?.data !== data) return
         autoPages++
         more()
     }
@@ -512,15 +450,6 @@ class SearchViewModel private constructor(private val preset: Preset?) : ViewMod
         const val MIN_ON_SCREEN = 12
         const val MAX_AUTO_PAGES = 5
     }
-}
-
-/** A busca que vem sozinha enquanto a pessoa digita no teclado da TV (Busca e Music, 2026-12-11). */
-internal object LiveSearch {
-    /** A pausa depois da última tecla antes de buscar: a seta até a próxima letra costuma levar mais que isso. */
-    const val PAUSE_MS = 700L
-
-    /** Com uma letra só, os resultados não dizem nada: busca a partir da segunda. */
-    const val MIN_CHARS = 2
 }
 
 /** Página do canal: vídeos (paginados), playlists, a inscrição e o bloqueio do canal. */
@@ -583,7 +512,7 @@ class ChannelViewModel(private val channelId: String, private val name: String) 
                     val videos = page.videos.videos.filterNot { it.isShorts }
                     UiState.Ready(Content(VideoListContent(videos, page.videos.hasMore, loadingMore = false), page.playlists, page.channels))
                 },
-                { UiState.Error(it.toMessage()) },
+                { UiState.Error(it.pageError()) },
             )
             _refreshing.value = false
         }

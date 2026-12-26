@@ -144,7 +144,7 @@ object SubscribedChannels {
                         isTab = true
                         val id = channelId((tab["endpoint"] as? JsonObject)?.get("browseEndpoint") as? JsonObject) ?: continue
                         val name = Handles.channelName(text(tab["title"])).orEmpty()
-                        channels.putIfAbsent(id, Channel(id, name, null, ChannelPhotos.normalize(photo(tab["thumbnail"]))))
+                        channels.getOrPut(id) { Channel(id, name, null, ChannelPhotos.normalize(photo(tab["thumbnail"]))) }
                     }
                     // Não desce dentro da aba: evita percorrer todos os vídeos da aba "All".
                     if (isTab) return

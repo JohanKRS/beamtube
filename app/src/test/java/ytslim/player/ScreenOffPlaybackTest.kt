@@ -8,14 +8,13 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import androidx.test.core.app.ApplicationProvider
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
@@ -30,6 +29,8 @@ import ytslim.R
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class ScreenOffPlaybackTest {
+    @get:Rule val players = PlayerFixture()
+
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val power = shadowOf(app.getSystemService(PowerManager::class.java))
     private lateinit var screen: ActivityController<PlayerActivity>
@@ -38,12 +39,9 @@ class ScreenOffPlaybackTest {
     @Before
     fun openVideo() {
         power.turnScreenOn(true)
-        screen = Robolectric.buildActivity(PlayerActivity::class.java, PlayerActivity.intent(app, "aqz-KE-bpKQ", "Big Buck Bunny")).setup()
+        screen = players.open(PlayerActivity.intent(app, "aqz-KE-bpKQ", "Big Buck Bunny"))
         player = screen.get().findViewById<PlayerView>(R.id.player_view).player!!
     }
-
-    @After
-    fun close() = screen.close()
 
     private val pictureOff get() = C.TRACK_TYPE_VIDEO in player.trackSelectionParameters.disabledTrackTypes
 

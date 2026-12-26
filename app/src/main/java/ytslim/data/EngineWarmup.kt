@@ -61,6 +61,7 @@ object EngineWarmup {
         if (force) job?.cancel() else if (job?.isActive == true) return
         job = scope.launch {
             if (delayMs > 0) delay(delayMs)
+            if (!TvPlaybackNetwork.canPrepare()) return@launch
             io { Log.i(TAG, "engine warm-up: " + run(EngineParts)) }
         }
     }

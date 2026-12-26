@@ -68,7 +68,7 @@ class TabWarmupTest {
             repeat(5) { yield() }
             assertEquals(listOf("first"), opened)
             // Um erro também libera a seguinte: sem rede, uma aba não segura as outras.
-            first.value = UiState.Error("offline")
+            first.value = UiState.Error(PageError.NETWORK)
             repeat(5) { yield() }
             assertEquals(listOf("first", "second"), opened)
             second.value = UiState.Ready(Unit)

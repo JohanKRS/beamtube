@@ -4,6 +4,9 @@ import android.app.Activity
 import android.app.Application
 import android.content.pm.PackageManager
 import android.os.Looper
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.media3.common.Player
@@ -12,12 +15,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import ytslim.R
 import java.util.concurrent.TimeUnit
 
 /**
@@ -26,6 +31,8 @@ import java.util.concurrent.TimeUnit
  */
 @RunWith(RobolectricTestRunner::class)
 class PlayerLoadingTest {
+    @get:Rule val players = PlayerFixture()
+
     private val app = ApplicationProvider.getApplicationContext<Application>()
 
     private fun later(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS)
@@ -114,10 +121,9 @@ class PlayerLoadingTest {
 
     private fun openPlayer(tv: Boolean): PlayerActivity {
         shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, tv)
-        return Robolectric.buildActivity(
-            PlayerActivity::class.java,
+        return players.open(
             PlayerActivity.intent(app, "aqz-KE-bpKQ", "Big Buck Bunny", thumbnail = "https://i.ytimg.com/vi/aqz-KE-bpKQ/hq720.jpg"),
-        ).setup().get()
+        ).get()
     }
 
     private fun View.find(match: (View) -> Boolean): View? {
@@ -130,6 +136,35 @@ class PlayerLoadingTest {
         player.window.decorView.find { it is PlayerLoading } as PlayerLoading
 
     @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun closingEachSimulatedPlayerCancelsItsOwnStream() {
+        shadowOf(app.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
+        val active = mutableSetOf<String>()
+        fun open(id: String) = pendingPlayer(PlayerActivity.intent(app, id, "Demo")).apply {
+            val pending = get().loadStream
+            get().loadStream = { video ->
+                active += video
+                try {
+                    pending(video)
+                } finally {
+                    active -= video
+                }
+            }
+        }.setup()
+
+        open("first").use {
+            open("second").use {
+                later(10)
+                assertEquals(setOf("first", "second"), active)
+            }
+            later(10)
+            assertEquals(setOf("first"), active)
+        }
+        later(10)
+        assertTrue(active.isEmpty())
+    }
+
+    @Test
     @Config(qualifiers = "w411dp-h891dp-xxhdpi")
     fun thePlayerOpensAlreadyShowingThatItIsLoading() {
         val player = openPlayer(tv = false)
@@ -140,6 +175,53 @@ class PlayerLoadingTest {
         val media3Ring = player.window.decorView.findViewById<View>(androidx.media3.ui.R.id.exo_buffering)
         assertNotNull(media3Ring)
         assertEquals(View.GONE, media3Ring.visibility)
+        player.finish()
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun retryOnTheTvKeepsTheLinkPositionAndHistoryChoice() {
+        val player = openPlayer(tv = true)
+        val controller = simulatePlaybackFailure(player)
+        controller.open("demo", startPositionMs = 123_000, saveHistory = false, title = "Demo", resumeHintMs = 9_000)
+        later(20)
+        simulatePlaybackFailure(player)
+        val retry = player.findViewById<View>(R.id.player_retry)
+        assertTrue(retry.isShown && retry.isFocused)
+        assertFalse(loadingOf(player).ringShown)
+        player.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER))
+        player.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER))
+        later(40)
+        assertFalse(retry.isShown)
+        assertTrue(loadingOf(player).ringShown)
+        assertEquals(PlaybackController.State.Loading, controller.state.value)
+        assertEquals("demo", controller.videoId)
+        fun read(name: String) = PlaybackController::class.java.getDeclaredField(name).apply { isAccessible = true }.get(controller)
+        assertEquals(123_000L, read("retryPositionMs"))
+        assertEquals(9_000L, read("retryResumeHintMs"))
+        assertEquals(false, read("saveHistory"))
+        player.finish()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun tapRetryStartsLoadingAgainWithoutLeavingThePlayer() {
+        val player = openPlayer(tv = false)
+        val controller = simulatePlaybackFailure(player)
+        val retry = player.findViewById<View>(R.id.player_retry)
+        assertTrue(retry.isShown)
+        val at = IntArray(2)
+        retry.getLocationInWindow(at)
+        val down = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(down, down + action * 40L, action, at[0] + retry.width / 2f, at[1] + retry.height / 2f, 0)
+            player.dispatchTouchEvent(event)
+            event.recycle()
+        }
+        later(40)
+        assertEquals(PlaybackController.State.Loading, controller.state.value)
+        assertFalse(retry.isShown)
+        assertFalse(player.isFinishing)
         player.finish()
     }
 

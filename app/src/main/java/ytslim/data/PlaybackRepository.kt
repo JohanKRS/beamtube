@@ -2,7 +2,6 @@ package ytslim.data
 
 import android.os.SystemClock
 import android.util.Log
-import androidx.media3.exoplayer.dash.manifest.DashManifest as Media3Manifest
 import com.liskovsoft.googlecommon.common.helpers.DefaultHeaders
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo
 import com.liskovsoft.mediaserviceinterfaces.data.MediaSubtitle
@@ -15,7 +14,8 @@ import kotlinx.coroutines.withContext
 /** O que o player precisa para tocar um vídeo. */
 sealed interface Stream {
     /** Já lido pelo Media3 durante o pedido adiantado. Não guarda uma segunda cópia em XML. */
-    class DashManifest(val manifest: Media3Manifest) : Stream
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    class DashManifest(val manifest: androidx.media3.exoplayer.dash.manifest.DashManifest) : Stream
 
     /** Manifest DASH do próprio YouTube (lives). */
     class DashUrl(val url: String) : Stream
@@ -45,7 +45,7 @@ data class PlaybackInfo(
 
 sealed interface PlaybackResult {
     data class Ready(val info: PlaybackInfo, val stream: Stream, val userAgent: String) : PlaybackResult
-    data class Unplayable(val reason: String?) : PlaybackResult
+    data class Unplayable(val reason: String?, val requestFailed: Boolean = false) : PlaybackResult
 }
 
 /** Obtém os streams de um vídeo pelo motor e escolhe o formato que o Media3 toca. */
@@ -90,6 +90,7 @@ object PlaybackRepository {
         // Um palpite só vale se trouxe o vídeo em DASH ou HLS; o resto, o pedido de verdade resolve.
         usable = { it is PlaybackResult.Ready && it.stream !is Stream.Progressive },
         request = { id, guess -> fetch(id, guess) },
+        canGuess = TvPlaybackNetwork::canPrepare,
         onPaused = { id -> Log.i(TAG, "video $id (ahead of the OK) didn't come: no requests ahead of the OK for ${GUESS_PAUSE_MS / 60_000} min") },
     )
 
@@ -158,6 +159,7 @@ object PlaybackRepository {
      */
     private suspend fun fetch(videoId: String, guess: Boolean): PlaybackResult = withContext(Dispatchers.IO) {
         var lastReason: String? = null
+        var requestFailed = false
         var lowQuality: PlaybackResult.Ready? = null
         repeat(if (guess) 1 else MAX_CLIENT_SWITCHES) {
             val from = SystemClock.elapsedRealtime()
@@ -175,7 +177,9 @@ object PlaybackRepository {
             when {
                 info == null -> {
                     Log.i(TAG, "video $videoId$how: no answer from the engine in $engineMs ms (${attempt.exceptionOrNull()?.javaClass?.simpleName})")
-                    lastReason = attempt.exceptionOrNull()?.message ?: lastReason
+                    // Uma exceção pode trazer a URL do pedido. Só a mensagem de disponibilidade
+                    // fornecida pelo serviço é destinada a quem está assistindo.
+                    if (attempt.isFailure) requestFailed = true
                 }
                 info.isUnplayable -> return@withContext PlaybackResult.Unplayable(info.playabilityReason)
                 else -> {
@@ -200,7 +204,7 @@ object PlaybackRepository {
             ensureActive()
             if (!guess) Engine.service.switchNextClientNow()
         }
-        lowQuality ?: PlaybackResult.Unplayable(lastReason)
+        lowQuality ?: PlaybackResult.Unplayable(lastReason, requestFailed)
     }
 
     /**
@@ -247,6 +251,7 @@ object PlaybackRepository {
      * A ordem de preferência do SmartTube, sem SABR: DASH, depois o HLS (que também tem todas as
      * qualidades) e só por último o arquivo único.
      */
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     internal fun pickStream(info: MediaItemFormatInfo): Stream? = when {
         info.isLive && info.containsHlsUrl() -> Stream.HlsUrl(info.hlsManifestUrl)
         info.isLive && info.containsDashUrl() -> Stream.DashUrl(info.dashManifestUrl)

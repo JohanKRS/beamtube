@@ -25,7 +25,7 @@ class EarlyRequestsTest {
     /** As respostas que o teste segura (o pedido fica em andamento até o teste soltar). */
     private val held = HashMap<String, CompletableDeferred<String>>()
 
-    private fun TestScope.early(kept: Int = 3) = EarlyRequests(
+    private fun TestScope.early(kept: Int = 3, allowGuess: suspend () -> Boolean = { true }) = EarlyRequests(
         // Como o AppScope: um pedido que falha não derruba os outros.
         scope = CoroutineScope(backgroundScope.coroutineContext + SupervisorJob(backgroundScope.coroutineContext[Job])),
         now = { testScheduler.currentTime },
@@ -33,12 +33,86 @@ class EarlyRequestsTest {
         kept = kept,
         dwellMs = DWELL_MS,
         pauseMs = PAUSE_MS,
+        canGuess = allowGuess,
         usable = { it.startsWith("ok") },
         request = { id, guess ->
             requests += id to guess
             held[id]?.await() ?: "ok $id"
         },
     )
+
+    @Test
+    fun theNetworkIsCheckedOnlyAfterTheFocusHasSettled() = runTest {
+        var checks = 0
+        val early = early { checks++; false }
+        repeat(40) {
+            early.focused("v$it")
+            advanceTimeBy(DWELL_MS / 10)
+        }
+        assertEquals(0, checks)
+        advanceTimeBy(DWELL_MS)
+        assertEquals(1, checks)
+        assertTrue(requests.isEmpty())
+        assertNull(early.take("v39"))
+        early.asked("v39")
+        assertEquals("ok v39", early.take("v39"))
+        assertEquals(listOf("v39" to false), requests)
+        assertEquals(1, checks)
+    }
+
+    @Test
+    fun missingInternetIsNotAFailedGuessAndDoesNotStartTheFiveMinutePause() = runTest {
+        var online = false
+        val early = early { online }
+        early.focused("a")
+        advanceTimeBy(DWELL_MS + 1)
+        assertTrue(requests.isEmpty())
+        early.unfocused("a")
+        early.focused("b")
+        online = true
+        advanceTimeBy(DWELL_MS + 1)
+        assertEquals(listOf("b" to true), requests)
+        assertEquals("ok b", early.take("b"))
+    }
+
+    @Test
+    fun anOkDoesNotWaitForAConnectivityCheck() = runTest {
+        val check = CompletableDeferred<Boolean>()
+        val early = early { check.await() }
+        early.focused("a")
+        advanceTimeBy(DWELL_MS + 1)
+        early.asked("b")
+        assertEquals("ok b", early.take("b"))
+        check.complete(true)
+        runCurrent()
+        assertEquals(listOf("b" to false), requests)
+    }
+
+    @Test
+    fun movingAwayWhileCheckingConnectivityCancelsTheGuess() = runTest {
+        val check = CompletableDeferred<Boolean>()
+        val early = early { check.await() }
+        early.focused("a")
+        advanceTimeBy(DWELL_MS + 1)
+        early.unfocused("a")
+        check.complete(true)
+        runCurrent()
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun returningToAnAlreadyPreparedVideoDoesNotQueryTheNetworkAgain() = runTest {
+        var checks = 0
+        val early = early { checks++; true }
+        early.focused("v")
+        advanceTimeBy(DWELL_MS + 1)
+        early.unfocused("v")
+        early.focused("v")
+        advanceTimeBy(DWELL_MS + 1)
+        assertEquals(1, checks)
+        assertEquals("ok v", early.take("v"))
+        assertEquals(listOf("v" to true), requests)
+    }
 
     @Test
     fun aVideoAskedOnTheTapIsNotAskedAgainByThePlayer() = runTest {

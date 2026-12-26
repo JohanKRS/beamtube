@@ -35,7 +35,8 @@ object ListCache {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Saved>?) = size > MAX_MEM
     }
 
-    private fun lockFor(file: File): Mutex = locks.computeIfAbsent(file.absolutePath) { Mutex() }
+    // A extensão para ConcurrentMap preserva uma única trava por arquivo também no Android 6.
+    private fun lockFor(file: File): Mutex = locks.getOrPut(file.absolutePath) { Mutex() }
 
     /** A lista [key] guardada, se houver uma com menos de [MAX_AGE_MS]. */
     suspend fun read(key: String, nowMs: Long = System.currentTimeMillis()): Saved? {

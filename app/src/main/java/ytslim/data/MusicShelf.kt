@@ -21,7 +21,7 @@ object MusicShelf {
      */
     fun merge(plays: List<MusicHistory.Play>, account: List<Video>, filters: ContentFilters, limit: Int = LIMIT): List<Video> {
         val played = HashMap<String, MusicHistory.Play>(plays.size * 2)
-        for (play in plays) played.putIfAbsent(play.video.id, play)
+        for (play in plays) played.getOrPut(play.video.id) { play }
         val channels = knownChannels(plays, account)
 
         class Entry(val video: Video, val atMs: Long)

@@ -66,18 +66,18 @@ object UpNext {
         val picked = LinkedHashMap<String, Video>(max + 1)
         after.firstOrNull(::ok)?.let { picked[it.id] = it }
         val others = related.filter(::ok)
-        others.firstOrNull(::sameChannel)?.let { picked.putIfAbsent(it.id, it) }
+        others.firstOrNull(::sameChannel)?.let { video -> picked.getOrPut(video.id) { video } }
         if (picked.size < max && filters.preferred.isNotEmpty()) {
             for (video in others) {
                 if (TopicRules.isPreferred(video, filters)) {
-                    picked.putIfAbsent(video.id, video)
+                    picked.getOrPut(video.id) { video }
                     if (picked.size >= max) break
                 }
             }
         }
         if (picked.size < max) {
             for (video in others) {
-                picked.putIfAbsent(video.id, video)
+                picked.getOrPut(video.id) { video }
                 if (picked.size >= max) break
             }
         }

@@ -82,6 +82,8 @@ class ChapterTimeBar(context: Context, attrs: AttributeSet?) : DefaultTimeBar(co
     /** O arrastar pelo controle remoto está aberto (até o OK ou sair da barra). */
     var keyScrubbing = false
         private set
+    /** A tela pode centralizar o cancelamento do controle e do gesto no mesmo callback. */
+    var systemBack = false
     private var keyIncrement = C.TIME_UNSET
 
     init {
@@ -153,9 +155,8 @@ class ChapterTimeBar(context: Context, attrs: AttributeSet?) : DefaultTimeBar(co
                 }
             }
             KeyEvent.KEYCODE_BACK -> {
-                // Voltar desiste do ponto e fica na barra; o próximo voltar sai como antes.
-                if (keyScrubbing) {
-                    finishKeyScrub(canceled = true)
+                if (keyScrubbing && !systemBack) {
+                    cancelKeyScrub()
                     return true
                 }
             }

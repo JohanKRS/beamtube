@@ -42,6 +42,8 @@ internal class EarlyRequests<T : Any>(
     private val request: suspend (id: String, guess: Boolean) -> T,
     /** Um palpite falhou e os palpites pararam por [pauseMs] (para o log). */
     private val onPaused: (id: String) -> Unit = {},
+    /** A rede pode ter mudado durante a pausa ou enquanto esperamos outro pedido. */
+    private val canGuess: suspend () -> Boolean = { true },
 ) {
     private class Early<T>(val atMs: Long, val result: Deferred<T>, val guess: Boolean)
 
@@ -92,8 +94,13 @@ internal class EarlyRequests<T : Any>(
             dwell = scope.launch {
                 delay(dwellMs)
                 // Um palpite de cada vez: espera o que estiver em andamento (o foco saindo cancela a espera).
-                val running = synchronized(this@EarlyRequests) { early.entries.firstOrNull { it.value.result.isActive } }
-                if (running != null && running.key != id) running.value.result.join()
+                val running = synchronized(this@EarlyRequests) {
+                    if (valid(id) != null) return@launch
+                    early.values.firstOrNull { it.result.isActive }?.result
+                }
+                running?.join()
+                // Sem internet não houve pedido nem falha. O próximo foco pode tentar de novo.
+                if (!canGuess()) return@launch
                 synchronized(this@EarlyRequests) {
                     if (dwellId == id && !paused() && valid(id) == null) put(id, guess = true)
                 }

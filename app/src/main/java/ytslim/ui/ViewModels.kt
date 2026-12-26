@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -41,12 +42,14 @@ import ytslim.data.FeedMerge
 import ytslim.data.Channel
 import ytslim.data.FeedRepository
 import ytslim.data.FeedRules
+import ytslim.data.SubscriptionVideos
 import ytslim.data.LibraryRepository
 import ytslim.data.ListCache
 import ytslim.data.OwnPlaylist
 import ytslim.data.PlayQueue
 import ytslim.data.Playlist
 import ytslim.data.PlaylistEditor
+import ytslim.data.PlaylistEntryMove
 import ytslim.data.PlaylistSubscriptions
 import ytslim.data.SaveTarget
 import ytslim.data.SavedVideos
@@ -66,7 +69,7 @@ sealed interface UiState<out T> {
     @Immutable
     data class Ready<T>(val data: T) : UiState<T>
     @Immutable
-    data class Error(val message: String) : UiState<Nothing>
+    data class Error(val reason: PageError) : UiState<Nothing>
 }
 
 /**
@@ -86,7 +89,7 @@ class SignInViewModel : ViewModel() {
         data object Requesting : State
         data class ShowCode(val code: String) : State
         data object SignedIn : State
-        data class Error(val message: String) : State
+        data class Error(val reason: PageError) : State
     }
 
     private val _state = MutableStateFlow<State>(State.Requesting)
@@ -105,7 +108,7 @@ class SignInViewModel : ViewModel() {
         _state.value = State.Requesting
         job = viewModelScope.launch {
             AuthRepository.signIn()
-                .catch { _state.value = State.Error(it.toMessage()) }
+                .catch { _state.value = State.Error(it.pageError(PageError.SIGN_IN)) }
                 .collect { event ->
                     when (event) {
                         is SignInEvent.Code -> _state.value = State.ShowCode(event.code)
@@ -146,7 +149,7 @@ data class VideoListContent(
 class FeedViewModel : ViewModel(), Refreshable {
     private sealed interface Raw {
         data object Loading : Raw
-        data class Error(val message: String) : Raw
+        data class Error(val reason: PageError) : Raw
         /**
          * [cached]: o feed guardado no aparelho ([FeedCache]), na tela até o novo chegar.
          */
@@ -162,6 +165,7 @@ class FeedViewModel : ViewModel(), Refreshable {
 
     private val raw = MutableStateFlow<Raw>(Raw.Loading)
     private val extras = MutableStateFlow<List<Timed>>(emptyList())
+    private val selection = SubscriptionVideos()
     private val prefs = SettingsRepository.settings
         .map { FeedPrefs(it.showLives, it.filters) }
         .distinctUntilChanged { a, b ->
@@ -176,13 +180,10 @@ class FeedViewModel : ViewModel(), Refreshable {
 
     private fun content(raw: Raw, extras: List<Timed>, prefs: FeedPrefs): UiState<VideoListContent> = when (raw) {
         Raw.Loading -> UiState.Loading
-        is Raw.Error -> UiState.Error(raw.message)
+        is Raw.Error -> UiState.Error(raw.reason)
         is Raw.Loaded -> {
-            val keep = { t: Timed -> FeedRules.keep(t.video, prefs.showLives) && !TopicRules.isBlocked(t.video, prefs.filters) }
-            // Vídeos de playlists inscritas também respeitam os tópicos excluídos.
-            val keepExtra = { t: Timed -> keep(t) && !TopicRules.isExcluded(t.video, prefs.filters) }
             val complete = !raw.lastPage.hasMore && !raw.cached
-            val videos = FeedMerge.merge(raw.feed.filter(keep), extras.filter(keepExtra), feedComplete = complete)
+            val videos = selection.shown(raw.feed, extras, prefs.showLives, prefs.filters, complete)
             UiState.Ready(VideoListContent(videos, raw.lastPage.hasMore, raw.loadingMore))
         }
     }
@@ -228,14 +229,16 @@ class FeedViewModel : ViewModel(), Refreshable {
         _refreshing.value = quiet
         if (!quiet) raw.value = Raw.Loading
         loadJob = viewModelScope.launch {
-            raw.value = subscriptions(retries = if (afterAway) FeedRules.AWAY_RETRIES else 0).fold(
+            val result = subscriptions(retries = if (afterAway) FeedRules.AWAY_RETRIES else 0)
+            ensureActive()
+            raw.value = result.fold(
                 { page ->
                     val feed = withContext(Dispatchers.Default) { FeedMerge.estimate(page.videos, System.currentTimeMillis()) }
                     AppScope.launch { FeedCache.saveFeed(feed) }
                     Raw.Loaded(feed, page, loadingMore = false)
                 },
                 // Sem rede, a lista que está na tela (a guardada, ou a de antes do puxar) fica.
-                { if (quiet) raw.value else Raw.Error(it.toMessage()) },
+                { if (quiet) raw.value else Raw.Error(it.pageError()) },
             )
             _refreshing.value = false
             fillScreen()
@@ -243,11 +246,14 @@ class FeedViewModel : ViewModel(), Refreshable {
         // As playlists inscritas chegam depois, sem segurar o feed dos canais.
         extrasJob = viewModelScope.launch {
             val channels = FeedRepository.subscribedChannelIds().orEmpty()
+            ensureActive()
             runCatching { PlaylistSubscriptions.newVideos(channels) }.onSuccess { found ->
+                ensureActive()
                 extras.value = found
                 AppScope.launch { FeedCache.saveExtras(found) }
             }
             // Com as inscrições lidas, a Explore lê em segundo plano o que os canais destacam.
+            ensureActive()
             ExploreRepository.prepare()
         }
     }
@@ -269,12 +275,13 @@ class FeedViewModel : ViewModel(), Refreshable {
         raw.value = loaded.copy(loadingMore = true)
         loadJob = viewModelScope.launch {
             val next = runCatching { LibraryRepository.more(loaded.lastPage) }.getOrNull()
-            val added = withContext(Dispatchers.Default) {
+            val feed = withContext(Dispatchers.Default) {
                 val known = loaded.feed.mapTo(HashSet()) { it.video.id }
                 val startAt = loaded.feed.lastOrNull()?.atMs ?: System.currentTimeMillis()
-                FeedMerge.estimate(next?.videos.orEmpty().filter { known.add(it.id) }, System.currentTimeMillis(), startAt)
+                val added = FeedMerge.estimate(next?.videos.orEmpty().filter { known.add(it.id) }, System.currentTimeMillis(), startAt)
+                if (added.isEmpty()) loaded.feed else loaded.feed + added
             }
-            raw.value = Raw.Loaded(loaded.feed + added, next ?: VideoPage(emptyList(), null), loadingMore = false)
+            raw.value = Raw.Loaded(feed, next ?: VideoPage(emptyList(), null), loadingMore = false)
             fillScreen()
         }
     }
@@ -321,7 +328,7 @@ class PlaylistsViewModel : ViewModel(), Refreshable {
         if (!quiet) _state.value = UiState.Loading
         job = viewModelScope.launch {
             _state.value = runCatching { LibraryRepository.playlists(maxAgeMs = maxAgeMs) }
-                .fold({ UiState.Ready(it) }, { UiState.Error(it.toMessage()) })
+                .fold({ UiState.Ready(it) }, { UiState.Error(it.pageError()) })
             _refreshing.value = false
         }
     }
@@ -392,7 +399,7 @@ open class VideoListViewModel(
                     UiState.Ready(VideoListContent(videos, page.hasMore, loadingMore = false, title = page.title))
                 },
                 // Sem rede, a lista que está na tela (a guardada, ou a de antes do puxar) fica.
-                { if (onScreen is UiState.Ready) onScreen else UiState.Error(it.toMessage()) },
+                { if (onScreen is UiState.Ready) onScreen else UiState.Error(it.pageError()) },
             )
             _refreshing.value = false
         }
@@ -553,6 +560,21 @@ class PlaylistViewModel(private val playlist: Playlist) : VideoListViewModel(
         moveShown(from, to)
     }
 
+    /** Na TV a prévia só chega ao ViewModel quando a pessoa confirma com OK. */
+    internal fun moveInGrid(from: Int, to: Int, onError: (String) -> Unit) {
+        val id = playlist.playlistId ?: return
+        val content = shown?.takeIf { !it.cached && _editable.value } ?: return
+        if (from !in content.videos.indices || to !in content.videos.indices || from == to) return
+        val repeated = PlaylistEntryMove.ifRepeated(content.videos, from, to, content.hasMore)
+        if (repeated == null) {
+            move(from, to)
+            drop(onError)
+        } else {
+            moveShown(from, to)
+            edit(onError) { PlaylistEditor.moveEntry(id, repeated) }
+        }
+    }
+
     /**
      * Soltou o vídeo arrastado: a posição nova vai para a conta ("pôr antes de" quem ficou logo
      * depois dele). Os movimentos vão um por vez, na ordem em que foram feitos.
@@ -597,9 +619,13 @@ class PlaylistViewModel(private val playlist: Playlist) : VideoListViewModel(
 
     /** Manda para a conta "pôr [video] antes de [successor]", depois dos movimentos anteriores. */
     private fun send(playlistId: String, video: Video, onError: (String) -> Unit, successor: suspend () -> String?) {
+        edit(onError) { PlaylistEditor.move(playlistId, video.id, successor()) }
+    }
+
+    private fun edit(onError: (String) -> Unit, action: suspend () -> Unit) {
         AppScope.launch {
             edits.withLock {
-                runCatching { PlaylistEditor.move(playlistId, video.id, successor()) }.onFailure {
+                runCatching { action() }.onFailure {
                     onError(it.toMessage())
                     refresh()
                 }
@@ -671,7 +697,7 @@ class SettingsViewModel : ViewModel() {
         _ownPlaylists.value = UiState.Loading
         viewModelScope.launch {
             _ownPlaylists.value = runCatching { PlaylistEditor.ownPlaylists() }
-                .fold({ UiState.Ready(it) }, { UiState.Error(it.toMessage()) })
+                .fold({ UiState.Ready(it) }, { UiState.Error(it.pageError()) })
         }
     }
 
@@ -737,7 +763,7 @@ class SubscribedChannelsViewModel : ViewModel() {
             val fresh = FeedRepository.subscribedChannels()
             when {
                 fresh != null -> _state.value = UiState.Ready(sorted(fresh))
-                _state.value !is UiState.Ready -> _state.value = UiState.Error("Couldn't read your subscriptions.")
+                _state.value !is UiState.Ready -> _state.value = UiState.Error(PageError.SUBSCRIPTIONS)
             }
         }
     }
@@ -763,7 +789,7 @@ class SubscribedPlaylistsViewModel : ViewModel() {
         _playlists.value = UiState.Loading
         viewModelScope.launch {
             _playlists.value = runCatching { PlaylistSubscriptions.subscribed() }
-                .fold({ list -> UiState.Ready(list.map { SubscribedPlaylist(it) }) }, { UiState.Error(it.toMessage()) })
+                .fold({ list -> UiState.Ready(list.map { SubscribedPlaylist(it) }) }, { UiState.Error(it.pageError()) })
         }
     }
 

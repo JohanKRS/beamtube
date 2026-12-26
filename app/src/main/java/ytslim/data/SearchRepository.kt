@@ -4,6 +4,8 @@ import android.util.Base64
 import androidx.compose.runtime.Immutable
 import com.liskovsoft.mediaserviceinterfaces.data.MediaGroup
 import com.liskovsoft.youtubeapi.common.helpers.PostDataHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.ByteArrayOutputStream
 
@@ -143,25 +145,45 @@ class SearchPage(val items: List<SearchItem>, internal val next: MediaGroup?) {
 object SearchRepository {
     private const val MAX_SUGGESTIONS = 8
 
-    suspend fun search(query: String, filters: SearchFilters): SearchPage {
+    // Uma conexão lenta não deve ocupar um novo worker a cada pausa da digitação. Uma consulta
+    // nova ainda pode passar por uma antiga que não respondeu à interrupção. Sugestões são opcionais.
+    private val pages = Dispatchers.IO.limitedParallelism(2)
+    private val suggestions = Dispatchers.IO.limitedParallelism(2)
+
+    private fun fields(query: String, filters: SearchFilters): String {
         val params = SearchParams.of(filters)
-        val fields = "\"query\":" + JsonPrimitive(SearchParams.query(query, filters)) + (params?.let { ",\"params\":\"$it\"" } ?: "")
-        return io {
-            val groups = EngineSearch.search(PostDataHelper.createQueryTV(fields))
-            // O primeiro grupo é o dos resultados (com continuação). Os outros são prateleiras
-            // ("People also watched", Shorts…), que ficam de fora.
-            val main = groups.orEmpty().firstOrNull { it.nextPageKey != null } ?: groups.orEmpty().firstOrNull { !it.isEmpty }
-            main.toSearchPage()
-        }
+        return "\"query\":" + JsonPrimitive(SearchParams.query(query, filters)) + (params?.let { ",\"params\":\"$it\"" } ?: "")
     }
+
+    suspend fun search(query: String, filters: SearchFilters): SearchPage = runInterruptible(pages) {
+        results(EngineSearch.search(PostDataHelper.createQueryTV(fields(query, filters))))
+    }
+
+    // A consulta do player e do menu não deve ocupar a fila das buscas digitadas.
+    private val automatic = Dispatchers.IO.limitedParallelism(2)
+    private val related by lazy { RelatedSearchClient(RelatedSearchClient.guestClient()) }
+
+    internal suspend fun forRelated(request: TitleSearch, client: RelatedSearchClient = related): SearchPage =
+        runInterruptible(automatic) {
+            results(client.first(fields(request.title, request.filters.copy(type = ResultType.VIDEO))))
+        }
+
+    internal suspend fun moreRelated(next: String, client: RelatedSearchClient = related): VideoPage =
+        runInterruptible(automatic) {
+            client.more("\"continuation\":" + JsonPrimitive(next)).toPage()
+        }
+
+    // O primeiro grupo é o dos resultados. Os outros são prateleiras e Shorts.
+    private fun results(groups: List<MediaGroup>): SearchPage =
+        (groups.firstOrNull { it.nextPageKey != null } ?: groups.firstOrNull { !it.isEmpty }).toSearchPage()
 
     suspend fun more(page: SearchPage): SearchPage {
         val next = page.next ?: return SearchPage(emptyList(), null)
-        return io { Engine.content.continueGroup(next).toSearchPage() }
+        return runInterruptible(pages) { Engine.content.continueGroup(next).toSearchPage() }
     }
 
     suspend fun suggestions(text: String): List<String> =
-        runCatching { io { Engine.content.getSearchTags(text) } }.getOrNull().orEmpty().take(MAX_SUGGESTIONS)
+        runInterruptible(suggestions) { Engine.content.getSearchTags(text) }.orEmpty().take(MAX_SUGGESTIONS)
 
     private fun MediaGroup?.toSearchPage() = SearchPage(
         items = this?.mediaItems.orEmpty().mapNotNull { it.toSearchItem() },

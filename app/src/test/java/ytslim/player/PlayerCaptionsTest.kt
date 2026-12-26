@@ -12,9 +12,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -30,6 +30,8 @@ import ytslim.ui.captionChoices
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
 class PlayerCaptionsTest {
+    @get:Rule val players = PlayerFixture()
+
     private lateinit var activity: PlayerActivity
     private lateinit var playerView: PlayerView
     private lateinit var controller: PlaybackController
@@ -38,7 +40,7 @@ class PlayerCaptionsTest {
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         shadowOf(context.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
-        activity = Robolectric.buildActivity(PlayerActivity::class.java, PlayerActivity.intent(context, "abc", "A video")).setup().get()
+        activity = players.open(PlayerActivity.intent(context, "abc", "A video")).get()
         playerView = activity.findViewById(R.id.player_view)
         controller = PlayerActivity::class.java.getDeclaredField("controller").apply { isAccessible = true }.get(activity) as PlaybackController
         playerView.showController()

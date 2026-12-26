@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Já usada pelas bibliotecas de reprodução. Na TV, só preparar vídeos com internet validada. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Tocar com a tela desligada (celular e tablet): o serviço de mídia em primeiro plano, com o
          processador e o Wi-Fi acordados enquanto o vídeo toca (player.PlaybackService). -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

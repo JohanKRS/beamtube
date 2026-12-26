@@ -22,12 +22,16 @@ import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.Options
 import coil3.request.SuccessResult
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -62,26 +66,30 @@ object Thumbnails {
     }
 
     /** Primeira tela de uma aba carregada por trás. */
-    suspend fun prefetch(context: Context, urls: List<String>) = coroutineScope {
-        for (url in urls) if (url.isNotBlank()) launch { fetch(context, url) }
+    suspend fun prefetch(context: Context, urls: List<String>) = withContext(Dispatchers.IO) {
+        val batch = coroutineContext.job
+        for (url in urls) if (url.isNotBlank()) {
+            launch(start = CoroutineStart.UNDISPATCHED) { fetch(context, url, batch) }
+        }
     }
 
     /** O limite é do app inteiro, inclusive durante o aquecimento das abas. Só lembra sucessos. */
-    internal suspend fun fetch(context: Context, url: String) {
+    internal suspend fun fetch(context: Context, url: String, batch: Job) {
         if (known(url)) return
         slots.withPermit {
+            // Ao fechar a fila, um pedido cancelado libera a vaga antes do cancelamento
+            // chegar aos demais. Não começar outro download de uma fila já encerrada.
+            batch.ensureActive()
             if (known(url)) return
-            withContext(Dispatchers.IO) {
-                val request = ImageRequest.Builder(context)
-                    .data(url)
-                    .decoderFactory(DiskOnlyDecoder)
-                    .memoryCachePolicy(CachePolicy.DISABLED)
-                    .build()
-                if (SingletonImageLoader.get(context).execute(request) is SuccessResult) {
-                    synchronized(downloaded) {
-                        if (downloaded.size >= MAX_REMEMBERED) downloaded.clear()
-                        downloaded.add(url)
-                    }
+            val request = ImageRequest.Builder(context)
+                .data(url)
+                .decoderFactory(DiskOnlyDecoder)
+                .memoryCachePolicy(CachePolicy.DISABLED)
+                .build()
+            if (SingletonImageLoader.get(context).execute(request) is SuccessResult) {
+                synchronized(downloaded) {
+                    if (downloaded.size >= MAX_REMEMBERED) downloaded.clear()
+                    downloaded.add(url)
                 }
             }
         }
@@ -124,7 +132,13 @@ private fun <T> PrefetchImages(items: List<T>, grid: LazyGridState, headerCount:
                 val visible = grid.layoutInfo.visibleItemsInfo
                 ThumbnailViewport(current, visible.firstOrNull()?.index ?: 0, visible.lastOrNull()?.index ?: -1)
             }
-            followThumbnails(positions, headerCount, url) { Thumbnails.fetch(context, it) }
+            // Ler o layout na tela. Criar, cancelar e liberar os pedidos da fila fora dela.
+            withContext(Dispatchers.IO) {
+                val batch = coroutineContext.job
+                followThumbnails(positions.flowOn(Dispatchers.Main.immediate), headerCount, url) {
+                    Thumbnails.fetch(context, it, batch)
+                }
+            }
         }
     }
 }
@@ -157,7 +171,8 @@ internal suspend fun <T> followThumbnails(
             }
         }
         for (key in wanted) {
-            if (key !in active) active[key] = launch { fetch(key) }
+            // Entrar na fila na ordem dos próximos cartões, sem disputar uma thread por item.
+            if (key !in active) active[key] = launch(start = CoroutineStart.UNDISPATCHED) { fetch(key) }
         }
         delay(UPDATE_MS)
     }

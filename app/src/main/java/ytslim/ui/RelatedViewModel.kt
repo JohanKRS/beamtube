@@ -38,7 +38,7 @@ import ytslim.data.Video
 class RelatedViewModel(private val videoId: String, private val title: String) : ViewModel() {
     private sealed interface Raw {
         data object Loading : Raw
-        data class Error(val message: String) : Raw
+        data class Error(val reason: PageError) : Raw
         data class Loaded(val pages: List<List<Video>>, val lastPage: RelatedVideos.Page, val loadingMore: Boolean) : Raw
     }
 
@@ -63,7 +63,7 @@ class RelatedViewModel(private val videoId: String, private val title: String) :
 
     private fun content(raw: Raw, filters: ContentFilters): UiState<VideoListContent> = when (raw) {
         Raw.Loading -> UiState.Loading
-        is Raw.Error -> UiState.Error(raw.message)
+        is Raw.Error -> UiState.Error(raw.reason)
         is Raw.Loaded -> UiState.Ready(
             VideoListContent(RelatedVideos.keep(videoId, raw.pages, filters), raw.lastPage.hasMore, raw.loadingMore),
         )
@@ -79,7 +79,7 @@ class RelatedViewModel(private val videoId: String, private val title: String) :
             }
             ensureActive()
             val first = result.getOrElse {
-                raw.value = Raw.Error(it.toMessage())
+                raw.value = Raw.Error(it.pageError())
                 return@launch
             }
             fillScreen(Raw.Loaded(listOf(first.videos), first, loadingMore = false), filters)

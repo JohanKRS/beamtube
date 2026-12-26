@@ -73,9 +73,7 @@ internal data class TitleSearch(val title: String, val filters: SearchFilters)
  * a ordem dos filtros (o YouTube filtra a busca, e o app ainda confere cada vídeo: ver
  * [RelatedVideos.firstPage]).
  */
-internal val TitleSearches = Prefetched<TitleSearch, SearchPage> { (title, filters) ->
-    SearchRepository.search(title, filters.copy(type = ResultType.VIDEO))
-}
+internal val TitleSearches = Prefetched<TitleSearch, SearchPage> { SearchRepository.forRelated(it) }
 
 /**
  * Os vídeos relacionados a um vídeo, no menu do toque longo (pedido do Johan, 2026-11-29).
@@ -207,7 +205,7 @@ object RelatedVideos {
 
     /** A ordenação só atua sobre a página que acabou de chegar. */
     suspend fun more(page: Page, filters: SearchFilters = SearchFilters()): Page {
-        val next = LibraryRepository.more(page.results)
+        val next = nextPage(page, { SearchRepository.moreRelated(it) }, LibraryRepository::more)
         return withContext(Dispatchers.Default) {
             val videos = candidates(page.videoId, page.original, next.videos)
             val ranked = when {
@@ -219,6 +217,19 @@ object RelatedVideos {
             val results = VideoPage(filtered(ranked, filters, System.currentTimeMillis()), next.next)
             Page(page.videoId, results, page.topic, page.original, page.fromSearch)
         }
+    }
+
+    /** A continuação de uma busca não pode passar por continueGroup, que usaria a conta. */
+    internal suspend fun nextPage(
+        page: Page,
+        search: suspend (String) -> VideoPage,
+        beside: suspend (VideoPage) -> VideoPage,
+    ): VideoPage {
+        val group = page.results.next ?: return VideoPage(emptyList(), null)
+        return if (page.fromSearch || group.type == MediaGroup.TYPE_SEARCH) {
+            val cursor = group.nextPageKey ?: return VideoPage(emptyList(), null)
+            search(cursor)
+        } else beside(page.results)
     }
 
     private fun copyTitle(title: String) = TopicRules.normalize(title).takeIf { it.length >= MIN_COPY_LENGTH }
