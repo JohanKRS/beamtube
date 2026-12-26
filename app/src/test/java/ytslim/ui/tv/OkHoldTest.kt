@@ -48,6 +48,28 @@ class OkHoldTest {
     }
 
     @Test
+    fun afterLongPressOnlyTheActualReleaseCommitsTheChoice() = runTest {
+        val canceled = mutableListOf<Boolean>()
+        val ok = OkHold(
+            this, onPress = { pressed += it }, onClick = { clicks++ }, onLongClick = { longClicks++ },
+            onLongRelease = { canceled += it },
+        )
+        ok.down()
+        advanceTimeBy(OkHold.HOLD_MS + 1)
+        ok.cancel()
+        ok.up()
+        ok.down()
+        advanceTimeBy(OkHold.HOLD_MS + 1)
+        ok.up()
+        ok.cancel()
+        ok.up()
+        assertEquals(listOf(true, false), canceled)
+        assertEquals(2, longClicks)
+        assertEquals(0, clicks)
+        assertEquals(listOf(true, false, true, false), pressed)
+    }
+
+    @Test
     fun releasingAnOkPressedElsewhereDoesNothing() = runTest {
         val ok = hold()
         ok.up()

@@ -9,7 +9,7 @@
     <string name="sign_in_tv_url">youtube.com/activate</string>
     <string name="sign_in_tv_enter">e ingresa el código</string>
     <string name="sign_in_waits">Esta pantalla sigue sola en cuanto confirmes.</string>
-    <string name="sign_in_error">No se pudo obtener un código: %1$s</string>
+    <string name="sign_in_error">No se pudo obtener el código. Inténtalo de nuevo en unos instantes.</string>
     <string name="sign_in_tv_scan">O escanea esto con tu teléfono. El código ya va incluido.</string>
     <string name="tab_subscriptions">Suscripciones</string>
     <string name="tab_recommended">Recomendados</string>
@@ -21,6 +21,7 @@
     <string name="tab_playlists">Listas</string>
     <string name="tab_history">Historial</string>
     <string name="tab_settings">Ajustes</string>
+    <string name="settings_jump_section">Cambiar de sección</string>
     <string name="feed_empty">Nada nuevo de tus canales.</string>
     <string name="from_playlist">%1$s • de %2$s</string>
     <string name="from_playlist_no_channel">De %1$s</string>
@@ -48,6 +49,11 @@
     <string name="undo">Deshacer</string>
     <string name="playlist_remove_failed">No se pudo quitar de la lista: %1$s</string>
     <string name="search_hint">Buscar en YouTube</string>
+    <plurals name="search_tv_hint">
+        <item quantity="one">Pulsa OK para escribir. La búsqueda empieza con %1$d carácter.</item>
+        <item quantity="many">Pulsa OK para escribir. La búsqueda empieza con %1$d caracteres.</item>
+        <item quantity="other">Pulsa OK para escribir. La búsqueda empieza con %1$d caracteres.</item>
+    </plurals>
     <string name="search_clear">Borrar</string>
     <string name="search_recent">Búsquedas recientes</string>
     <string name="search_recent_clear">Borrar búsquedas recientes</string>
@@ -200,13 +206,17 @@
     <string name="sign_out">Cerrar sesión</string>
     <string name="back">Atrás</string>
     <string name="loading">Cargando…</string>
-    <string name="error_generic">Algo salió mal: %1$s</string>
+    <string name="error_generic">No se pudo cargar esta página. Inténtalo de nuevo en unos instantes.</string>
+    <string name="error_network">Revisa tu conexión a internet e inténtalo de nuevo.</string>
+    <string name="error_timeout">El servicio tardó demasiado en responder. Inténtalo de nuevo.</string>
+    <string name="error_subscriptions">No se pudieron cargar tus suscripciones en este momento.</string>
     <string name="retry">Reintentar</string>
     <string name="load_more">Cargar más</string>
     <string name="save">Guardar</string>
     <string name="cancel">Cancelar</string>
     <string name="watch_later">Ver más tarde</string>
     <string name="player_unplayable">Este video no se puede reproducir.</string>
+    <string name="player_load_failed">No se pudo cargar el video. Revisa la conexión y vuelve a intentarlo.</string>
     <string name="player_error">Error de reproducción: %1$s</string>
     <string name="player_no_history">sin guardar en el historial</string>
     <string name="published_today">hoy</string>

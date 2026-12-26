@@ -2,6 +2,7 @@ package ytslim.ui.tv
 
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -47,6 +48,16 @@ class TvSearchKeyboardTest {
 
     @After
     fun reset() = TvLayouts.select(TvLayout.TOP_TABS)
+
+    @Test
+    fun spaceAndDeleteHandleEmptyTextAndSupplementaryCharacters() {
+        val space = TvKeyboard.Cap(action = TvKeyboard.Action.SPACE)
+        val delete = TvKeyboard.Cap(action = TvKeyboard.Action.DELETE)
+        assertEquals("", TvKeyboard.apply("", space))
+        assertEquals("show ", TvKeyboard.apply("show ", space))
+        assertEquals("show ", TvKeyboard.apply("show 🎸", delete))
+        assertEquals("", TvKeyboard.apply("", delete))
+    }
 
     private fun music(): MusicViewModel {
         TvLayouts.select(TvLayout.TOP_TABS)
@@ -130,7 +141,7 @@ class TvSearchKeyboardTest {
         TvLayouts.select(TvLayout.TOP_TABS)
         compose.setContent {
             TvUi.Theme {
-                TvUi.Home(HomeTab.SEARCH, onTab = {}, onReload = {}) { TvUi.Search(SearchViewModel(), {}, {}, {}) }
+                TvUi.Home(HomeTab.SEARCH, onTab = {}, onReload = {}) { TvUi.Search(viewModel<SearchViewModel>(), {}, {}, {}) }
             }
         }
         compose.waitForIdle()

@@ -166,6 +166,7 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -589,7 +590,7 @@ object MobileUi : Screens {
                     Text(stringResource(R.string.sign_in_waits), style = MaterialTheme.typography.bodySmall, color = Look.Sub)
                 }
                 is SignInViewModel.State.Error -> {
-                    Text(stringResource(R.string.sign_in_error, s.message), textAlign = TextAlign.Center)
+                    Text(stringResource(s.reason.text), textAlign = TextAlign.Center)
                     Spacer(Modifier.height(16.dp))
                     Button(onClick = vm::requestCode) { Text(stringResource(R.string.retry)) }
                 }
@@ -1112,7 +1113,7 @@ object MobileUi : Screens {
     @Composable
     override fun History(vm: HistoryViewModel, onPlay: (Video) -> Unit, onOpenChannel: (Channel) -> Unit) {
         val state by vm.state.collectAsStateWithLifecycle()
-        val res = LocalContext.current.resources
+        val res = LocalResources.current
         val remove = { video: Video ->
             val undo = vm.remove(video) { Notices.show(res.getString(R.string.history_remove_failed, it)) }
             Notices.show(res.getString(R.string.history_removed), NoticeAction(res.getString(R.string.undo), undo))
@@ -1292,12 +1293,8 @@ object MobileUi : Screens {
                 when {
                     fieldFocused && suggestions.isNotEmpty() -> Suggestions(suggestions, bottom = bars.calculateBottomPadding(), onPick = submit)
                     found != null -> Loadable(found, onRetry = { vm.search() }, placeholder = { VideoGridSkeleton(top = 12.dp) }) { data ->
-                        MusicGrid(data.videos, loadingMore = data.loadingMore, onNearEnd = vm::loadMore, onPlay, onOpenChannel) {
-                            if (data.videos.isEmpty() && !data.hasMore) {
-                                item(span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
-                                    Text(stringResource(R.string.search_empty), textAlign = TextAlign.Center, color = Look.Sub, modifier = Modifier.fillMaxWidth().padding(32.dp))
-                                }
-                            }
+                        MusicGrid(data.videos, data.loadingMore, { if (!data.moreFailed) vm.loadMore() }, onPlay, onOpenChannel) {
+                            searchFooter(data.videos.isEmpty(), data.hasMore, data.loadingMore, data.moreFailed, vm::loadMore)
                         }
                     }
                     // Antes de buscar, os clipes do histórico, sem título nem texto (pedido do Johan, 2026-12-03),
@@ -1309,7 +1306,7 @@ object MobileUi : Screens {
     }
 
     /**
-     * Os clipes da Music, com o [header] em cima (o "nada achado" de uma busca). [fullRows]: o
+     * Os clipes da Music, com o [footer] da busca embaixo. [fullRows]: o
      * histórico, que vai até a última linha inteira com as colunas deste aparelho
      * ([MusicShelf.fullRows]: 50 no celular em pé, 48 com três colunas).
      */
@@ -1321,7 +1318,7 @@ object MobileUi : Screens {
         onPlay: (Video) -> Unit,
         onOpenChannel: (Channel) -> Unit,
         fullRows: Boolean = false,
-        header: LazyGridScope.() -> Unit = {},
+        footer: LazyGridScope.() -> Unit = {},
     ) {
         val grid = rememberTabGridState()
         val shown = if (fullRows) rememberFullRows(grid, videos) else videos
@@ -1337,10 +1334,10 @@ object MobileUi : Screens {
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            header()
             items(shown, key = { it.id }, contentType = { "video" }) { video ->
                 VideoCard(video, cards, onPlay, onOpenChannel, stacked = stacked)
             }
+            footer()
             if (loadingMore) {
                 item(span = { GridItemSpan(maxLineSpan) }, contentType = "progress") { Progress() }
             }
@@ -1401,6 +1398,21 @@ object MobileUi : Screens {
         }
     }
 
+    private fun LazyGridScope.searchFooter(
+        empty: Boolean, hasMore: Boolean, loading: Boolean, failed: Boolean, onMore: () -> Unit,
+    ) {
+        if (loading || (!empty && !failed)) return
+        item(span = { GridItemSpan(maxLineSpan) }, contentType = "searchFooter") {
+            if (!hasMore) {
+                Text(stringResource(R.string.search_empty), textAlign = TextAlign.Center, color = Look.Sub, modifier = Modifier.fillMaxWidth().padding(32.dp))
+            } else {
+                Box(Modifier.fillMaxWidth(), Alignment.Center) {
+                    TextButton(onClick = onMore) { Text(stringResource(if (failed) R.string.retry else R.string.load_more)) }
+                }
+            }
+        }
+    }
+
     @Composable
     internal fun SearchResults(
         data: SearchViewModel.Results,
@@ -1410,7 +1422,7 @@ object MobileUi : Screens {
         onOpenPlaylist: (Playlist) -> Unit,
     ) {
         val grid = rememberTabGridState()
-        NearEnd(grid, data.items.size, onNearEnd)
+        NearEnd(grid, data.items.size, { if (!data.moreFailed) onNearEnd() })
         PrefetchSearchThumbnails(data.items, grid)
         val cards = rememberCardState()
         val stacked = LocalConfiguration.current.screenWidthDp >= 560
@@ -1421,11 +1433,6 @@ object MobileUi : Screens {
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            if (data.items.isEmpty() && !data.hasMore) {
-                item(span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
-                    Text(stringResource(R.string.search_empty), textAlign = TextAlign.Center, color = Look.Sub, modifier = Modifier.fillMaxWidth().padding(32.dp))
-                }
-            }
             items(
                 data.items,
                 key = { it.key },
@@ -1444,6 +1451,7 @@ object MobileUi : Screens {
                     is SearchItem.PlaylistItem -> PlaylistRow(item.playlist, onClick = { onOpenPlaylist(item.playlist) })
                 }
             }
+            searchFooter(data.items.isEmpty(), data.hasMore, data.loadingMore, data.moreFailed, onNearEnd)
             if (data.loadingMore) {
                 item(span = { GridItemSpan(maxLineSpan) }, contentType = "progress") { Progress() }
             }
@@ -1620,7 +1628,7 @@ object MobileUi : Screens {
                     if (choosingTarget) {
                         when (val own = ownPlaylists) {
                             null, UiState.Loading -> { RowDivider(); Progress() }
-                            is UiState.Error -> { RowDivider(); ErrorRow(own.message, onRetry = vm::loadOwnPlaylists) }
+                            is UiState.Error -> { RowDivider(); ErrorRow(stringResource(own.reason.text), onRetry = vm::loadOwnPlaylists) }
                             is UiState.Ready -> own.data.forEach { playlist ->
                                 val selected = playlist.id == settings.saveTarget.playlistId
                                 RowDivider()
@@ -1913,7 +1921,7 @@ object MobileUi : Screens {
                         }
                         when (val p = playlists) {
                             UiState.Loading -> Progress()
-                            is UiState.Error -> ErrorRow(p.message, onRetry = vm::reload)
+                            is UiState.Error -> ErrorRow(stringResource(p.reason.text), onRetry = vm::reload)
                             is UiState.Ready -> {
                                 if (p.data.isEmpty()) EmptyRow(stringResource(R.string.settings_playlists_empty))
                                 p.data.forEachIndexed { i, item ->
@@ -1952,6 +1960,7 @@ object MobileUi : Screens {
      */
     @Composable
     private fun OpenLinksGroup() {
+        val unavailable = stringResource(R.string.settings_open_links_no_settings)
         val context = LocalContext.current
         var status by remember { mutableStateOf(YouTubeLinks.read(context)) }
         LifecycleResumeEffect(Unit) {
@@ -1970,7 +1979,7 @@ object MobileUi : Screens {
                 subtitleLines = 4,
                 modifier = Modifier.clickable {
                     if (!YouTubeLinks.openSettings(context.findActivity() ?: context)) {
-                        Notices.show(context.getString(R.string.settings_open_links_no_settings), long = true)
+                        Notices.show(unavailable, long = true)
                     }
                 },
             ) {
@@ -2167,7 +2176,7 @@ object MobileUi : Screens {
         val subscription by vm.subscription.collectAsStateWithLifecycle()
         val editable by vm.editable.collectAsStateWithLifecycle()
         val saveTarget by SavedVideos.target.collectAsStateWithLifecycle()
-        val res = LocalContext.current.resources
+        val res = LocalResources.current
         val loadedTitle = (state as? UiState.Ready)?.data?.title
         val shownTitle = title.ifBlank { loadedTitle ?: stringResource(R.string.playlist_default_title) }
 
@@ -2285,7 +2294,7 @@ object MobileUi : Screens {
         val state by vm.state.collectAsStateWithLifecycle()
         val blocked by vm.blocked.collectAsStateWithLifecycle()
         val subscription by vm.subscription.collectAsStateWithLifecycle()
-        val res = LocalContext.current.resources
+        val res = LocalResources.current
         ChannelPage(
             title, state, blocked, subscription,
             onSubscribe = vm::toggleSubscribed,
@@ -2542,7 +2551,7 @@ object MobileUi : Screens {
         val saved = SavedVideos.ids.collectAsStateWithLifecycle()
         val photos = ChannelPhotos.photos.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
-        val res = LocalContext.current.resources
+        val res = LocalResources.current
         val related = LocalOpenRelated.current
         // O convidado não tem conta: nem playlist do Save, nem marcador.
         val save = showSaved && !Users.isGuest
@@ -2862,7 +2871,7 @@ object MobileUi : Screens {
         onDismiss: () -> Unit,
     ) {
         val context = LocalContext.current
-        val res = context.resources
+        val res = LocalResources.current
         val target by SavedVideos.target.collectAsStateWithLifecycle()
         val playlist = target.title ?: stringResource(R.string.watch_later)
         val channelName = remember(video) { channelNameOf(video) }
@@ -3024,7 +3033,7 @@ object MobileUi : Screens {
         val metaRest = remember(video.info, name, video.published) { metaAfterChannel(video.info, name, video.published) }
         val rest = fromPlaylist ?: metaRest
         val formattedRest = remember(rest) { rest?.let(::spacedDots) }
-        val res = LocalContext.current.resources
+        val res = LocalResources.current
         // O canal e o resto numa linha só quando cabem; senão o resto desce, inteiro (MetaLine).
         MetaLine(
             channel = name?.let {
@@ -3175,7 +3184,7 @@ object MobileUi : Screens {
     @Composable
     private fun ErrorRow(message: String, onRetry: () -> Unit) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.error_generic, message), Modifier.weight(1f))
+            Text(message, Modifier.weight(1f))
             TextButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
         }
     }
@@ -3211,7 +3220,7 @@ object MobileUi : Screens {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text(stringResource(R.string.error_generic, state.message), textAlign = TextAlign.Center)
+                Text(stringResource(state.reason.text), textAlign = TextAlign.Center)
                 Spacer(Modifier.height(16.dp))
                 OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.retry)) }
             }

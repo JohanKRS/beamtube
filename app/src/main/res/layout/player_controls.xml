@@ -176,12 +176,9 @@
                 android:orientation="horizontal">
 
                 <ImageView
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
-                    android:layout_marginEnd="8dp"
+                    style="@style/PlayerPanelIcon"
                     android:importantForAccessibility="no"
-                    android:src="@drawable/ic_bedtime"
-                    android:tint="@color/player_accent" />
+                    android:src="@drawable/ic_bedtime" />
 
                 <TextView
                     style="@style/PlayerPanelTitle"
@@ -356,10 +353,9 @@
 
                 <ImageButton
                     android:id="@+id/player_captions"
-                    style="@style/PlayerButton"
+                    style="@style/PlayerIconButton"
                     android:contentDescription="@string/player_captions"
                     android:src="@drawable/player_captions"
-                    android:tint="@null"
                     android:visibility="gone" />
 
                 <!-- A resolução: só o texto ("2160p"), sem o contorno de antes (1.0.24). Na cor de

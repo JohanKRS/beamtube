@@ -104,7 +104,7 @@ object PlaylistEditor {
             for (page in 1..MAX_PAGES) {
                 val root = runCatching { Innertube.post("browse", body) }.getOrNull() ?: break
                 val parsed = io { PlaylistItemIds.parse(root) }
-                parsed.setVideoIds.forEach { (video, set) -> found.putIfAbsent(video, set) }
+                parsed.setVideoIds.forEach { (video, set) -> found.getOrPut(video) { set } }
                 if (found.keys.containsAll(needed)) return
                 // Esse cliente não traz a posição dos vídeos: tenta o próximo.
                 if (page == 1 && parsed.setVideoIds.isEmpty()) break
@@ -132,7 +132,7 @@ object PlaylistItemIds {
                         val item = element[key] as? JsonObject ?: continue
                         val videoId = item.string("videoId") ?: item.string("contentId")
                         val setVideoId = find(item, "setVideoId")
-                        if (videoId != null && setVideoId != null) ids.putIfAbsent(videoId, setVideoId)
+                        if (videoId != null && setVideoId != null) ids.getOrPut(videoId) { setVideoId }
                     }
                     (element["nextContinuationData"] as? JsonObject)?.string("continuation")?.let { continuation = continuation ?: it }
                     (element["continuationCommand"] as? JsonObject)?.string("token")?.let { continuation = continuation ?: it }

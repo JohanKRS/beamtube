@@ -2,6 +2,7 @@ package ytslim.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
@@ -21,6 +22,49 @@ class ExploreRulesTest {
         published = published, durationMs = durationMs, isLive = false, isUpcoming = false, isShorts = shorts, percentWatched = watched,
         playlistId = null, playlistIndex = 0,
     )
+
+    private fun draw(id: String, seed: Long): ExploreDraw {
+        val videos = (1..12).map { n ->
+            video("$id-$n", id, durationMs = n * 180_000L, published = "${n % 3 + 1} days ago")
+                .copy(channelId = id, info = "${n % 5}K views")
+        }
+        return ExploreDraw(listOf(ChannelVideos(channel(id, id), videos, listOf(video("shared")))), listOf(id), true, seed)
+    }
+
+    @Test
+    fun incrementalDrawsMatchFullSelectionIncludingTiesAndDuplicates() {
+        val selection = ExploreVideos()
+        val a = draw("ch1", 3)
+        val b = draw("ch2", 7)
+        val c = draw("ch3", 5)
+        val filters = listOf(
+            ContentFilters(),
+            ContentFilters(excluded = listOf(Topic("Avoid", listOf("ch3")))),
+            ContentFilters(blocked = listOf(BlockedChannel("ch2", "ch2"))),
+        )
+        for (filter in filters) for (sort in SortBy.entries) for (duration in listOf(SearchDuration.ANY, SearchDuration.OVER_20)) {
+            val query = SearchFilters(sort = sort, duration = duration)
+            val pages = listOf(listOf(a), listOf(a, b), listOf(a, b, c), listOf(a, b, c, a), listOf(b, a), listOf(b.reshuffled(Random(2)), a))
+            for (draws in pages) {
+                val all = ExploreRules.screen(draws, filter, FeedFilter.matcher(query, 0L))
+                val shown = selection.shown(draws, filter, query)
+                assertEquals(FeedFilter.sort(all, sort), shown)
+                assertSame(shown, selection.shown(draws, filter, query))
+                assertSame(shown, selection.shown(draws.toList(), filter, query))
+            }
+        }
+        assertTrue(selection.shown(emptyList(), ContentFilters(), SearchFilters()).isEmpty())
+    }
+
+    @Test
+    fun aBeforeYearCutoffIsReevaluatedAsTimePasses() {
+        val selection = ExploreVideos()
+        val draws = listOf(draw("ch", 9))
+        val cutoff = FeedFilter.startOfYearMs(2026)
+        val query = SearchFilters(beforeYear = 2026)
+        assertTrue(selection.shown(draws, ContentFilters(), query, cutoff).isNotEmpty())
+        assertTrue(selection.shown(draws, ContentFilters(), query, cutoff + 4 * 86_400_000L).isEmpty())
+    }
 
     @Test
     fun siblingsOfTheSameCreatorAreNotDiscoveries() {

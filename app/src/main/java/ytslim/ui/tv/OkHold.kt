@@ -19,6 +19,7 @@ class OkHold(
     private val onClick: () -> Unit,
     private val onLongClick: () -> Unit,
     private val holdMs: Long = HOLD_MS,
+    private val onLongRelease: (canceled: Boolean) -> Unit = {},
 ) {
     private var timer: Job? = null
 
@@ -42,7 +43,7 @@ class OkHold(
     fun up() {
         if (!active) return
         active = false
-        val waiting = timer ?: return
+        val waiting = timer ?: return onLongRelease(false)
         waiting.cancel()
         timer = null
         onPress(false)
@@ -55,10 +56,9 @@ class OkHold(
     private fun reset() {
         if (!active) return
         active = false
-        timer?.let {
-            it.cancel()
-            onPress(false)
-        }
+        val waiting = timer ?: return onLongRelease(true)
+        waiting.cancel()
+        onPress(false)
         timer = null
     }
 

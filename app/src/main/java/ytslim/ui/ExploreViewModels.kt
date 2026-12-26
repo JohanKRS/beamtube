@@ -28,10 +28,9 @@ import ytslim.data.ContentFilters
 import ytslim.data.ExploreDraw
 import ytslim.data.ExploreRepository
 import ytslim.data.ExploreRules
-import ytslim.data.FeedFilter
+import ytslim.data.ExploreVideos
 import ytslim.data.SearchFilters
 import ytslim.data.SettingsRepository
-import ytslim.data.Video
 
 /**
  * A aba Explore: vídeos recentes e antigos dos canais que os canais inscritos destacam
@@ -46,7 +45,7 @@ import ytslim.data.Video
 class ExploreViewModel : ViewModel(), Refreshable {
     private sealed interface Raw {
         data object Loading : Raw
-        data class Error(val message: String) : Raw
+        data class Error(val reason: PageError) : Raw
         data class Loaded(val draws: List<ExploreDraw>, val channels: Set<String>, val hasMore: Boolean, val loadingMore: Boolean) : Raw
     }
 
@@ -58,6 +57,7 @@ class ExploreViewModel : ViewModel(), Refreshable {
 
     private val _filters = MutableStateFlow(SearchFilters())
     val filters: StateFlow<SearchFilters> = _filters.asStateFlow()
+    private val selection = ExploreVideos()
 
     // Um canal bloqueado ou um tópico excluído depois do sorteio sai da tela na hora. Fora da
     // thread da tela: os filtros olham cada vídeo. Emparelhado com os sorteios para [channels]
@@ -66,8 +66,8 @@ class ExploreViewModel : ViewModel(), Refreshable {
         combine(raw, contentFilters, _filters) { raw, content, filters ->
             when (raw) {
                 Raw.Loading -> emptyList<ExploreDraw>() to UiState.Loading
-                is Raw.Error -> emptyList<ExploreDraw>() to UiState.Error(raw.message)
-                is Raw.Loaded -> raw.draws to UiState.Ready(VideoListContent(shown(raw.draws, content, filters), raw.hasMore, raw.loadingMore))
+                is Raw.Error -> emptyList<ExploreDraw>() to UiState.Error(raw.reason)
+                is Raw.Loaded -> raw.draws to UiState.Ready(VideoListContent(selection.shown(raw.draws, content, filters), raw.hasMore, raw.loadingMore))
             }
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList<ExploreDraw>() to UiState.Loading)
 
@@ -80,10 +80,12 @@ class ExploreViewModel : ViewModel(), Refreshable {
      * ao lado dos filtros (1.0.24, ideia do Johan). Só é calculada com a tela olhando (o celular não
      * a usa), fora da thread da tela.
      */
-    val channels: StateFlow<List<Channel>> = resolved.map { (draws, uiState) ->
-        val videos = (uiState as? UiState.Ready)?.data?.videos ?: return@map emptyList()
-        ExploreRules.onScreen(draws, videos).map { Channel(it.id, it.name, null, ChannelPhotos.normalize(it.photo)) }
-    }.distinctUntilChanged().flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val channels: StateFlow<List<Channel>> = resolved
+        .map { (draws, state) -> draws to (state as? UiState.Ready)?.data?.videos.orEmpty() }
+        .distinctUntilChanged { a, b -> a.first === b.first && a.second === b.second }
+        .map { (draws, videos) ->
+            ExploreRules.onScreen(draws, videos).map { Channel(it.id, it.name, null, ChannelPhotos.normalize(it.photo)) }
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _refreshing = MutableStateFlow(false)
     override val refreshing: StateFlow<Boolean> = _refreshing.asStateFlow()
@@ -170,7 +172,7 @@ class ExploreViewModel : ViewModel(), Refreshable {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (quiet) raw.value else Raw.Error(e.toMessage())
+                if (quiet) raw.value else Raw.Error(e.pageError())
             }
             _refreshing.value = false
             fill(extra = 0)
@@ -215,15 +217,8 @@ class ExploreViewModel : ViewModel(), Refreshable {
         }
     }
 
-    private fun shown(draws: List<ExploreDraw>, content: ContentFilters, filters: SearchFilters): List<Video> {
-        val keep = FeedFilter.matcher(filters, System.currentTimeMillis())
-        // ExploreRules.pick já filtra canais bloqueados e tópicos excluídos via TopicRules.isExcluded.
-        val videos = ExploreRules.screen(draws, content, keep)
-        return FeedFilter.sort(videos, filters.sort)
-    }
-
     private suspend fun count(loaded: Raw.Loaded): Int =
-        withContext(Dispatchers.Default) { shown(loaded.draws, contentFilters.value, _filters.value).size }
+        withContext(Dispatchers.Default) { selection.shown(loaded.draws, contentFilters.value, _filters.value).size }
 
     // Em AppScope: a leitura das páginas dos canais (e o cache) termina mesmo saindo da aba.
     private suspend fun draw(shown: Set<String>): ExploreDraw = AppScope.async { ExploreRepository.draw(shown) }.await()

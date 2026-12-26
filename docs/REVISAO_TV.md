@@ -1,0 +1,98 @@
+# BeamTube | Fluidez e navegação na TV
+
+Base de comparação `f3cf0c6`, versão 1.0.31 (55). As mudanças estão no cliente Android. As bibliotecas de terceiros, a conta, o serviço do controle e os números da versão permanecem como estavam.
+
+## O que verificar primeiro
+
+1. Abra uma lista com pelo menos 60 vídeos. No segundo vídeo da primeira linha, desça 12 vezes e suba seis vezes. Em quatro colunas, o foco deve terminar no vídeo 26. OK deve abrir esse vídeo. Repita segurando a seta e invertendo a direção. Confira se o foco permanece na mesma coluna.
+2. Com a primeira linha fora da tela, abra um canal ou uma playlist e volte. Confira a miniatura, o título e a coluna de origem. Se o item saiu da lista, procure uma opção válida. Ao trocar de aba pelo menu, o foco deve ficar no menu.
+3. No modo convidado, comece no teclado. Com o foco em “a”, pressione Direita duas vezes e Baixo duas vezes. A tecla “o” deve ficar destacada. Na busca, teste também a palavra `clear`, a limpeza, uma sugestão, uma página sem resultados visíveis e uma nova tentativa depois de interromper a rede.
+4. Em Ajustes, alterne entre Direita e Esquerda. Cada toque pula uma seção com opções. Teste também uma sequência de toques um pouco antes de cada mudança de foco. O último destino precisa sobreviver a uma resposta atrasada da linha anterior. Segurar não deve alterar uma preferência. Confira a volta de uma tela secundária e o que acontece ao recolher a lista de destinos para salvar.
+5. No player, avance sem confirmar e pressione Voltar. A posição original deve ser preservada. Faça isso com a barra sozinha e com todos os controles. Desça até os próximos vídeos, avance 40 posições e volte. Subir deve recuperar o botão de origem.
+6. Teste com conta de teste, sem rede e com a rede de volta. Verifique se há só uma ação por OK, se a tentativa mantém a opção de histórico e se uma faixa com erro pode ceder lugar à próxima. Para alterar inscrições ou listas, use conteúdo de teste.
+
+## Onde mudar a interface a seguir
+
+A coluna do meio descreve comportamentos disponíveis para verificar, incluindo os preservados. A última coluna contém propostas. P1 trata de um caminho frequente ou de uma ação com risco de engano. P2 depende de uma comparação com usuários. P3 é uma preferência opcional.
+
+| Tela | Percurso ou comportamento a conferir | Proposta para outra rodada |
+| --- | --- | --- |
+| Entrada e código | O acesso sem conta fica disponível durante a espera. Se houver falha, OK tenta de novo e Baixo alcança a opção de convidado. Ao adicionar uma conta, Voltar cancela. | P1. Explicar ao lado do botão que o convidado só tem busca e não guarda histórico. Indicar validade do código apenas quando conhecida. |
+| Foto, troca e adição de conta | Abra a foto pelos dois menus e confira se o usuário ativo está identificado. | P2. Destacar a conta atual com um símbolo e o nome. Confirmar a troca no retorno se houver nomes parecidos. |
+| Primeiro acesso e tópicos | OK alterna a marca. O contorno indica foco mesmo sobre uma opção selecionada. Confira as duas etapas, Pular e Voltar. | P2. Mostrar quantos assuntos foram marcados. Ao editar palavras, preservar o rascunho se o teclado fechar. |
+| Abas superiores e menu lateral | Voltar do conteúdo leva ao menu. Fora da aba inicial, o próximo Voltar retorna ao início. OK na aba selecionada atualiza. | P1. Exibir o nome completo da aba focada em fontes grandes. Dar uma dica discreta de como atualizar na primeira visita. |
+| Inscrições e Recomendados | Testar 4 colunas, inversão rápida e retorno. Uma atualização não deve deslocar o vídeo em leitura. | P1. Revelar títulos longos só após uma pausa, sem movimentar a grade. Medir se isso reduz aberturas erradas. |
+| Explorar | Testar a fileira de canais, o nome focado e a grade depois de mudar data, duração e ordem. | P1. Oferecer “Limpar filtros” quando houver filtros ativos, em especial na lista vazia. |
+| Buscar | Uma nova entrada cancela a consulta anterior. Após uma falha, Direita na borda do teclado vai a “Tentar de novo”. Cima leva aos filtros e Baixo retorna ao botão. Esquerda recupera a tecla. | P1. Indicar discretamente na borda direita do teclado que a seta leva aos resultados, sem apagar a pesquisa. |
+| Música | A busca compartilha o fluxo de consulta. A grade tem três colunas. Conferir clipes, histórico e o próximo da sequência. | P2. Distinguir o que está tocando do item apenas focado e dizer se a sequência vem da rádio ou de uma lista. |
+| Playlists e Assistir mais tarde | Testar abrir, voltar, remover e desfazer. Em Reordenar, OK pega e solta. Cima e Baixo movem só o vídeo escolhido. A última linha deve pedir outra página. | P1. Mostrar a posição de destino durante o movimento. Distinguir “sair do modo” de “soltar e salvar”. |
+| Histórico | Testar remoção, o prazo de Desfazer e o retorno ao vizinho após a exclusão. | P1. Manter a ação de desfazer acessível pelo controle e testar um prazo maior para quem usa leitor de tela. |
+| Canal | Vídeos, playlists e canais mantêm contextos próprios. Andar entre guias não deve abrir a grade. | P2. Deixar o estado de inscrição visível quando o nome é longo. Separar a ação de bloqueio das ações frequentes. |
+| Canais e playlists inscritos | Conferir iniciais quando a foto falha, a grade de seis canais por linha e a volta de uma playlist inscrita. | P2. Testar saltos por letra em contas com muitas inscrições, sem criar uma parada extra em listas curtas. |
+| OK longo e relacionados | Segure por 300 ms. Soltar depois da abertura não deve executar uma ação adicional. Confira remoção, salvar e o caminho até os relacionados. | P1. Dar uma única dica contextual do OK longo e indicar a playlist de destino antes de salvar. |
+| Filtros e menus | Voltar fecha um menu de valores. O foco do filtro não deve percorrer outro item quando a rede responde. | P1. Conservar o valor ativo ao reabrir e tornar a opção padrão fácil de identificar sem depender da cor. |
+| Espera, lista vazia e falhas | Os espaços de carregamento são estáticos. Se uma página da busca falhar, há nova tentativa sem descartar a continuação. Confira o botão com e sem teclado ativo. | P1. Distinguir “sem vídeos”, “filtros sem correspondência” e “mostrando conteúdo salvo”. Oferecer a ação apropriada em cada um. |
+| Ajustes e preferências | Use os lados para avançar por seções. Cima e Baixo ainda percorrem cada linha. Sem opções de desbloqueio, a navegação deve pular esse grupo. | P2. Manter o nome do grupo e a dica das setas visíveis durante listas longas. Testar contador de seção antes de criar um índice. |
+| Links, controle e acessibilidade | Verificar descrição das ações, volta dos ajustes do sistema, mapeamento após reiniciar e autoinício na TCL. Não ativar duas instalações no serviço de acessibilidade ao mesmo tempo. | P1. Indicar se a tecla foi reconhecida na sessão e qual etapa está pendente. Não prometer suporte se a TV consumir a tecla. |
+| Player e prévia | OK confirma o ponto. Voltar cancela. Qualidade, legenda e dormir precisam devolver o foco. Numa live, testar voltar à transmissão atual. | P1. Reforçar o contraste do tempo selecionado, diferenciar distância do ao vivo e explicitar “desliga a TV” versus “para de tocar”. |
+| Próximos e fim | As teclas de volume e mídia não iniciam a preparação das sugestões. Testar ida e volta pela fileira, rádio, fila, fim do vídeo e falha de rede. | P2. Explicitar qual vídeo começa sozinho e qual tecla cancela a contagem. Separar o foco atual da seleção automática. |
+| Celular e tablet | Conferir busca, rotação, recorte de tela, modo paisagem, gesto de fechar, miniplayer e retomada. | P2. Preservar a posição ao mudar a largura. Avaliar botões mais afastados no modo paisagem e uma densidade opcional em tablets grandes. |
+
+## Próximas medições antes de mexer no desenho
+
+| Observação | O que comparar | Critério para decidir |
+| --- | --- | --- |
+| O usuário precisa ler o título à distância | Mesmo episódio entre quatro títulos parecidos, a 720p e com a fonte maior. Revelar o texto completo depois de uma pausa curta. | Manter somente se diminuir as escolhas erradas sem deslocar cards ou aumentar os quadros atrasados. |
+| As miniaturas podem chegar após o foco | Percurso para baixo e de volta com rede estável, rede lenta e cache aquecido. Contar espaços vazios e verificar PSS. | Antes de aumentar o número de pedidos, verificar se algum deles concorre com o início da reprodução. |
+| A fileira do player retém vizinhos | Abrir, percorrer, fechar e repetir em dez vídeos. Comparar PSS no início, no fim e após alguns minutos. | Procurar crescimento persistente, demora no primeiro quadro e falha de imagem ao inverter a direção. |
+| Uma TV de 32 bits tem menos espaço para o processo | Repetir o mesmo percurso na Hisense e comparar cada versão com a própria base na mesma TV. Conferir a retomada após dez minutos. | Registrar reinícios, travamentos e perda de posição separadamente da contagem de quadros. |
+| A latência percebida inclui o controle físico | Filmar o botão e a tela no mesmo enquadramento. Medir do toque até o primeiro destaque em dez tentativas. | Usar a mediana e o pior caso. Uma tecla engolida ou um OK no alvo errado é falha funcional, mesmo com tempo médio baixo. |
+
+## Medidas locais reproduzíveis
+
+- **Explorar.** Dez sorteios cumulativos, dez canais de 32 candidatos por sorteio e três consultas por etapa. As leituras das listas de candidatos passaram de 72.600 para 4.400, cerca de 94% a menos. O resultado final teve os mesmos 400 vídeos na mesma ordem.
+- **Inscrições.** Dez páginas de 40 entradas, 20 extras e seis canais bloqueados. Os dois caminhos terminaram com os mesmos 282 vídeos e ordem. O teste também compara todas as etapas intermediárias.
+- **Ajustes.** Da primeira opção até “Abas em cima”, a configuração de teste precisou de 19 toques em Baixo ou nove em Direita. Grupos condicionais podem mudar essa contagem.
+- **Próximos.** Com 120 vídeos, sem fotos e com largura de 960 dp, a prévia montou seis cards em vez de 11. Após 40 passos havia 12 em vez de 17. Na última posição havia nove em vez de sete. A janela reserva vizinhos para o retorno.
+
+Essas medições cobrem as rotinas locais e as árvores de interface. O número de leituras não representa requisições de rede. A redução de cards não equivale a uma medida de memória. A velocidade do controle, a reprodução e o tempo até o primeiro quadro precisam ser comparados na mesma TV.
+
+## O que o Android TV 9 mostrou
+
+Em uma primeira implementação do atalho dos Ajustes, nove toques em Direita podiam terminar em Links. Três dos pedidos tinham repetido um destino porque o foco atrasado ainda alterava a seleção. Com a correção, foram quatro sequências de nove toques cada. Os 36 destinos pedidos coincidiram com o esperado, inclusive com mudanças de direção. A primeira sequência chegou a Layout. A volta recuperou Usuários. Outra ida e uma inversão terminaram em Layout e Playlists, respectivamente.
+
+Confira a troca de seção com o OK em seguida. Se o OK chegou antes da mudança de foco, a preferência anterior deve ficar intacta. Soltar já na outra seção também não deve acioná-la. Quando a nova opção estiver destacada, um novo OK deve funcionar normalmente.
+
+Em um emulador x86, a mesma atividade de depuração apresentou as grades do app com 64 vídeos locais numerados. Cada sequência de setas foi entregue antes do quadro seguinte, com uma pausa entre a descida e a subida. Partindo do segundo vídeo e usando quatro colunas, a base chegou ao 14 após 12 descidas e confirmou o 8 depois de seis subidas. A revisão chegou ao 50 e confirmou o 26. O teste registrou a escolha do OK sem abrir uma transmissão.
+
+Uma cópia separada usou a tela do player, o Media3 e um sinal H.264 local. O primeiro pedido simulou uma falha. O OK iniciou a reprodução. Pausar pela tecla de mídia não montou os cards de sugestões. Já com a reprodução pausada, o ponto de 29,945 s foi preservado ao cancelar a prévia. Confirmar a prévia seguinte avançou para 39,945 s. O caminho pela fileira passou do item 1 ao 41, voltou ao botão de reprodução e reabriu no 41. A sessão não avalia a rede nem o decodificador de uma TV física.
+
+## Como medir na TV
+
+Use o mesmo aparelho, resolução, conexão, versão do Android, conta de teste, conteúdo e layout. Compare duas compilações otimizadas. Aguarde as imagens, faça uma rodada de aquecimento e alterne a versão inicial entre os cenários. Registre também os erros de foco. Uma animação curta perde valor se o OK abrir o item errado.
+
+Com Python 3 e a TV já autorizada no ADB, rode na raiz do projeto. Troque o pacote da versão de teste se tiver outro identificador. O script lê apenas contadores e não envia teclas nem limpa estatísticas.
+
+```sh
+python3 tools/medir_tv.py listas --comparar app.beamtube.teste --rodadas 3 --saida listas.json
+```
+
+O comando compara a versão instalada (`app.beamtube`) com a de teste e alterna qual delas começa cada rodada. Abra a versão indicada no computador e use o controle por 15 segundos a cada vez. Para medir uma única instalação, use `--pacote` no lugar de `--comparar`. Repita com `abas`, `teclado`, `ajustes` e `player`. Se houver mais de uma TV, use `--serial`.
+
+Compare a mediana do percentual de quadros atrasados, a faixa aproximada de tempo do quadro no percentil 95 quando houver histograma válido e a memória PSS do processo. A variação é a mediana do teste menos a da base. Uma queda de 8% para 5%, por exemplo, aparece como −3 pontos percentuais. A ferramenta descarta intervalos com reinício de contadores ou menos de 30 quadros e permite repetir a rodada. O JSON não contém o identificador da TV. Os tempos da interface não medem a latência do controle nem os quadros perdidos pelo decodificador.
+
+## Testes do projeto
+
+A montagem otimizada usa a verificação de distribuição do Android. Rode também o Lint completo de depuração para acompanhar os diagnósticos de desenvolvimento. Há uma chamada preexistente a uma API marcada para testes em `EngineWarm.java`. Antes de distribuir, conferir com a biblioteca qual é a interface pública suportada e validar a primeira reprodução a frio nas duas TVs. Os submódulos continuam intactos.
+
+Os avisos sobre retenção de contexto em `AppIcons`, `FirstRun` e `SettingsRepository` referem-se a campos que recebem `applicationContext`. Não há evidência de que guardem uma atividade nesses pontos. Se a memória crescer a cada ida ao player, verificar as referências retidas com o profiler. Para mudanças de largura, conferir os pontos que usam a configuração de tela em `TvUi` e `MobileUi`, comparando com a área útil depois de aplicar margens e recortes.
+
+```sh
+./gradlew :app:assembleAppDebug :app:testAppDebugUnitTest
+python3 -B -m unittest discover -s tools -v
+./gradlew :app:lintAppDebug
+```
+
+As regressões de navegação estão em `TvGridNavigationTest`, `TvSettingsNavigationTest`, `TvSearchKeyboardTest`, `TvBackTest`, `OkHoldTest` e `PlayerRemoteTest`. Nos testes do player com mídia simulada, `PlayerFixture.kt` mantém o carregamento da rede pendente enquanto a tela está sob controle do teste. Isso separa os eventos do controle remoto da disponibilidade do serviço externo.
+
+Em Buscar e Música, `SearchSessionTest` controla a ordem das respostas e os limites de espera. A partir de dois caracteres, a busca automática começa depois de 700 ms sem digitação. Uma sugestão espera 250 ms de pausa e tem até 5 s para responder. A primeira página e cada continuação têm até 15 s por pedido de rede. A tecla de confirmação pode antecipar a busca. Se a conexão ainda estiver fechando, o usuário já pode digitar de novo. Verifique também uma falha na continuação, a repetição da página e uma resposta atrasada após limpar a busca.

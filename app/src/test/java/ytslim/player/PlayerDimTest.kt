@@ -9,6 +9,7 @@ import androidx.media3.ui.PlayerView
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -26,6 +27,8 @@ import ytslim.R
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
 class PlayerDimTest {
+    @get:Rule val stream = pendingStream()
+
     @After
     fun bright() = SleepBrightness.set(100)
 

@@ -2,20 +2,16 @@ package ytslim.ui.tv
 
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.requestFocus
-import androidx.compose.ui.unit.dp
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -73,7 +69,7 @@ class TvBackTest {
             TvUi.Theme {
                 TvUi.Home(tab.value, onTab = { tab.value = it }, onReload = {}) { shown ->
                     if (shown == HomeTab.SEARCH) {
-                        TvUi.Search(SearchViewModel(), {}, {}, {})
+                        TvUi.Search(viewModel<SearchViewModel>(), {}, {}, {})
                     } else {
                         TvUi.VideoGrid(grid(), "", {}, {}, null, takeFocus = false, onFocusTaken = {})
                     }
@@ -86,14 +82,7 @@ class TvBackTest {
 
     /** O foco no primeiro card da grade, como quando a página abre. */
     private fun focusFirstCard() {
-        val menuEdge = with(compose.density) { 88.dp.toPx() }
-        val focusable = SemanticsMatcher.keyIsDefined(SemanticsProperties.Focused) and
-            SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab).not()
-        val cards = compose.onAllNodes(focusable).fetchSemanticsNodes().filter {
-            it.boundsInRoot.left > menuEdge && it.config.getOrNull(SemanticsProperties.ContentDescription) == null
-        }
-        val first = cards.minWith(compareBy({ it.boundsInRoot.top }, { it.boundsInRoot.left }))
-        compose.onNode(SemanticsMatcher("first card") { it.id == first.id }).requestFocus()
+        compose.onNodeWithContentDescription(videos.first().title).requestFocus()
         compose.waitForIdle()
     }
 
@@ -242,6 +231,7 @@ class TvBackTest {
     fun theGuestClosesFromTheSearch() {
         Users.show(Users.guestUser, emptyList())
         val tab = home(HomeTab.SEARCH)
+        compose.onNodeWithText("a").assertIsFocused()
         compose.onNodeWithContentDescription("Search").requestFocus()
         compose.waitForIdle()
         back()

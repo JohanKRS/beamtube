@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -23,6 +24,13 @@ import ytslim.R
 import ytslim.data.Video
 import ytslim.ui.formatDuration
 import ytslim.ui.spacedDotsForViews
+
+/** A intenção de navegar pelo player, sem trabalho ao só ajustar o volume ou pausar a mídia. */
+internal fun KeyEvent.requestsShelf(): Boolean = action == KeyEvent.ACTION_DOWN && repeatCount == 0 && when (keyCode) {
+    KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+    KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> true
+    else -> false
+}
 
 /**
  * A fileira "Up next" do player da TV (1.0.21, pedido do Johan, 2026-12-02; o que entra nela:
@@ -48,6 +56,8 @@ internal class PlayerShelf(private val context: Context) {
     private val cardWidth = res.getDimensionPixelSize(R.dimen.player_shelf_card_width)
     private val cardHeight = res.getDimensionPixelSize(R.dimen.player_shelf_card_height)
     private val gap = res.getDimensionPixelSize(R.dimen.player_shelf_gap)
+    private val stride = cardWidth + gap
+    private var targetOffset = 0
 
     /** A altura com os controles abertos, e a da fileira inteira. */
     val peek = res.getDimensionPixelSize(R.dimen.player_shelf_peek)
@@ -127,6 +137,9 @@ internal class PlayerShelf(private val context: Context) {
     val view = FrameLayout(context).apply {
         clipChildren = false
         addView(content, FrameLayout.LayoutParams(MATCH_PARENT, full))
+        addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (available && right - left != oldRight - oldLeft) updateWindow(animate = false)
+        }
     }
 
     /** O card com o foco (ou o que o terá ao abrir). */
@@ -174,13 +187,12 @@ internal class PlayerShelf(private val context: Context) {
         if (videos.isEmpty()) return
         this.videos = videos
         strip.layoutParams = strip.layoutParams.apply { width = 2 * side + videos.size * cardWidth + (videos.size - 1) * gap }
-        mountAround(0)
+        updateWindow(animate = false)
         content.visibility = View.VISIBLE
         if (view.isLaidOut) {
             content.alpha = 0f
             content.animate().alpha(1f).setDuration(FADE_MS).start()
         }
-        loadAround(0)
     }
 
     /** Sem fileira (o vídeo mudou). */
@@ -192,6 +204,7 @@ internal class PlayerShelf(private val context: Context) {
         fixed.clear()
         videos = emptyList()
         strip.translationX = 0f
+        targetOffset = 0
         index = 0
         open = false
         setHeight(peek)
@@ -205,9 +218,8 @@ internal class PlayerShelf(private val context: Context) {
         if (index !in videos.indices) return false
         open = true
         setHeight(full)
-        mountAround(index)
+        updateWindow(animate = false)
         cards.values.forEach { focusable(it, true) }
-        scrollTo(index, animate = false)
         cards[index]?.root?.requestFocus()
         return true
     }
@@ -222,14 +234,12 @@ internal class PlayerShelf(private val context: Context) {
 
     /** Anda [delta] cards. false nas pontas. */
     fun move(delta: Int): Boolean {
+        if (!open || videos.isEmpty()) return false
         val to = (index + delta).coerceIn(0, videos.lastIndex)
-        if (to == index || !open) return false
+        if (to == index) return false
         index = to
-        // O card que tinha o foco fica montado (está a um passo); só saem os que ficaram longe.
-        mountAround(to)
+        updateWindow(animate = true)
         cards[to]?.root?.requestFocus()
-        scrollTo(to, animate = true)
-        loadAround(to)
         return true
     }
 
@@ -244,14 +254,28 @@ internal class PlayerShelf(private val context: Context) {
     }
 
     /**
-     * Deixa montados os cards de [BEHIND] antes de [at] até [AHEAD] depois (os que aparecem na tela
-     * e os que entram nela nos próximos toques), e desmonta os que ficaram a mais de [KEEP] disso:
-     * a folga evita montar e desmontar o mesmo card num vai e vem. Desmontar antes devolve as views
-     * ao [pool] para reaproveitá-las já na mesma passada.
+     * Fechada, só monta e pede as miniaturas que aparecem na tela. Aberta, adianta dois
+     * passos nos dois sentidos. A janela acompanha a faixa, inclusive perto do último vídeo:
+     * ali o foco anda sem deslocá-la, e os cards à esquerda continuam à vista.
      */
-    private fun mountAround(at: Int) {
-        val minKeep = at - BEHIND - KEEP
-        val maxKeep = at + AHEAD + KEEP
+    private fun updateWindow(animate: Boolean) {
+        val viewport = view.width.takeIf { it > 0 } ?: res.displayMetrics.widthPixels
+        val end = (strip.layoutParams.width - viewport).coerceAtLeast(0)
+        val offset = (index * stride).coerceAtMost(end)
+        if (animate && offset == targetOffset) return
+        targetOffset = offset
+        val extra = if (open) PRELOAD else 0
+        val from = ((offset - side + gap) / stride - extra).coerceIn(0, index)
+        val to = ((offset + viewport - side - 1) / stride + extra).coerceIn(index, videos.lastIndex)
+        mountAround(from, to)
+        scrollTo(offset, animate)
+        for (i in from..to) cards[i]?.let(::load)
+    }
+
+    /** Uma folga de [KEEP] evita recriar cards no vai e vem. Recicla antes de montar o que falta. */
+    private fun mountAround(from: Int, to: Int) {
+        val minKeep = from - KEEP
+        val maxKeep = to + KEEP
         val it = cards.entries.iterator()
         while (it.hasNext()) {
             val entry = it.next()
@@ -262,8 +286,6 @@ internal class PlayerShelf(private val context: Context) {
                 recycle(card)
             }
         }
-        val from = (at - BEHIND).coerceAtLeast(0)
-        val to = (at + AHEAD).coerceAtMost(videos.lastIndex)
         for (i in from..to) {
             if (cards.containsKey(i)) continue
             val video = videos[i]
@@ -274,7 +296,7 @@ internal class PlayerShelf(private val context: Context) {
                 card.image.setImageBitmap(it)
             }
             cards[i] = card
-            val left = side + i * (cardWidth + gap)
+            val left = side + i * stride
             val params = (card.root.layoutParams as? FrameLayout.LayoutParams)?.apply {
                 width = cardWidth
                 height = WRAP_CONTENT
@@ -306,20 +328,16 @@ internal class PlayerShelf(private val context: Context) {
         view.layoutParams = params.apply { this.height = height }
     }
 
-    /** O card [at] encostado na margem esquerda, sem deixar vazio depois do último. */
-    private fun scrollTo(at: Int, animate: Boolean) {
-        val viewport = view.width.takeIf { it > 0 } ?: res.displayMetrics.widthPixels
-        val width = strip.layoutParams?.width ?: 0
-        val target = -(at * (cardWidth + gap)).coerceAtMost((width - viewport).coerceAtLeast(0)).toFloat()
+    /** Com a seta segurada, a animação nunca fica mais de um passo atrás do foco. */
+    private fun scrollTo(offset: Int, animate: Boolean) {
+        val target = -offset.toFloat()
         strip.animate().cancel()
-        if (animate && view.isLaidOut) strip.animate().translationX(target).setDuration(SCROLL_MS).start() else strip.translationX = target
-    }
-
-    /** Pede as miniaturas dos cards à vista a partir de [at] e mais alguns à frente para não piscar ao andar. */
-    private fun loadAround(at: Int) {
-        val from = (at - 1).coerceAtLeast(0)
-        val to = (at + ON_SCREEN + PRELOAD_AHEAD).coerceAtMost(videos.lastIndex)
-        for (i in from..to) cards[i]?.let(::load)
+        if (!animate || !view.isLaidOut || strip.translationX == target) {
+            strip.translationX = target
+            return
+        }
+        strip.translationX = strip.translationX.coerceIn(target - stride, target + stride)
+        strip.animate().translationX(target).setDuration(SCROLL_MS).start()
     }
 
     private fun load(card: Card) {
@@ -412,16 +430,8 @@ internal class PlayerShelf(private val context: Context) {
     private fun dp(value: Int): Int = (value * res.displayMetrics.density).toInt()
 
     private companion object {
-        /** Cards inteiros à vista na TV, mais o que aparece pela metade. */
-        const val ON_SCREEN = 6
-
-        /** Miniaturas adiantadas além dos cards já na tela, para não piscar ao andar rápido. */
-        const val PRELOAD_AHEAD = 2
-
-        /** Quantos cards ficam montados atrás e à frente do foco, e a folga antes de desmontar. */
-        const val BEHIND = 3
-        const val AHEAD = 10
-        const val KEEP = 3
+        const val PRELOAD = 2
+        const val KEEP = 1
         const val MAX_POOL = 20
         const val SCROLL_MS = 140L
         const val FADE_MS = 150L

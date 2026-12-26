@@ -8,7 +8,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -16,13 +15,14 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import ytslim.data.PlaybackRepository
 import ytslim.ui.Look
 
 /**
  * O foco da miniatura só muda o desenho. A escala é lida na camada e o contorno no desenho,
  * sem recompor nem medir o card. Só há animação nos cards que ganham ou perdem o foco.
  */
-internal class TvCardFocus(private val scope: CoroutineScope) {
+internal class TvCardFocus(private val scope: CoroutineScope, private val preloadId: String?) {
     private var focused by mutableStateOf(false)
     private var pressed = false
     private var scale by mutableFloatStateOf(1f)
@@ -34,9 +34,12 @@ internal class TvCardFocus(private val scope: CoroutineScope) {
         resize()
     }
 
-    private fun focus(active: Boolean) {
+    fun focusChanged(active: Boolean) {
         if (focused == active) return
         focused = active
+        if (preloadId != null) {
+            if (active) PlaybackRepository.focused(preloadId) else PlaybackRepository.unfocused(preloadId)
+        }
         if (!active) pressed = false
         resize()
     }
@@ -52,10 +55,10 @@ internal class TvCardFocus(private val scope: CoroutineScope) {
 
     fun dispose() {
         animation?.cancel()
+        if (focused && preloadId != null) PlaybackRepository.unfocused(preloadId)
     }
 
     // A área usada pelo D-pad é a célula original. Só a imagem dentro dela cresce.
-    val observer = Modifier.onFocusChanged { focus(it.isFocused) }
     val drawing = Modifier
         .graphicsLayer {
             scaleX = scale

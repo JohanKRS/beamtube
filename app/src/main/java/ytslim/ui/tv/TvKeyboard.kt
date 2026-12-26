@@ -83,7 +83,8 @@ internal object TvKeyboard {
     fun apply(text: String, cap: Cap): String = when (cap.action) {
         null -> text + cap.text
         Action.SPACE -> if (text.isEmpty() || text.endsWith(' ')) text else "$text "
-        Action.DELETE -> text.dropLast(1)
+        // Uma sugestão pode terminar com um caractere fora do BMP, como um emoji.
+        Action.DELETE -> if (text.isEmpty()) text else text.dropLast(Character.charCount(text.codePointBefore(text.length)))
         Action.CLEAR -> ""
     }
 
@@ -161,6 +162,7 @@ internal object TvKeyboard {
                     if (it.nativeKeyEvent.keyCode in OkKeys) pressed = it.type == KeyEventType.KeyDown
                     false
                 }
+                .then(TvButtonFocus)
                 .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {

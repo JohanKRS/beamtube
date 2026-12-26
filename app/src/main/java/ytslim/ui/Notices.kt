@@ -139,15 +139,19 @@ fun metaAfterChannel(info: String?, channelName: String?, published: String?): S
  * entre as palavras. Aqui o ponto e os espaços em volta dele ganham um pouco de ar. Vale para toda
  * linha de detalhes das listas (vídeos, playlists e canais).
  */
-fun spacedDots(raw: String): AnnotatedString = buildAnnotatedString {
+fun spacedDots(raw: String): AnnotatedString {
     // O YouTube separa com "•" (as playlists chegam assim), às vezes cercado por marcas bidi: um ponto só no app inteiro.
     // As visualizações só com o número em toda lista (1.0.27), como a TV escreve desde dezembro de 2026.
     val text = ViewCount.numberOnly(Handles.bullets(Handles.clean(raw))).replace(" • ", DOT)
-    append(text)
-    var at = text.indexOf(DOT)
-    while (at >= 0) {
-        addStyle(DOT_SPAN, at, at + DOT.length)
-        at = text.indexOf(DOT, at + DOT.length)
+    val first = text.indexOf(DOT)
+    if (first < 0) return AnnotatedString(text)
+    return buildAnnotatedString {
+        append(text)
+        var at = first
+        while (at >= 0) {
+            addStyle(DOT_SPAN, at, at + DOT.length)
+            at = text.indexOf(DOT, at + DOT.length)
+        }
     }
 }
 
@@ -158,10 +162,13 @@ private val DOT_SPAN = SpanStyle(letterSpacing = TextUnit(0.1f, TextUnitType.Em)
  * O mesmo respiro do [spacedDots] para um TextView (o player): os espaços em volta de cada "·"
  * ficam com o dobro da largura.
  */
-fun spacedDotsForViews(text: String): CharSequence = android.text.SpannableString(text).apply {
-    text.forEachIndexed { i, c ->
-        if (c == ' ' && (text.getOrNull(i - 1) == '·' || text.getOrNull(i + 1) == '·')) {
-            setSpan(android.text.style.ScaleXSpan(2f), i, i + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+fun spacedDotsForViews(text: String): CharSequence {
+    if ('·' !in text) return text
+    return android.text.SpannableString(text).apply {
+        text.forEachIndexed { i, c ->
+            if (c == ' ' && (text.getOrNull(i - 1) == '·' || text.getOrNull(i + 1) == '·')) {
+                setSpan(android.text.style.ScaleXSpan(2f), i, i + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
         }
     }
 }

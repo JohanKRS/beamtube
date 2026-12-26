@@ -34,6 +34,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -59,6 +60,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.performSemanticsAction
 import org.junit.After
@@ -479,7 +481,7 @@ class ScreenShots {
         Look.accent = Accent.SILVER_RED
         shot("phone-settings-accent", action = { compose.onNode(hasScrollAction()).performScrollToKey("accent") }) {
             MobileUi.Theme {
-                MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(SettingsViewModel(), {}, {}, {}, {}) }
+                MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(viewModel<SettingsViewModel>(), {}, {}, {}, {}) }
             }
         }
     }
@@ -949,7 +951,7 @@ class ScreenShots {
     @Config(qualifiers = "w411dp-h891dp-xxhdpi")
     fun phoneSettings() = shot("phone-settings") {
         MobileUi.Theme {
-            MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(SettingsViewModel(), {}, {}, {}, {}) }
+            MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(viewModel<SettingsViewModel>(), {}, {}, {}, {}) }
         }
     }
 
@@ -957,7 +959,7 @@ class ScreenShots {
     @Config(qualifiers = "w411dp-h2200dp-xxhdpi")
     fun phoneSettingsLong() = shot("phone-settings-long") {
         MobileUi.Theme {
-            MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(SettingsViewModel(), {}, {}, {}, {}) }
+            MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(viewModel<SettingsViewModel>(), {}, {}, {}, {}) }
         }
     }
 
@@ -968,7 +970,7 @@ class ScreenShots {
         compose.onNode(hasScrollAction()).performScrollToKey("icon")
     }) {
         MobileUi.Theme {
-            MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(SettingsViewModel(), {}, {}, {}, {}) }
+            MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(viewModel<SettingsViewModel>(), {}, {}, {}, {}) }
         }
     }
 
@@ -1029,16 +1031,11 @@ class ScreenShots {
             }
             compose.waitForIdle()
         }
-        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        val title = compose.onNode(hasText(videos[0].title)).fetchSemanticsNode().boundsInRoot
-        val focusable = androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Focused)
-        val card = compose.onAllNodes(focusable).fetchSemanticsNodes()
-            .filter { it.boundsInRoot.bottom <= title.top + 1 && it.boundsInRoot.left in (title.left - 8)..(title.left + 8) }
-            .maxBy { it.boundsInRoot.bottom }
-        compose.onNode(androidx.compose.ui.test.SemanticsMatcher("card") { it.id == card.id }).requestFocus()
+        compose.onNode(androidx.compose.ui.test.hasContentDescription(videos[0].title) and hasClickAction()).requestFocus().assertIsFocused()
         compose.waitForIdle()
         repeat(3) { key(android.view.KeyEvent.KEYCODE_DPAD_DOWN) }
         key(android.view.KeyEvent.KEYCODE_DPAD_RIGHT)
+        compose.onNode(androidx.compose.ui.test.hasContentDescription(videos[13].title) and hasClickAction()).assertIsFocused()
         compose.mainClock.advanceTimeBy(1_000)
         val ok = android.view.KeyEvent.KEYCODE_DPAD_CENTER
         compose.runOnUiThread { compose.activity.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, ok)) }
@@ -1062,7 +1059,7 @@ class ScreenShots {
                 }
                 Spacer(Modifier.height(24.dp))
                 TvUi.VideoGrid(
-                    feed(list.value), "", {}, {}, null, takeFocus = false, onFocusTaken = {}, showSaved = false,
+                    feed(list.value), "", {}, {}, null, takeFocus = true, onFocusTaken = {}, showSaved = false,
                     onRemove = { gone -> list.value = list.value.filterNot { it.id == gone.id } },
                     removeLabel = "Remove from this playlist",
                 )
@@ -1226,13 +1223,7 @@ class ScreenShots {
 
     /** O OK longo no segundo vídeo das Inscrições, na TV: o menu com salvar, o canal e os relacionados. */
     private fun tvHoldShot(name: String) = shot(name, action = {
-        compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        val title = compose.onNode(hasText(videos[1].title)).fetchSemanticsNode().boundsInRoot
-        val focusable = androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Focused)
-        val card = compose.onAllNodes(focusable).fetchSemanticsNodes()
-            .filter { it.boundsInRoot.bottom <= title.top + 1 && it.boundsInRoot.left in (title.left - 8)..(title.left + 8) }
-            .maxBy { it.boundsInRoot.bottom }
-        compose.onNode(androidx.compose.ui.test.SemanticsMatcher("card") { it.id == card.id }).requestFocus()
+        compose.onNode(androidx.compose.ui.test.hasContentDescription(videos[1].title) and hasClickAction()).requestFocus().assertIsFocused()
         compose.waitForIdle()
         compose.mainClock.advanceTimeBy(1_000)
         val ok = android.view.KeyEvent.KEYCODE_DPAD_CENTER
@@ -1245,7 +1236,7 @@ class ScreenShots {
         CompositionLocalProvider(LocalOpenRelated provides {}) {
             TvUi.Theme {
                 TvUi.Home(HomeTab.SUBSCRIPTIONS, {}, {}) {
-                    TvUi.VideoGrid(feed(), "", {}, {}, {}, takeFocus = false, onFocusTaken = {})
+                    TvUi.VideoGrid(feed(), "", {}, {}, {}, takeFocus = true, onFocusTaken = {})
                 }
             }
         }
@@ -1254,6 +1245,10 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun tvHold() = tvHoldShot("tv-hold")
+
+    @Test
+    @Config(qualifiers = "pt-rBR-w960dp-h540dp-land-television-xhdpi")
+    fun tvHoldPortuguese() = tvHoldShot("tv-hold-pt")
 
     @Test
     @Config(qualifiers = "es-w960dp-h540dp-land-television-xhdpi")
@@ -1349,6 +1344,22 @@ class ScreenShots {
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun tvTopics() = shot("tv-topics") { TvUi.Theme { TvUi.Topics(topicsVm(lessStep = false), firstRun = true) {} } }
 
+    @Test
+    @Config(qualifiers = "pt-rBR-w960dp-h540dp-land-television-xhdpi")
+    fun tvTopicsPortuguese() {
+        val vm = topicsVm(lessStep = false)
+        shot("tv-topics-pt", action = { compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) } }) {
+            TvUi.Theme { TvUi.Topics(vm, firstRun = true) {} }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "pt-rBR-w960dp-h540dp-land-television-xhdpi")
+    fun tvTopicsLessPortuguese() {
+        val vm = topicsVm(lessStep = true)
+        shot("tv-topics-less-pt") { TvUi.Theme { TvUi.Topics(vm, firstRun = true) {} } }
+    }
+
     /** Sem nada marcado: as sugestões precisam estar no mesmo lugar que na foto com algumas marcadas. */
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
@@ -1376,7 +1387,7 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "pt-w411dp-h2200dp-xxhdpi")
     fun phoneSettingsPortuguese() = shot("phone-settings-pt") {
-        MobileUi.Theme { MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(SettingsViewModel(), {}, {}, {}, {}) } }
+        MobileUi.Theme { MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(viewModel<SettingsViewModel>(), {}, {}, {}, {}) } }
     }
 
     /**
@@ -1402,19 +1413,19 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "w411dp-h2200dp-xxhdpi")
     fun phoneSettingsBlocked() = withBlocked("phone-settings-blocked") {
-        MobileUi.Theme { MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(SettingsViewModel(), {}, {}, {}, {}) } }
+        MobileUi.Theme { MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(viewModel<SettingsViewModel>(), {}, {}, {}, {}) } }
     }
 
     @Test
     @Config(qualifiers = "pt-w411dp-h2200dp-xxhdpi")
     fun phoneSettingsBlockedPortuguese() = withBlocked("phone-settings-blocked-pt") {
-        MobileUi.Theme { MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(SettingsViewModel(), {}, {}, {}, {}) } }
+        MobileUi.Theme { MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(viewModel<SettingsViewModel>(), {}, {}, {}, {}) } }
     }
 
     @Test
     @Config(qualifiers = "w960dp-h2000dp-television-xhdpi")
     fun tvSettingsBlocked() = withBlocked("tv-settings-blocked") {
-        TvUi.Theme { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) }
+        TvUi.Theme { TvUi.Settings(viewModel<SettingsViewModel>(), {}, {}, {}, {}) }
     }
 
     /**
@@ -1445,7 +1456,7 @@ class ScreenShots {
                     compose.onNode(hasText(focus) and hasClickAction(), useUnmergedTree = false).requestFocus()
                 }
             }) {
-                TvUi.Theme { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) }
+                TvUi.Theme { TvUi.Settings(viewModel<SettingsViewModel>(), {}, {}, {}, {}) }
             }
         } finally {
             manager.setEnabledAccessibilityServiceList(emptyList())
@@ -1474,7 +1485,7 @@ class ScreenShots {
         compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         compose.onNode(hasText(row) and hasClickAction(), useUnmergedTree = false).requestFocus()
     }) {
-        TvUi.Theme { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) }
+        TvUi.Theme { TvUi.Settings(viewModel<SettingsViewModel>(), {}, {}, {}, {}) }
     }
 
     @Test
@@ -1544,7 +1555,7 @@ class ScreenShots {
             TvUi.Theme {
                 TvUi.Home(current.value, onTab = { current.value = it }, onReload = {}) { shown ->
                     when (shown) {
-                        HomeTab.SEARCH -> TvUi.Search(SearchViewModel(), {}, {}, {})
+                        HomeTab.SEARCH -> TvUi.Search(viewModel<SearchViewModel>(), {}, {}, {})
                         else -> TvUi.VideoGrid(feed(), "", {}, {}, {}, takeFocus = takeFocus, onFocusTaken = {})
                     }
                 }
@@ -1582,12 +1593,7 @@ class ScreenShots {
     fun tvSideMenuCardFocused() = tvSideMenuShot("tv-side-menu-card-focused", action = {
         // O foco no primeiro card, o que fica junto do menu: ele cresce e não pode sair cortado.
         compose.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        val focusable = androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsProperties.Focused)
-        val menuEdge = with(compose.density) { 80.dp.toPx() }
-        val first = compose.onAllNodes(focusable).fetchSemanticsNodes()
-            .filter { it.boundsInRoot.left > menuEdge && it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) == null }
-            .minWith(compareBy({ it.boundsInRoot.top }, { it.boundsInRoot.left }))
-        compose.onNode(androidx.compose.ui.test.SemanticsMatcher("card") { it.id == first.id }).requestFocus()
+        compose.onNode(androidx.compose.ui.test.hasContentDescription(videos.first().title) and hasClickAction()).requestFocus()
     })
 
     @Test
@@ -1598,20 +1604,20 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun tvSettingsLayout() = shot("tv-settings-layout", action = { focusLayoutRow("Tabs on top") }) {
-        TvUi.Theme { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) }
+        TvUi.Theme { TvUi.Settings(viewModel<SettingsViewModel>(), {}, {}, {}, {}) }
     }
 
     /** Settings > Captions: o idioma da legenda, que saiu do player (pedido do Johan depois da 1.0.9). */
     @Test
     @Config(qualifiers = "pt-w960dp-h540dp-land-television-xhdpi")
     fun tvSettingsCaptionsPortuguese() = shot("tv-settings-captions-pt", action = { focusLayoutRow("Original", title = "Legendas") }) {
-        TvUi.Theme { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) }
+        TvUi.Theme { TvUi.Settings(viewModel<SettingsViewModel>(), {}, {}, {}, {}) }
     }
 
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun tvSettingsCaptions() = shot("tv-settings-captions", action = { focusLayoutRow("Original", title = "Captions") }) {
-        TvUi.Theme { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) }
+        TvUi.Theme { TvUi.Settings(viewModel<SettingsViewModel>(), {}, {}, {}, {}) }
     }
 
     @Test
@@ -1619,7 +1625,7 @@ class ScreenShots {
     fun phoneSettingsCaptionsPortuguese() = shot("phone-settings-captions-pt", action = {
         compose.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(hasText("Inglês"))
     }) {
-        MobileUi.Theme { MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(SettingsViewModel(), {}, {}, {}, {}) } }
+        MobileUi.Theme { MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(viewModel<SettingsViewModel>(), {}, {}, {}, {}) } }
     }
 
     /** Os endereços do manifesto, como o Android os devolve. */
@@ -1636,7 +1642,7 @@ class ScreenShots {
             shot(name, action = {
                 compose.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToKey("captions")
             }) {
-                MobileUi.Theme { MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(SettingsViewModel(), {}, {}, {}, {}) } }
+                MobileUi.Theme { MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(viewModel<SettingsViewModel>(), {}, {}, {}, {}) } }
             }
         } finally {
             YouTubeLinks.forTests = null
@@ -1676,7 +1682,92 @@ class ScreenShots {
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun tvSettings() = shot("tv-settings") {
         TvUi.Theme {
-            TvUi.Settings(SettingsViewModel(), {}, {}, {}, {})
+            TvUi.Settings(viewModel<SettingsViewModel>(), {}, {}, {}, {})
+        }
+    }
+
+    /** O mesmo percurso das setas no teste de navegação, com a altura real da tela de TV. */
+    private fun tvSettingsSectionShot(name: String, presses: Int) = shot(name, action = {
+        repeat(presses) {
+            compose.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+            compose.waitForIdle()
+        }
+    }) { TvUi.Theme { TvUi.Settings(viewModel<SettingsViewModel>(), {}, {}, {}, {}) } }
+
+    @Test
+    @Config(qualifiers = "pt-rBR-w960dp-h540dp-land-television-xhdpi")
+    fun tvSettingsPortuguese() = tvSettingsSectionShot("tv-settings-pt", 0)
+
+    @Test
+    @Config(qualifiers = "pt-rBR-w960dp-h540dp-land-television-xhdpi")
+    fun tvSettingsRemotePortuguese() = tvSettingsSectionShot("tv-settings-remote-pt", 7)
+
+    @Test
+    @Config(qualifiers = "pt-rBR-w960dp-h540dp-land-television-xhdpi")
+    fun tvSettingsJumpPortuguese() = tvSettingsSectionShot("tv-settings-jump-pt", 9)
+
+    @Test
+    @Config(qualifiers = "pt-rBR-w960dp-h540dp-land-television-xhdpi")
+    fun tvSettingsColorPortuguese() = tvSettingsSectionShot("tv-settings-color-pt", 12)
+
+    @Test
+    @Config(qualifiers = "pt-rBR-w960dp-h540dp-land-television-xhdpi")
+    fun tvSignInFailedPortuguese() = shot("tv-sign-in-failed-pt") {
+        TvUi.Theme {
+            TvUi.SignInContent(SignInViewModel.State.Error(PageError.NETWORK), {}, {}, null)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "pt-rBR-w960dp-h540dp-land-television-xhdpi")
+    fun tvHistoryPortuguese() = shot("tv-history-pt") {
+        TvUi.Theme {
+            TvUi.Home(HomeTab.HISTORY, {}, {}) {
+                TvUi.VideoGrid(feed(tvLine(author = true)), "", {}, {}, {}, takeFocus = true, onFocusTaken = {})
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "pt-rBR-w960dp-h540dp-land-television-xhdpi")
+    fun tvRecommendedPortuguese() = shot("tv-recommended-pt") {
+        TvUi.Theme {
+            TvUi.Home(HomeTab.RECOMMENDED, {}, {}) {
+                TvUi.VideoGrid(feed(tvLine(author = false)), "", {}, {}, {}, takeFocus = true, onFocusTaken = {})
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "pt-rBR-w960dp-h540dp-land-television-xhdpi")
+    fun tvChannelPlaylistsPortuguese() = shot("tv-channel-playlists-pt") {
+        val (title, state, subscription) = channel(subscribed = true)
+        TvUi.Theme { TvUi.ChannelPage(title, state, false, subscription, {}, {}, {}, {}, {}, {}, initialTab = 1) }
+    }
+
+    @Test
+    @Config(qualifiers = "pt-rBR-w960dp-h540dp-land-television-xhdpi")
+    fun tvReorderPortuguese() = shot("tv-reorder-pt", action = {
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        compose.waitForIdle()
+        compose.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+    }) {
+        val held = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Int?>(null) }
+        TvUi.Theme {
+            Column(Modifier.fillMaxSize().padding(start = 48.dp, end = 48.dp, top = 26.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.tv.material3.Text("Assistir mais tarde", style = androidx.tv.material3.MaterialTheme.typography.headlineMedium)
+                    Spacer(Modifier.size(24.dp))
+                    androidx.tv.material3.Button(onClick = {}) { androidx.tv.material3.Text("Pronto") }
+                }
+                androidx.tv.material3.Text(
+                    androidx.compose.ui.res.stringResource(ytslim.R.string.reorder_hint_tv),
+                    style = androidx.tv.material3.MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                Spacer(Modifier.height(24.dp))
+                TvUi.ReorderList(videos, held, { held.value = null }, { _, _ -> }, {})
+            }
         }
     }
 
@@ -1684,7 +1775,7 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun tvSearch() = shot("tv-search") {
-        TvUi.Theme { TvUi.Home(HomeTab.SEARCH, {}, {}) { TvUi.Search(SearchViewModel(), {}, {}, {}) } }
+        TvUi.Theme { TvUi.Home(HomeTab.SEARCH, {}, {}) { TvUi.Search(viewModel<SearchViewModel>(), {}, {}, {}) } }
     }
 
     /** A Busca vazia com as últimas buscas (1.0.22, pedido do Johan), para buscar de novo com um OK. */
@@ -1714,7 +1805,7 @@ class ScreenShots {
             TvUi.Theme {
                 TvUi.Home(current.value, onTab = { current.value = it }, onReload = {}) { shown ->
                     if (shown == HomeTab.SEARCH) {
-                        TvUi.Search(SearchViewModel(), {}, {}, {})
+                        TvUi.Search(viewModel<SearchViewModel>(), {}, {}, {})
                     } else {
                         TvUi.VideoGrid(feed(), "", {}, {}, {}, takeFocus = false, onFocusTaken = {})
                     }
@@ -1781,7 +1872,7 @@ class ScreenShots {
         compose.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         compose.onNode(hasText("a") and hasClickAction()).requestFocus()
     }) {
-        TvUi.Theme { TvUi.Home(HomeTab.MUSIC, {}, {}) { TvUi.Music(MusicViewModel(MusicViewModel.Shelf(videos), null), {}, {}) } }
+        TvUi.Theme { TvUi.Home(HomeTab.MUSIC, {}, {}) { TvUi.Music(viewModel { MusicViewModel(MusicViewModel.Shelf(videos), null) }, {}, {}) } }
     }
 
     @Test
@@ -1831,19 +1922,19 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "w411dp-h891dp-xxhdpi")
     fun phoneTopicLists() = withTopics("phone-topic-lists") {
-        MobileUi.Theme { MobileUi.TopicLists(TopicListsViewModel()) {} }
+        MobileUi.Theme { MobileUi.TopicLists(viewModel<TopicListsViewModel>()) {} }
     }
 
     @Test
     @Config(qualifiers = "pt-w411dp-h891dp-xxhdpi")
     fun phoneTopicListsPortuguese() = withTopics("phone-topic-lists-pt") {
-        MobileUi.Theme { MobileUi.TopicLists(TopicListsViewModel()) {} }
+        MobileUi.Theme { MobileUi.TopicLists(viewModel<TopicListsViewModel>()) {} }
     }
 
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun tvTopicLists() = withTopics("tv-topic-lists") {
-        TvUi.Theme { TvUi.TopicLists(TopicListsViewModel()) {} }
+        TvUi.Theme { TvUi.TopicLists(viewModel<TopicListsViewModel>()) {} }
     }
 
     /**
@@ -1852,7 +1943,7 @@ class ScreenShots {
      */
     @Composable
     private fun subscribedVm(): SubscribedPlaylistsViewModel {
-        val vm = androidx.compose.runtime.remember { SubscribedPlaylistsViewModel() }
+        val vm = viewModel<SubscribedPlaylistsViewModel>()
         androidx.compose.runtime.LaunchedEffect(vm) {
             @Suppress("UNCHECKED_CAST")
             val state = SubscribedPlaylistsViewModel::class.java.getDeclaredField("_playlists").apply { isAccessible = true }
@@ -1888,7 +1979,7 @@ class ScreenShots {
     fun phoneSettingsPlaylists() = shot("phone-settings-playlists", action = {
         compose.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(hasText("Subscribed playlists"))
     }) {
-        MobileUi.Theme { MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(SettingsViewModel(), {}, {}, {}, {}) } }
+        MobileUi.Theme { MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(viewModel<SettingsViewModel>(), {}, {}, {}, {}) } }
     }
 
     /** O grupo dos tópicos nos Ajustes, com a linha que leva aos tópicos um por um e quantos há. */
@@ -1897,13 +1988,16 @@ class ScreenShots {
     fun phoneSettingsTopics() = withTopics("phone-settings-topics", action = {
         compose.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(hasText("Choose from suggestions"))
     }) {
-        MobileUi.Theme { MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(SettingsViewModel(), {}, {}, {}, {}) } }
+        MobileUi.Theme { MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(viewModel<SettingsViewModel>(), {}, {}, {}, {}) } }
     }
 
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
-    fun tvSettingsTopics() = withTopics("tv-settings-topics", action = { focusLayoutRow("Your topics", title = "Topics") }) {
-        TvUi.Theme { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) }
+    fun tvSettingsTopics() = withTopics("tv-settings-topics", action = {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        focusLayoutRow(app.getString(R.string.settings_topics_yours), title = app.getString(R.string.settings_topics))
+    }) {
+        TvUi.Theme { TvUi.Settings(viewModel<SettingsViewModel>(), {}, {}, {}, {}) }
     }
 
     /** A cor do fundo nos Ajustes (1.0.8): o preto puro escolhido no celular. */
@@ -1914,7 +2008,7 @@ class ScreenShots {
         shot("phone-settings-background", action = {
             compose.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(hasText("Background"))
         }) {
-            MobileUi.Theme { MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(SettingsViewModel(), {}, {}, {}, {}) } }
+            MobileUi.Theme { MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(viewModel<SettingsViewModel>(), {}, {}, {}, {}) } }
         }
     }
 
@@ -1941,7 +2035,7 @@ class ScreenShots {
     fun tvSettingsBackground() {
         Backgrounds.select(Background.GRAPHITE)
         shot("tv-settings-background", action = { focusLayoutRow("Graphite", title = "Background") }) {
-            TvUi.Theme { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) }
+            TvUi.Theme { TvUi.Settings(viewModel<SettingsViewModel>(), {}, {}, {}, {}) }
         }
     }
 
@@ -2015,7 +2109,7 @@ class ScreenShots {
     fun phoneUsersSettings() {
         openUser(0)
         shot("phone-users-settings") {
-            MobileUi.Theme { MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(SettingsViewModel(), {}, {}, {}, {}) } }
+            MobileUi.Theme { MobileUi.Home(HomeTab.SETTINGS, {}, {}) { MobileUi.Settings(viewModel<SettingsViewModel>(), {}, {}, {}, {}) } }
         }
     }
 
@@ -2025,7 +2119,7 @@ class ScreenShots {
     fun phoneGuest() {
         openUser(null)
         shot("phone-guest") {
-            MobileUi.Theme { MobileUi.Home(HomeTab.SEARCH, {}, {}) { MobileUi.Search(SearchViewModel(), {}, {}, {}) } }
+            MobileUi.Theme { MobileUi.Home(HomeTab.SEARCH, {}, {}) { MobileUi.Search(viewModel<SearchViewModel>(), {}, {}, {}) } }
         }
     }
 
@@ -2034,7 +2128,7 @@ class ScreenShots {
     fun phoneGuestMenu() {
         openUser(null)
         shot("phone-guest-menu", action = ::tapPhoto) {
-            MobileUi.Theme { MobileUi.Home(HomeTab.SEARCH, {}, {}) { MobileUi.Search(SearchViewModel(), {}, {}, {}) } }
+            MobileUi.Theme { MobileUi.Home(HomeTab.SEARCH, {}, {}) { MobileUi.Search(viewModel<SearchViewModel>(), {}, {}, {}) } }
         }
     }
 
@@ -2043,7 +2137,7 @@ class ScreenShots {
     fun tabletGuest() {
         openUser(null)
         shot("tablet-guest") {
-            MobileUi.Theme { MobileUi.Home(HomeTab.SEARCH, {}, {}) { MobileUi.Search(SearchViewModel(), {}, {}, {}) } }
+            MobileUi.Theme { MobileUi.Home(HomeTab.SEARCH, {}, {}) { MobileUi.Search(viewModel<SearchViewModel>(), {}, {}, {}) } }
         }
     }
 
@@ -2059,7 +2153,10 @@ class ScreenShots {
             "Two Minute Papers", "Captain Disillusion", "Map Men", "Hank Green", "Linus Tech Tips", "Tasting History",
             "Adam Ragusea", "Kitchen Science Lab", "Mustard",
         ).map { name -> "UC" + name.filter { it.isLetterOrDigit() }.take(22) to name }
-        sortedChannels((fromVideos + more).map { (id, name) -> ytslim.data.Channel(id, name, null, "avatar:$id") })
+        sortedChannels((fromVideos + more).map { (id, name) ->
+            val photo = "avatar:$id".takeIf { File(dir, "avatars/$id.jpg").isFile }
+            ytslim.data.Channel(id, name, null, photo)
+        })
     }
 
     /** Os canais que a página do Veritasium mostra. */
@@ -2175,7 +2272,7 @@ class ScreenShots {
             TvUi.Theme {
                 TvUi.Home(tab, {}, {}) { shown ->
                     when {
-                        shown == HomeTab.SEARCH -> TvUi.Search(SearchViewModel(), {}, {}, {})
+                        shown == HomeTab.SEARCH -> TvUi.Search(viewModel<SearchViewModel>(), {}, {}, {})
                         else -> TvUi.VideoGrid(feed(videos), "", {}, {}, {}, takeFocus = false, onFocusTaken = {})
                     }
                 }
@@ -2221,7 +2318,7 @@ class ScreenShots {
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun tvUsersSettings() {
         openUser(0)
-        shot("tv-users-settings") { TvUi.Theme { TvUi.Settings(SettingsViewModel(), {}, {}, {}, {}) } }
+        shot("tv-users-settings") { TvUi.Theme { TvUi.Settings(viewModel<SettingsViewModel>(), {}, {}, {}, {}) } }
     }
 
     @Test
@@ -2291,7 +2388,9 @@ class ScreenShots {
         // A rádio da Music: o botão de pular aparece no celular (nada vai à rede nas fotos).
         if (music) ytslim.data.PlayQueue.startRadio(clips[1])
         try {
-            playerShotAt(name, tv, jumped, scrub, captions, hidden, live, channelFocused, captionsAtMs, rolling, loading, sleep, swipe, shelf, slim, music, quality, focus, tvLine, liveScrub, lit, panelFocus)
+            ytslim.player.withPendingStream {
+                playerShotAt(name, tv, jumped, scrub, captions, hidden, live, channelFocused, captionsAtMs, rolling, loading, sleep, swipe, shelf, slim, music, quality, focus, tvLine, liveScrub, lit, panelFocus)
+            }
         } finally {
             if (liveScrub != null) coil3.SingletonImageLoader.reset()
             ytslim.player.SleepBrightness.set(100)
@@ -2330,7 +2429,8 @@ class ScreenShots {
             .setSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK, true)
         val v = if (music) clips[1] else if (tvLine) tvLine(author = true)[1].let { it.copy(published = ytslim.data.Published.of(it)) } else videos[1]
         val intent = ytslim.player.PlayerActivity.intent(context, v.id, v.title, published = v.published)
-        val activity = org.robolectric.Robolectric.buildActivity(ytslim.player.PlayerActivity::class.java, intent).setup().get()
+        val screen = org.robolectric.Robolectric.buildActivity(ytslim.player.PlayerActivity::class.java, intent).setup()
+        val activity = screen.get()
         val playerView = activity.findViewById<androidx.media3.ui.PlayerView>(ytslim.R.id.player_view)
         val thumb = BitmapFactory.decodeFile(File(dir, "thumbs/${v.id}.jpg").path)
         // A tela de carregando ([PlayerLoading]): nas fotos do vídeo tocando, o primeiro quadro já veio.
@@ -2526,6 +2626,13 @@ class ScreenShots {
         // Sem vídeo carregado, o Media3 deixa o play desligado e apagado: na tela ele fica aceso.
         playerView.findViewById<android.view.View>(androidx.media3.ui.R.id.exo_play_pause)?.alpha = 1f
         val view = activity.window.decorView
+        if (loading == "failed") {
+            ytslim.player.simulatePlaybackFailure(activity)
+            relayout(activity)
+            check(view.findViewById<android.view.View>(ytslim.R.id.player_retry).isFocused)
+        } else {
+            check(view.findViewById<android.view.View>(ytslim.R.id.player_message)?.isShown != true)
+        }
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         view.draw(android.graphics.Canvas(bitmap))
         val out = File(dir, "out").apply { mkdirs() }
@@ -2539,6 +2646,7 @@ class ScreenShots {
             }
             File(out, "$name.json").writeText(spots.joinToString(",\n", "{\n", "\n}\n"))
         }
+        screen.close()
     }
 
     /**
@@ -2723,6 +2831,10 @@ class ScreenShots {
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
     fun playerTvOpening() = playerShot("player-tv-opening", tv = true, loading = "opening")
+
+    @Test
+    @Config(qualifiers = "pt-rBR-w960dp-h540dp-land-television-xhdpi")
+    fun playerTvRetryPortuguese() = playerShot("player-tv-retry-pt", tv = true, loading = "failed")
 
     @Test
     @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")

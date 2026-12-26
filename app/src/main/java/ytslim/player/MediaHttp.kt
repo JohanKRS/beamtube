@@ -5,6 +5,7 @@ import android.net.http.HttpEngine
 import android.os.Build
 import android.os.ext.SdkExtensions
 import android.util.Log
+import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.annotation.OptIn
 import androidx.annotation.RequiresExtension
 import androidx.media3.common.util.UnstableApi
@@ -31,7 +32,7 @@ internal object MediaHttp {
     private const val READ_TIMEOUT_MS = 20_000
 
     fun factory(context: Context, userAgent: String): HttpDataSource.Factory {
-        if (modern) {
+        if (hasHttpEngine()) {
             runCatching { return Modern.factory(context.applicationContext, userAgent) }
                 .onFailure { Log.w(TAG, "HttpEngine unavailable, using OkHttp HTTP/2", it) }
         }
@@ -40,11 +41,14 @@ internal object MediaHttp {
 
     /** Inicializa o cliente HTTP do player fora da thread da tela, para o primeiro vídeo não esperar por ele. */
     fun warmUp(context: Context) {
-        if (modern) runCatching { Modern.warmUp(context.applicationContext) }
+        if (hasHttpEngine()) runCatching { Modern.warmUp(context.applicationContext) }
         else runCatching { Legacy.warmUp() }
     }
 
     /** O HttpEngine chegou no Android 14 e, pelo módulo de rede atualizável, no 12 e no 13. */
+    @ChecksSdkIntAtLeast(extension = Build.VERSION_CODES.S, api = 7)
+    private fun hasHttpEngine(): Boolean = modern
+
     private val modern: Boolean by lazy {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             runCatching { SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= 7 }.getOrDefault(false)

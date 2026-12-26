@@ -30,6 +30,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -45,6 +46,8 @@ import ytslim.data.Storyboard
 @OptIn(DelicateCoilApi::class)
 @RunWith(RobolectricTestRunner::class)
 class LivePreviewTest {
+    @get:Rule val stream = pendingStream()
+
     private lateinit var activity: PlayerActivity
     private lateinit var playerView: PlayerView
 

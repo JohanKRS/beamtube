@@ -1,6 +1,7 @@
 package ytslim.ui.tv
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,23 +10,36 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,7 +72,7 @@ private val ChipPadding = 10.dp
 @Composable
 internal fun TvTopics(vm: TopicsViewModel, firstRun: Boolean, onDone: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val res = LocalContext.current.resources
+    val res = LocalResources.current
     val more = state.step == Step.MORE
     BackHandler(enabled = !more) { vm.back() }
     val firstChip = remember { FocusRequester() }
@@ -83,25 +97,12 @@ internal fun TvTopics(vm: TopicsViewModel, firstRun: Boolean, onDone: () -> Unit
         Spacer(Modifier.height(20.dp - ChipFocusRoom))
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)) {
             if (state.loaded) {
-                val selectedColors = ButtonDefaults.colors(
-                    containerColor = Look.Fill,
-                    contentColor = Look.OnGlow,
-                    focusedContainerColor = Look.Text,
-                    focusedContentColor = Look.Ground,
-                )
-                val unselectedColors = ButtonDefaults.colors(
-                    containerColor = Look.Surface,
-                    contentColor = Look.Text,
-                    focusedContainerColor = Look.Text,
-                    focusedContentColor = Look.Ground,
-                )
                 val toggle = remember(vm) { vm::toggle }
                 // Cada linha vai até a borda direita, menos a última (ver JustifiedFlow).
                 JustifiedFlow(
                     spacing = 10.dp,
                     lineSpacing = 10.dp,
-                    // O botão em foco cresce 10% e a rolagem corta o que passa da borda de cima: a primeira
-                    // linha começa um pouco abaixo dela, no mesmo lugar de antes na tela.
+                    // A primeira linha deixa o contorno do foco dentro da área de rolagem.
                     modifier = Modifier.padding(top = ChipFocusRoom),
                 ) {
                     state.shown.forEachIndexed { index, topic ->
@@ -109,7 +110,6 @@ internal fun TvTopics(vm: TopicsViewModel, firstRun: Boolean, onDone: () -> Unit
                         TvTopicChip(
                             label = stringResource(topic.label),
                             selected = selected,
-                            colors = if (selected) selectedColors else unselectedColors,
                             modifier = if (index == 0) Modifier.focusRequester(firstChip) else Modifier,
                             onClick = { toggle(topic) },
                         )
@@ -144,28 +144,49 @@ internal fun TvTopics(vm: TopicsViewModel, firstRun: Boolean, onDone: () -> Unit
 private val SelectedChipPadding = PaddingValues(horizontal = ChipPadding, vertical = 8.dp)
 private val UnselectedChipPadding = PaddingValues(horizontal = ChipPadding + (CheckSize + CheckGap) / 2, vertical = 8.dp)
 
+// No branco com vermelho o fundo selecionado é quase igual ao do foco. O intervalo escuro
+// de 2 dp separa o contorno da seleção. Só a sugestão com foco precisa de uma camada de escala.
+private val TopicFocus = Modifier.scale(1.04f).drawBehind {
+    val gap = 3.dp.toPx()
+    drawRoundRect(
+        color = Look.Text,
+        topLeft = Offset(-gap, -gap),
+        size = Size(size.width + 2 * gap, size.height + 2 * gap),
+        cornerRadius = CornerRadius(size.height / 2 + gap),
+        style = Stroke(2.dp.toPx()),
+    )
+}
+
 /** A mesma largura marcado ou não: sem o visto, o espaço dele fica dos dois lados do nome. */
 @Composable
 private fun TvTopicChip(
     label: String,
     selected: Boolean,
-    colors: androidx.tv.material3.ButtonColors,
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
-    Button(
-        onClick = onClick,
-        modifier = modifier,
-        colors = colors,
-        contentPadding = if (selected) SelectedChipPadding else UnselectedChipPadding,
+    var focused by remember { mutableStateOf(false) }
+    val background = if (focused) Look.Text else if (selected) Look.Fill else Look.Surface
+    val ink = if (focused) Look.Ground else if (selected) Look.OnGlow else Look.Text
+    Row(
+        modifier = modifier
+            .onFocusChanged { focused = it.isFocused }
+            .then(TvButtonFocus)
+            .toggleable(
+                value = selected, role = Role.Checkbox, interactionSource = null, indication = null,
+                onValueChange = { onClick() },
+            )
+            .then(if (focused) TopicFocus else Modifier)
+            .background(background, CircleShape)
+            .heightIn(min = 36.dp)
+            .padding(if (selected) SelectedChipPadding else UnselectedChipPadding),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        // No meio do botão, que pode estar mais largo que o nome (a linha vai até a borda).
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            if (selected) {
-                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(CheckSize))
-                Spacer(Modifier.width(CheckGap))
-            }
-            Text(label, style = MaterialTheme.typography.labelLarge)
+        if (selected) {
+            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(CheckSize), tint = ink)
+            Spacer(Modifier.width(CheckGap))
         }
+        Text(label, style = MaterialTheme.typography.labelLarge, color = ink)
     }
 }

@@ -94,8 +94,57 @@ object FeedMerge {
         val ids = feed.mapTo(HashSet(feed.size * 2)) { it.video.id }
         val shown = extras.filter { it.atMs >= cutoff && ids.add(it.video.id) }
         if (shown.isEmpty()) return feed.map { it.video }
-        // sortedByDescending é estável: o feed mantém a ordem do YouTube nos empates.
-        return (feed + shown).sortedByDescending { it.atMs }.map { it.video }
+        // estimate já entrega o feed em ordem. Ordena apenas o complemento. Nos empates,
+        // primeiro os vídeos do feed, depois os das playlists na ordem em que chegaram.
+        val ordered = shown.sortedByDescending { it.atMs }
+        return buildList(feed.size + ordered.size) {
+            var extra = 0
+            for (item in feed) {
+                while (extra < ordered.size && ordered[extra].atMs > item.atMs) add(ordered[extra++].video)
+                add(item.video)
+            }
+            while (extra < ordered.size) add(ordered[extra++].video)
+        }
+    }
+}
+
+/**
+ * A contagem e a grade das Inscrições leem os mesmos dados. O indicador de paginação muda
+ * sem trocar as listas. Aproveita também a parte já filtrada quando chega mais uma página.
+ */
+internal class SubscriptionVideos {
+    private var previous = emptyList<Timed>()
+    private var previousExtras = emptyList<Timed>()
+    private var previousFilters: ContentFilters? = null
+    private var lives = false
+    private var complete = false
+    private var kept = emptyList<Timed>()
+    private var keptExtras = emptyList<Timed>()
+    private var videos = emptyList<Video>()
+
+    @Synchronized
+    fun shown(
+        feed: List<Timed>, extras: List<Timed>, showLives: Boolean, filters: ContentFilters, feedComplete: Boolean,
+    ): List<Video> {
+        val same = lives == showLives && previousFilters == filters
+        if (same && previous === feed && previousExtras === extras && complete == feedComplete) return videos
+        if (!same || previous !== feed) {
+            val appended = same && previous.size <= feed.size && previous.indices.all { feed[it] === previous[it] }
+            val incoming = if (appended) feed.subList(previous.size, feed.size) else feed
+            val allowed = incoming.filter { FeedRules.keep(it.video, showLives) && !TopicRules.isBlocked(it.video, filters) }
+            kept = if (appended && kept.isNotEmpty()) kept + allowed else allowed
+        }
+        if (!same || previousExtras !== extras) {
+            // Só as playlists respeitam também os tópicos excluídos. isExcluded já verifica o canal.
+            keptExtras = extras.filter { FeedRules.keep(it.video, showLives) && !TopicRules.isExcluded(it.video, filters) }
+        }
+        videos = FeedMerge.merge(kept, keptExtras, feedComplete)
+        previous = feed
+        previousExtras = extras
+        previousFilters = filters
+        lives = showLives
+        complete = feedComplete
+        return videos
     }
 }
 

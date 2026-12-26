@@ -95,7 +95,7 @@ class PlaybackController(
     sealed interface State {
         data object Loading : State
         data class Playing(val info: PlaybackInfo) : State
-        data class Failed(val message: String) : State
+        data class Failed(val message: String, val canRetry: Boolean = true) : State
     }
 
     /** Botões da página do vídeo. [page] é null enquanto carrega ou sem login. */
@@ -196,6 +196,8 @@ class PlaybackController(
     private var current: PlaybackInfo? = null
     private var saveHistory = true
     private var errorRetries = 0
+    private var retryPositionMs = 0L
+    private var retryResumeHintMs = 0L
     private var loadJob: Job? = null
     private var extrasJob: Job? = null
     private var nextJob: Job? = null
@@ -340,8 +342,17 @@ class PlaybackController(
     /** Mostra o erro. Um vídeo da sequência que não toca (apagado, privado) é pulado. */
     private fun fail(message: String) {
         started.value = true
-        _state.value = State.Failed(message)
+        val playing = _state.value as? State.Playing
+        if (playing != null && !playing.info.isLive) retryPositionMs = player.currentPosition.coerceAtLeast(0)
+        _state.value = State.Failed(message, canRetry = !fromQueue)
         if (fromQueue) playNext(counts = false, delayMs = FAILED_PAUSE_MS) else letSleep()
+    }
+
+    /** Só uma confirmação explícita repete o pedido. Preserva o ponto e a decisão sobre histórico. */
+    fun retry() {
+        val id = videoId ?: return
+        if ((_state.value as? State.Failed)?.canRetry != true) return
+        open(id, retryPositionMs, saveHistory, titleHint, publishedHint, retryResumeHintMs, thumbnail = thumbnailHint)
     }
 
     /**
@@ -350,6 +361,8 @@ class PlaybackController(
      */
     private fun load(videoId: String, startPositionMs: Long, resumeHintMs: Long = 0L) {
         loadJob?.cancel()
+        retryPositionMs = startPositionMs
+        retryResumeHintMs = resumeHintMs
         _state.value = State.Loading
         holdAwake()
         loadJob = scope.launch {
@@ -357,7 +370,7 @@ class PlaybackController(
             val savedStart = if (startPositionMs > 0) null else async { WatchPositions.startAt(videoId, resumeHintMs) }
             val settingsDeferred = async { SettingsRepository.current() }
             val result = runCatching { PlaybackRepository.load(videoId) }
-                .getOrElse { PlaybackResult.Unplayable(it.message) }
+                .getOrElse { PlaybackResult.Unplayable(null, requestFailed = true) }
             // Trocar de vídeo ou fechar a tela não é falha de reprodução. Um erro da carga
             // anterior poderia até pular mais um vídeo da sequência.
             ensureActive()
@@ -366,7 +379,8 @@ class PlaybackController(
                 is PlaybackResult.Unplayable -> {
                     savedStart?.cancel()
                     settingsDeferred.cancel()
-                    fail(result.reason ?: res.getString(R.string.player_unplayable))
+                    val fallback = if (result.requestFailed) R.string.player_load_failed else R.string.player_unplayable
+                    fail(result.reason?.takeIf { it.isNotBlank() } ?: res.getString(fallback))
                 }
                 is PlaybackResult.Ready -> {
                     // Uma live começa no ao vivo, como antes.
@@ -698,7 +712,12 @@ class PlaybackController(
                 PlaybackRepository.switchClient()
                 load(id, player.currentPosition.coerceAtLeast(0))
             } else {
-                fail(res.getString(R.string.player_error, error.errorCodeName))
+                val message = if (error.errorCode in PlaybackException.ERROR_CODE_IO_UNSPECIFIED..PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED) {
+                    res.getString(R.string.player_load_failed)
+                } else {
+                    res.getString(R.string.player_error, error.errorCodeName)
+                }
+                fail(message)
             }
         }
     }

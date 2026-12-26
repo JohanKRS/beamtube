@@ -11,6 +11,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -35,7 +36,7 @@ object ChannelFeedback {
     private var known = Registry()
 
     /** Canais que já tiveram um pedido mandado sozinho desde que o app abriu (um por abertura). */
-    private val tried: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val tried: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
     /** Outro usuário abriu: os pedidos eram dos Recomendados da conta anterior. */
     fun reset() {

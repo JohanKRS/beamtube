@@ -9,7 +9,7 @@
     <string name="sign_in_tv_url">youtube.com/activate</string>
     <string name="sign_in_tv_enter">and enter the code</string>
     <string name="sign_in_waits">This screen moves on by itself once you confirm.</string>
-    <string name="sign_in_error">Couldn\'t get a code: %1$s</string>
+    <string name="sign_in_error">Couldn\'t get a sign-in code. Try again in a moment.</string>
     <string name="sign_in_tv_scan">Or scan this with your phone. The code is already filled in.</string>
 
     <string name="tab_subscriptions">Subscriptions</string>
@@ -22,6 +22,7 @@
     <string name="tab_playlists">Playlists</string>
     <string name="tab_history">History</string>
     <string name="tab_settings">Settings</string>
+    <string name="settings_jump_section">Jump between sections</string>
 
     <string name="feed_empty">Nothing new from your subscriptions.</string>
     <string name="from_playlist">%1$s • from %2$s</string>
@@ -51,6 +52,10 @@
     <string name="playlist_remove_failed">Couldn\'t remove it from the playlist: %1$s</string>
 
     <string name="search_hint">Search YouTube</string>
+    <plurals name="search_tv_hint">
+        <item quantity="one">Press OK to type. Results appear after %1$d character.</item>
+        <item quantity="other">Press OK to type. Results appear after %1$d characters.</item>
+    </plurals>
     <string name="search_clear">Clear</string>
     <string name="search_recent">Recent searches</string>
     <string name="search_recent_clear">Clear recent searches</string>
@@ -207,7 +212,10 @@
     <string name="sign_out">Sign out</string>
     <string name="back">Back</string>
     <string name="loading">Loading…</string>
-    <string name="error_generic">Something went wrong: %1$s</string>
+    <string name="error_generic">Can\'t load this page right now. Try again in a moment.</string>
+    <string name="error_network">Check your internet connection and try again.</string>
+    <string name="error_timeout">The service took too long to respond. Try again.</string>
+    <string name="error_subscriptions">Can\'t load your subscriptions right now.</string>
     <string name="retry">Try again</string>
     <string name="load_more">Load more</string>
     <string name="save">Save</string>
@@ -215,6 +223,7 @@
     <string name="watch_later">Watch later</string>
 
     <string name="player_unplayable">This video can\'t be played.</string>
+    <string name="player_load_failed">Couldn\'t load the video. Check your connection and try again.</string>
     <string name="player_error">Playback error: %1$s</string>
     <string name="player_no_history">not saved to history</string>
     <!-- Há quanto tempo o vídeo foi publicado, na linha do canal do player, quando o card não disse. -->

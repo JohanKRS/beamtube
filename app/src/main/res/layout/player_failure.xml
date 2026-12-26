@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Criada somente quando a reprodução falha. Voltar continua saindo do vídeo. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_gravity="center"
+    android:layout_margin="20dp"
+    android:background="@drawable/player_panel_bg"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="24dp">
+
+    <TextView
+        android:id="@+id/player_message"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:fontFamily="@font/outfit_medium"
+        android:gravity="center"
+        android:maxLines="4"
+        android:maxWidth="540dp"
+        android:textColor="#F3EFE4"
+        android:textSize="18sp" />
+
+    <Button
+        android:id="@+id/player_retry"
+        style="@style/PlayerChip"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:minWidth="144dp"
+        android:minHeight="48dp"
+        android:stateListAnimator="@null"
+        android:text="@string/retry"
+        android:textAllCaps="false"
+        android:textSize="16sp" />
+
+</LinearLayout>

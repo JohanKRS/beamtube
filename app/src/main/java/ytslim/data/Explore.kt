@@ -102,7 +102,7 @@ object ExploreRules {
                 if (!seenInSource.add(id)) continue
                 if (isSibling(sourceCompact, sourceAt, sourceFirst, featured)) continue
                 weights[id] = (weights[id] ?: 0) + 1
-                channels.putIfAbsent(id, featured)
+                channels.getOrPut(id) { featured }
             }
         }
         return weights.map { (id, weight) -> Candidate(channels.getValue(id), weight) }
@@ -149,13 +149,13 @@ object ExploreRules {
      * Junta os canais em rodadas (o 1º vídeo de cada canal, depois o 2º…), para a tela não ter
      * quatro vídeos do mesmo canal seguidos. Um vídeo repetido fica na primeira posição.
      */
-    fun mix(perChannel: List<List<Video>>, skip: Set<String> = emptySet()): List<Video> {
-        val seen = HashSet(skip)
-        val out = ArrayList<Video>()
+    fun mix(perChannel: List<List<Video>>, skip: Set<String> = emptySet()): List<Video> =
+        buildList { mixInto(this, perChannel, HashSet(skip)) }
+
+    private fun mixInto(out: MutableList<Video>, perChannel: List<List<Video>>, seen: MutableSet<String>) {
         for (i in 0 until (perChannel.maxOfOrNull { it.size } ?: 0)) {
             perChannel.forEach { list -> list.getOrNull(i)?.takeIf { seen.add(it.id) }?.let(out::add) }
         }
-        return out
     }
 
     /**
@@ -163,11 +163,18 @@ object ExploreRules {
      * canais embaralhada; um vídeo que já apareceu num sorteio anterior não se repete. A semente
      * de cada sorteio fixa a escolha, então mudar um filtro refaz a lista sem ler nada de novo.
      */
-    fun screen(draws: List<ExploreDraw>, filters: ContentFilters, keep: (Video) -> Boolean = { true }): List<Video> {
-        val seen = HashSet<String>()
-        return draws.flatMap { draw ->
+    fun screen(draws: List<ExploreDraw>, filters: ContentFilters, keep: (Video) -> Boolean = { true }): List<Video> =
+        screen(draws, filters, HashSet(), keep)
+
+    internal fun screen(
+        draws: List<ExploreDraw>,
+        filters: ContentFilters,
+        seen: MutableSet<String>,
+        keep: (Video) -> Boolean,
+    ): List<Video> = buildList {
+        draws.forEach { draw ->
             val picks = draw.channels.mapIndexed { i, channel -> pick(channel, filters, Random(draw.seed + i + 1), keep) }
-            mix(picks.shuffled(Random(draw.seed)), seen).onEach { seen.add(it.id) }
+            mixInto(this, picks.shuffled(Random(draw.seed)), seen)
         }
     }
 
@@ -179,7 +186,7 @@ object ExploreRules {
     fun onScreen(draws: List<ExploreDraw>, videos: List<Video>): List<FeaturedChannel> {
         if (draws.isEmpty() || videos.isEmpty()) return emptyList()
         val byId = HashMap<String, FeaturedChannel>()
-        draws.forEach { draw -> draw.channels.forEach { byId.putIfAbsent(it.channel.id, it.channel) } }
+        draws.forEach { draw -> draw.channels.forEach { item -> byId.getOrPut(item.channel.id) { item.channel } } }
         val seen = HashSet<String>()
         return videos.mapNotNull { v -> v.channelId?.takeIf { seen.add(it) }?.let(byId::get) }
     }

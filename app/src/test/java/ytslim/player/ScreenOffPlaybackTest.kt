@@ -13,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -30,6 +31,8 @@ import ytslim.R
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class ScreenOffPlaybackTest {
+    @get:Rule val stream = pendingStream()
+
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val power = shadowOf(app.getSystemService(PowerManager::class.java))
     private lateinit var screen: ActivityController<PlayerActivity>

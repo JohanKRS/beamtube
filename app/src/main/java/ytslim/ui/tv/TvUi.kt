@@ -63,6 +63,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ArrowDropDown
@@ -99,6 +100,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,13 +111,16 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -128,16 +133,22 @@ import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -163,7 +174,6 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
-import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Icon
 import androidx.tv.material3.IconButton
 import androidx.tv.material3.IconButtonDefaults
@@ -194,7 +204,6 @@ import ytslim.data.AuthRepository
 import ytslim.data.User
 import ytslim.data.Users
 import ytslim.data.Channel
-import ytslim.data.PlaybackRepository
 import ytslim.data.Playlist
 import ytslim.data.RelatedVideos
 import ytslim.data.SavedVideos
@@ -256,6 +265,7 @@ import ytslim.ui.RecommendedViewModel
 import ytslim.ui.RelatedViewModel
 import ytslim.ui.Screens
 import ytslim.ui.SearchFilterChoice
+import ytslim.ui.SearchSession
 import ytslim.ui.SearchViewModel
 import ytslim.ui.SettingsViewModel
 import ytslim.ui.SubscribedPlaylistsViewModel
@@ -283,6 +293,10 @@ import ytslim.ui.toggleSaved
  * puxam o foco: andar pelas abas com o D-pad troca o conteúdo sem tirar o foco das abas.
  */
 private val LocalInitialFocus = compositionLocalOf<MutableState<Boolean>> { mutableStateOf(false) }
+
+// O clickable do Compose pode recusar foco se o Android abriu a janela em modo de toque.
+// Na TV o controle deve funcionar desde a primeira tecla, inclusive depois de usar um mouse.
+internal val TvButtonFocus = Modifier.focusProperties { canFocus = true }
 
 /**
  * Subir do conteúdo até uma fileira de abas para na aba aberta ([selected]), e não na aba que
@@ -462,6 +476,16 @@ object TvUi : Screens {
     @Composable
     override fun SignIn(vm: SignInViewModel, onGuest: (() -> Unit)?, onCancel: (() -> Unit)?) {
         val state by vm.state.collectAsStateWithLifecycle()
+        SignInContent(state, vm::requestCode, onGuest, onCancel)
+    }
+
+    @Composable
+    internal fun SignInContent(
+        state: SignInViewModel.State,
+        onRetry: () -> Unit,
+        onGuest: (() -> Unit)?,
+        onCancel: (() -> Unit)?,
+    ) {
         BackHandler(enabled = onCancel != null) { onCancel?.invoke() }
 
         Column(
@@ -499,23 +523,30 @@ object TvUi : Screens {
                     }
                 }
                 is SignInViewModel.State.Error -> {
-                    Text(stringResource(R.string.sign_in_error, s.message), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        stringResource(s.reason.text),
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
                     Spacer(Modifier.height(24.dp))
                     val focus = remember { FocusRequester() }
-                    Button(onClick = vm::requestCode, modifier = Modifier.focusRequester(focus)) { Text(stringResource(R.string.retry)) }
-                    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                    Button(onClick = onRetry, modifier = Modifier.focusRequester(focus)) { Text(stringResource(R.string.retry)) }
+                    LaunchedEffect(Unit) { focus.requestFocus() }
                 }
             }
             // Sem conta: o convidado (só na primeira vez); ao acrescentar uma conta, voltar. O botão
             // fica com o foco, que não tem outro lugar para ir enquanto o código está na tela.
             val other = onGuest ?: onCancel
-            if (other != null && state !is SignInViewModel.State.Error) {
-                Spacer(Modifier.height(32.dp))
+            if (other != null) {
+                val failed = state is SignInViewModel.State.Error
+                Spacer(Modifier.height(if (failed) 16.dp else 32.dp))
                 val focus = remember { FocusRequester() }
                 OutlinedButton(onClick = other, modifier = Modifier.focusRequester(focus)) {
                     Text(stringResource(if (onGuest != null) R.string.sign_in_guest else R.string.cancel))
                 }
-                LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                LaunchedEffect(failed) { if (!failed) focus.requestFocus() }
             }
         }
     }
@@ -561,8 +592,11 @@ object TvUi : Screens {
 
     @Composable
     override fun Home(tab: HomeTab, onTab: (HomeTab) -> Unit, onReload: (HomeTab) -> Unit, content: @Composable (HomeTab) -> Unit) {
-        val initialFocus = rememberSaveable(LocalSession.current) { mutableStateOf(tab == HomeTab.SUBSCRIPTIONS) }
+        val initialFocus = rememberSaveable(LocalSession.current) {
+            mutableStateOf(tab == HomeTab.SUBSCRIPTIONS || (tab == HomeTab.SEARCH && Users.isGuest))
+        }
         val tabsFocused = remember { mutableStateOf(false) }
+        val menuFocus = Modifier.onFocusChanged { tabsFocused.value = it.hasFocus }
         // OK na aba aberta recarrega a lista dela (1.0.6, pedido do Johan: "quando tiver em cima da
         // aba e apertar OK, recarrega"; até a 1.0.5 só segurando o OK). Conta só o OK que desceu
         // nesta aba: a subida de um OK apertado em outro lugar (no launcher, ao abrir o app) não
@@ -599,7 +633,11 @@ object TvUi : Screens {
         // nos Ajustes não perde a posição nem o foco da linha escolhida.
         val side = TvLayouts.current == TvLayout.SIDE_MENU
 
-        Row(Modifier.fillMaxSize()) {
+        // Depois da primeira tecla na tela, os vídeos que chegaram da rede não puxam mais o foco.
+        Row(Modifier.fillMaxSize().onPreviewKeyEvent {
+            if (it.type == KeyEventType.KeyDown) initialFocus.value = false
+            false
+        }) {
             if (side) {
                 SideMenu(
                     tab = tab,
@@ -607,7 +645,7 @@ object TvUi : Screens {
                     tabs = tabIds,
                     labels = labels,
                     itemModifier = { item -> tabFocus(item).reloadsOnOk(item, pressedTab, onReload) },
-                    modifier = Modifier.onFocusChanged { tabsFocused.value = it.hasFocus }.sideEntersAt(selectedTab)
+                    modifier = menuFocus.sideEntersAt(selectedTab)
                         .oneTabPerPress(android.view.KeyEvent.KEYCODE_DPAD_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN),
                 )
             }
@@ -639,7 +677,7 @@ object TvUi : Screens {
                   LogoAndTabs(textLabels, icons = iconCount, logo = { Wordmark(LogoSize.toFixedSp()) }, trailing = { UserButton(Modifier.photoFocus(selectedTab, side = false)) }) { fit ->
                     TabRow(
                         selectedTabIndex = selectedIndex,
-                        modifier = Modifier.onFocusChanged { tabsFocused.value = it.hasFocus }.entersAt(selectedTab)
+                        modifier = menuFocus.entersAt(selectedTab)
                             .oneTabPerPress(android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT),
                         separator = { Spacer(Modifier.width(TabSeparator)) },
                         // A lupa não ganha a fresta embaixo (pedido do Johan: nela, a fresta fica do tamanho
@@ -667,7 +705,7 @@ object TvUi : Screens {
                   }
                 }
                 Spacer(Modifier.height(if (side) ContentGap else TabsGap))
-                CompositionLocalProvider(LocalInitialFocus provides initialFocus) {
+                CompositionLocalProvider(LocalInitialFocus provides initialFocus, LocalTabsFocused provides tabsFocused) {
                     // Sair da lista para o menu (ou para as abas) e voltar devolve o foco ao mesmo card
                     // (pedido do Johan): até a 1.0.7 a volta caía no card mais perto do item do menu,
                     // quase sempre uma fileira acima, e a lista subia. Só aqui, na 1.0.8, não bastava:
@@ -744,7 +782,7 @@ object TvUi : Screens {
                 if (event.type == KeyEventType.KeyDown && key.repeatCount == 0) {
                     pressed.value = item
                 } else if (event.type == KeyEventType.KeyUp) {
-                    if (pressed.value == item) onReload(item)
+                    if (!key.isCanceled && pressed.value == item) onReload(item)
                     pressed.value = null
                 }
             }
@@ -844,26 +882,25 @@ object TvUi : Screens {
 
     @Composable
     private fun SideItem(item: HomeTab, icon: ImageVector, label: String, selected: Boolean, onTab: (HomeTab) -> Unit, modifier: Modifier) {
+        var focused by remember { mutableStateOf(false) }
         Box(Modifier.fillMaxWidth().height(SideItemHeight), contentAlignment = Alignment.Center) {
             if (selected) LightSlit(Modifier.align(Alignment.CenterStart).padding(start = 9.dp).size(3.dp, 20.dp))
-            Surface(
-                onClick = { onTab(item) },
-                modifier = modifier.size(SideFocusSize).onFocusChanged { if (it.isFocused) onTab(item) },
-                shape = ClickableSurfaceDefaults.shape(CircleShape),
-                // Sem o círculo do foco (1.0.24, pedido do Johan: ícones sem fundo, o foco só muda a cor).
-                colors = ClickableSurfaceDefaults.colors(
-                    containerColor = Color.Transparent,
-                    contentColor = if (selected) Look.Text else Look.Sub,
-                    focusedContainerColor = Color.Transparent,
-                    focusedContentColor = Look.Glow,
-                    pressedContainerColor = Color.Transparent,
-                    pressedContentColor = Look.Glow,
-                ),
-                scale = ClickableSurfaceDefaults.scale(focusedScale = 1f),
+            // Só muda a cor do ícone. Não há fundo, borda ou escala para animar.
+            Box(
+                modifier = modifier.size(SideFocusSize)
+                    .onFocusChanged {
+                        focused = it.isFocused
+                        if (focused) onTab(item)
+                    }
+                    .semantics { this.selected = selected }
+                    .then(TvButtonFocus)
+                    .clickable(interactionSource = null, indication = null, role = Role.Tab) { onTab(item) },
+                contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(icon, contentDescription = label, modifier = Modifier.size(SideIconSize))
-                }
+                Icon(
+                    icon, contentDescription = label, modifier = Modifier.size(SideIconSize),
+                    tint = if (focused) Look.Glow else if (selected) Look.Text else Look.Sub,
+                )
             }
         }
     }
@@ -1258,7 +1295,7 @@ object TvUi : Screens {
     override fun Feed(vm: FeedViewModel, onPlay: (Video) -> Unit, onOpenChannel: (Channel) -> Unit) {
         val state by vm.state.collectAsStateWithLifecycle()
         val initialFocus = LocalInitialFocus.current
-        Loadable(state, onRetry = vm::reload) { content ->
+        Loadable(state, onRetry = { initialFocus.value = true; vm.reload() }, focusRetry = initialFocus.value) { content ->
             VideoGrid(
                 content = content,
                 emptyText = stringResource(R.string.feed_empty),
@@ -1377,13 +1414,7 @@ object TvUi : Screens {
             border = CardDefaults.border(focusedBorder = focusedBorder),
             modifier = Modifier.size(ExploreAvatarSize).onFocusChanged { onFocus(it.isFocused) }.semantics { contentDescription = channel.title },
         ) {
-            if (channel.thumbnailUrl != null) {
-                AsyncImage(model = channel.thumbnailUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            } else {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(monogramOf(channel.title), style = MaterialTheme.typography.labelLarge, color = Look.Text)
-                }
-            }
+            ChannelPhoto(channel.title, channel.thumbnailUrl, MaterialTheme.typography.labelLarge)
         }
     }
 
@@ -1414,7 +1445,7 @@ object TvUi : Screens {
     @Composable
     override fun History(vm: HistoryViewModel, onPlay: (Video) -> Unit, onOpenChannel: (Channel) -> Unit) {
         val state by vm.state.collectAsStateWithLifecycle()
-        val res = LocalContext.current.resources
+        val res = LocalResources.current
         Loadable(state, onRetry = vm::reload) { content ->
             VideoGrid(
                 content,
@@ -1445,17 +1476,29 @@ object TvUi : Screens {
         val onKey = remember(vm) {
             { cap: TvKeyboard.Cap ->
                 val next = TvKeyboard.apply(text.value, cap)
-                text.value = next
-                vm.type(next)
+                if (text.value != next) {
+                    text.value = next
+                    vm.type(next)
+                }
             }
         }
-        val submit = remember(vm) {
+        val keys = remember { FocusRequester() }
+        val submit = remember(vm, keys) {
             { query: String ->
+                // A sugestão ou busca recente que recebeu OK vai sair da tela.
+                keys.requestFocus()
                 text.value = query
                 vm.search(query)
             }
         }
-        val keys = remember { FocusRequester() }
+        // A busca é a tela inicial do convidado. A primeira tecla já serve para digitar.
+        val initialFocus = LocalInitialFocus.current
+        LaunchedEffect(keys) {
+            if (initialFocus.value) {
+                withFrameNanos { }
+                if (initialFocus.value && keys.requestFocus()) initialFocus.value = false
+            }
+        }
         // Abrir um resultado da busca que veio sozinha a guarda nas buscas recentes.
         val play = remember(vm, onPlay) { { video: Video -> vm.keep(); onPlay(video) } }
         val channel = remember(vm, onOpenChannel) { { c: Channel -> vm.keep(); onOpenChannel(c) } }
@@ -1466,7 +1509,7 @@ object TvUi : Screens {
         Row(Modifier.fillMaxSize().downEntersKeys(keys)) {
             SearchKeyboard(text, stringResource(R.string.search_hint), vm.suggestions, keys, onKey = onKey, onSuggestion = submit)
             Spacer(Modifier.width(32.dp))
-            SearchResultsPane(vm, text, play, channel, playlist, submit, Modifier.weight(1f))
+            SearchResultsPane(vm, text, play, channel, playlist, submit, keys, Modifier.weight(1f))
         }
     }
 
@@ -1479,22 +1522,53 @@ object TvUi : Screens {
         onOpenChannel: (Channel) -> Unit,
         onOpenPlaylist: (Playlist) -> Unit,
         onSearch: (String) -> Unit,
+        keys: FocusRequester,
         modifier: Modifier,
     ) {
         val filters by vm.filters.collectAsStateWithLifecycle()
         val results by vm.results.collectAsStateWithLifecycle()
         val recent by vm.recent.collectAsStateWithLifecycle()
         val choices = remember(filters) { searchFilterChoices(filters) }
-        Column(modifier.onFocusChanged { if (it.hasFocus) vm.settle() }) {
-            FilterButtons(choices, onChange = vm::setFilters)
+        val retry = remember { FocusRequester() }
+        val filterBar = remember { FocusRequester() }
+        val shown = results
+        // Na TV a primeira opção de filtro fica mais perto do teclado que a mensagem de erro.
+        // Direita da última tecla deve alcançar a ação, independentemente da altura da fileira.
+        Column(
+            modifier.onFocusChanged { if (it.hasFocus) vm.settle() }
+                .focusProperties {
+                    onEnter = {
+                        if (shown is UiState.Error && requestedFocusDirection == FocusDirection.Right) retry.requestFocus()
+                    }
+                }.focusGroup(),
+        ) {
+            FilterButtons(
+                choices, onChange = vm::setFilters,
+                modifier = Modifier.focusRequester(filterBar).focusProperties { if (shown is UiState.Error) down = retry },
+            )
             Spacer(Modifier.height(14.dp))
-            val shown = results
             if (shown != null) {
-                Loadable(shown, onRetry = { vm.search(text.value) }) { data ->
-                    SearchResults(data, vm::loadMore, onPlay, onOpenChannel, onOpenPlaylist, columns = 3)
+                Loadable(
+                    shown, onRetry = { keys.requestFocus(); vm.search(text.value) }, columns = 3,
+                    modifier = Modifier.focusRequester(retry).focusProperties {
+                        left = keys
+                        up = filterBar
+                    },
+                ) { data ->
+                    SearchResults(data, vm::loadMore, onPlay, onOpenChannel, onOpenPlaylist, keys, columns = 3)
                 }
             } else if (recent.isNotEmpty() && text.value.isBlank()) {
-                RecentSearchList(recent, onSearch = onSearch, onClear = vm::clearRecent)
+                RecentSearchList(recent, onSearch = onSearch, onClear = {
+                    keys.requestFocus()
+                    vm.clearRecent()
+                })
+            } else {
+                Text(
+                    pluralStringResource(R.plurals.search_tv_hint, SearchSession.MIN_CHARS, SearchSession.MIN_CHARS),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Look.Sub,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
             }
         }
     }
@@ -1529,7 +1603,9 @@ object TvUi : Screens {
     @Composable
     private fun SuggestionsColumn(suggestionsFlow: StateFlow<List<String>>, onSuggestion: (String) -> Unit) {
         val suggestions by suggestionsFlow.collectAsStateWithLifecycle()
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (suggestions.isEmpty()) return
+        // Em janelas mais baixas, a última sugestão ainda fica alcançável pela seta.
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             suggestions.take(MAX_SUGGESTIONS).forEach { suggestion ->
                 key(suggestion) {
                     TvKeyboard.Suggestion(suggestion, Modifier.fillMaxWidth()) { onSuggestion(suggestion) }
@@ -1610,7 +1686,8 @@ object TvUi : Screens {
                         modifier = Modifier.height(44.dp),
                     ) { onSearch(query) }
                 }
-                item(key = "clear") {
+                // Toda consulta é uma String, inclusive a palavra "clear".
+                item(key = 0) {
                     MenuItem(
                         text = stringResource(R.string.search_recent_clear),
                         supporting = null,
@@ -1632,22 +1709,26 @@ object TvUi : Screens {
         val onKey = remember(vm) {
             { cap: TvKeyboard.Cap ->
                 val next = TvKeyboard.apply(text.value, cap)
-                text.value = next
-                vm.type(next)
+                if (text.value != next) {
+                    text.value = next
+                    vm.type(next)
+                }
             }
         }
-        val submit = remember(vm) {
+        val keys = remember { FocusRequester() }
+        val submit = remember(vm, keys) {
             { query: String ->
+                // A sugestão ou busca recente que recebeu OK vai sair da tela.
+                keys.requestFocus()
                 text.value = query
                 vm.search(query)
             }
         }
-        val keys = remember { FocusRequester() }
         // O mesmo teclado da Busca (2026-12-11): os clipes vêm sozinhos enquanto digita.
         Row(Modifier.fillMaxSize().downEntersKeys(keys)) {
             SearchKeyboard(text, stringResource(R.string.music_search_hint), vm.suggestions, keys, onKey = onKey, onSuggestion = submit)
             Spacer(Modifier.width(32.dp))
-            MusicResultsPane(vm, text, onPlay, onOpenChannel, Modifier.weight(1f))
+            MusicResultsPane(vm, text, onPlay, onOpenChannel, keys, Modifier.weight(1f))
         }
     }
 
@@ -1658,6 +1739,7 @@ object TvUi : Screens {
         text: State<String>,
         onPlay: (Video) -> Unit,
         onOpenChannel: (Channel) -> Unit,
+        keys: FocusRequester,
         modifier: Modifier,
     ) {
         val shelf by vm.shelf.collectAsStateWithLifecycle()
@@ -1665,13 +1747,12 @@ object TvUi : Screens {
         Box(modifier.onFocusChanged { if (it.hasFocus) vm.settle() }) {
             val found = results
             if (found != null) {
-                Loadable(found, onRetry = { vm.search(text.value) }) { data ->
-                    MusicGrid(data.videos, vm::loadMore, onPlay, onOpenChannel, columns = 3) {
-                        if (data.videos.isEmpty() && !data.hasMore) {
-                            item(span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
-                                Text(stringResource(R.string.search_empty), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(24.dp))
-                            }
-                        }
+                Loadable(
+                    found, onRetry = { keys.requestFocus(); vm.search(text.value) }, columns = 3,
+                    modifier = Modifier.focusProperties { left = keys },
+                ) { data ->
+                    MusicGrid(data.videos, { if (!data.moreFailed) vm.loadMore() }, onPlay, onOpenChannel, columns = 3) {
+                        searchFooter(data.videos.isEmpty(), data.hasMore, data.loadingMore, data.moreFailed, keys, vm::loadMore)
                     }
                 }
             } else {
@@ -1683,7 +1764,7 @@ object TvUi : Screens {
     }
 
     /**
-     * Os clipes da Music em [columns] colunas, com o [header] em cima. [fullRows]: o histórico, que
+     * Os clipes da Music em [columns] colunas, com o [footer] embaixo. [fullRows]: o histórico, que
      * vai até a última linha inteira ([MusicShelf.fullRows], 48 na TV).
      */
     @Composable
@@ -1694,7 +1775,7 @@ object TvUi : Screens {
         onOpenChannel: (Channel) -> Unit,
         columns: Int = 4,
         fullRows: Boolean = false,
-        header: LazyGridScope.() -> Unit = {},
+        footer: LazyGridScope.() -> Unit = {},
     ) = TabList { focus ->
         val grid = rememberLazyGridState()
         val shown = if (fullRows) rememberFullRows(grid, videos) else videos
@@ -1702,10 +1783,40 @@ object TvUi : Screens {
         PrefetchThumbnails(shown, grid)
         val savedIds = SavedVideos.ids.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
-        MediaGrid(state = grid, columns = columns, modifier = focus.focusRestorer()) {
-            header()
+        val navigation = rememberTvGridFocus(grid, columns)
+        MediaGrid(state = grid, columns = columns, modifier = focus.then(navigation.keys).focusRestorer()) {
             items(shown, key = { it.id }, contentType = { "video" }) { video ->
-                VideoCard(video, savedIds = savedIds, scope = scope, onOpenChannel = onOpenChannel, onPlay = onPlay)
+                VideoCard(
+                    video, savedIds = savedIds, scope = scope, onOpenChannel = onOpenChannel,
+                    modifier = Modifier.gridItem(navigation, video.id), onPlay = onPlay,
+                )
+            }
+            footer()
+        }
+    }
+
+    /** Se a página inteira foi filtrada, não existe um card para disparar NearEnd. */
+    private fun LazyGridScope.searchFooter(
+        empty: Boolean, hasMore: Boolean, loading: Boolean, failed: Boolean,
+        keys: FocusRequester, onMore: () -> Unit,
+    ) {
+        if (!empty && !failed) return
+        item(span = { GridItemSpan(maxLineSpan) }, contentType = "searchFooter") {
+            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                if (loading || !hasMore) {
+                    Text(stringResource(if (loading) R.string.loading else R.string.search_empty), style = MaterialTheme.typography.titleMedium)
+                } else {
+                    val focus = LocalFocusManager.current
+                    OutlinedButton(
+                        onClick = {
+                            // O botão vai desaparecer. Devolve o foco à grade ou ao teclado antes do pedido.
+                            if (empty || !focus.moveFocus(FocusDirection.Up)) keys.requestFocus()
+                            onMore()
+                        },
+                        // Sem cards, a seta não deve cair no filtro mais perto do botão.
+                        modifier = Modifier.focusProperties { if (empty) left = keys },
+                    ) { Text(stringResource(if (failed) R.string.retry else R.string.load_more)) }
+                }
             }
         }
     }
@@ -1716,8 +1827,8 @@ object TvUi : Screens {
      * ("Duration ▾"); mudado, o valor ("Over 20 minutes ▾"). Antes eram maiores, com "nome: valor".
      */
     @Composable
-    internal fun FilterButtons(choices: List<SearchFilterChoice>, onChange: (SearchFilters) -> Unit) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    internal fun FilterButtons(choices: List<SearchFilterChoice>, onChange: (SearchFilters) -> Unit, modifier: Modifier = Modifier) {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             choices.forEach { choice ->
                 key(choice.label) {
                     var open by remember { mutableStateOf(false) }
@@ -1811,19 +1922,16 @@ object TvUi : Screens {
         onPlay: (Video) -> Unit,
         onOpenChannel: (Channel) -> Unit,
         onOpenPlaylist: (Playlist) -> Unit,
+        keys: FocusRequester,
         columns: Int = 4,
     ) = TabList { focus ->
         val grid = rememberLazyGridState()
-        NearEnd(grid, data.items.size, onNearEnd)
+        NearEnd(grid, data.items.size, { if (!data.moreFailed) onNearEnd() })
         PrefetchSearchThumbnails(data.items, grid)
         val savedIds = SavedVideos.ids.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
-        MediaGrid(state = grid, columns = columns, modifier = focus.focusRestorer()) {
-            if (data.items.isEmpty() && !data.hasMore) {
-                item(span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
-                    Text(stringResource(R.string.search_empty), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(24.dp))
-                }
-            }
+        val navigation = rememberTvGridFocus(grid, columns)
+        MediaGrid(state = grid, columns = columns, modifier = focus.then(navigation.keys).focusRestorer()) {
             itemsIndexed(
                 data.items,
                 key = { _, item -> item.key },
@@ -1835,10 +1943,15 @@ object TvUi : Screens {
                     }
                 },
             ) { _, item ->
+                val modifier = Modifier.gridItem(navigation, item.key)
                 when (item) {
-                    is SearchItem.VideoItem -> VideoCard(item.video, savedIds = savedIds, scope = scope, onOpenChannel = onOpenChannel, onPlay = onPlay)
-                    is SearchItem.ChannelItem -> ChannelCard(item.channel) { onOpenChannel(item.channel) }
+                    is SearchItem.VideoItem -> VideoCard(
+                        item.video, savedIds = savedIds, scope = scope, onOpenChannel = onOpenChannel,
+                        modifier = modifier, onPlay = onPlay,
+                    )
+                    is SearchItem.ChannelItem -> ChannelCard(item.channel, modifier) { onOpenChannel(item.channel) }
                     is SearchItem.PlaylistItem -> MediaCard(
+                        modifier = modifier,
                         title = item.playlist.title,
                         subtitle = item.playlist.info,
                         imageUrl = item.playlist.thumbnailUrl,
@@ -1847,6 +1960,7 @@ object TvUi : Screens {
                     )
                 }
             }
+            searchFooter(data.items.isEmpty(), data.hasMore, data.loadingMore, data.moreFailed, keys, onNearEnd)
         }
     }
 
@@ -1858,9 +1972,12 @@ object TvUi : Screens {
 
     @Composable
     internal fun PlaylistGrid(playlists: List<Playlist>, onOpen: (Playlist) -> Unit) = TabList { focus ->
-        MediaGrid(modifier = focus.focusRestorer()) {
+        val grid = rememberLazyGridState()
+        val navigation = rememberTvGridFocus(grid, columns = 4)
+        MediaGrid(state = grid, modifier = focus.then(navigation.keys).focusRestorer()) {
             itemsIndexed(playlists, key = { _, p -> p.browseId }) { _, playlist ->
                 MediaCard(
+                    modifier = Modifier.gridItem(navigation, playlist.browseId),
                     title = playlist.title,
                     subtitle = playlist.info,
                     imageUrl = playlist.thumbnailUrl,
@@ -1901,31 +2018,7 @@ object TvUi : Screens {
             onPauseOrDispose { }
         }
 
-        // Uma página aberta pelo menu da foto, com o nome em cima como as outras subtelas (1.0.23,
-        // pedido do Johan: até a 1.0.22 era a última aba de cima, e a fileira tinha itens demais).
-        val first = remember { FocusRequester() }
-        LaunchedEffect(Unit) {
-            repeat(FOCUS_TRIES) {
-                withFrameNanos { }
-                if (runCatching { first.requestFocus() }.getOrElse { false } != false) return@LaunchedEffect
-            }
-        }
-        // Em cartões, como no celular (2026-11-03): o nome do grupo em cima, as linhas num cartão e a
-        // explicação embaixo. O foco continua o do ListItem (a linha fica creme). Os cartões ocupam a
-        // largura toda, como a grade dos vídeos (1.0, pedido do Johan: com 70% da largura, à
-        // esquerda, sobrava um buraco no lado direito).
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(listScreenPadding).focusRequester(first).focusRestorer(),
-            contentPadding = PaddingValues(bottom = 48.dp),
-        ) {
-            item(key = "title") {
-                Text(
-                    stringResource(R.string.tab_settings),
-                    style = MaterialTheme.typography.headlineMedium,
-                    maxLines = 1,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-            }
+        val sections = TvSettingsSections().apply {
             // Os usuários (pedido do Johan, 2026-11-14): o aberto primeiro; OK em outro troca na hora.
             // O Sign out continua no fim dos Ajustes, longe do foco que chega aqui em cima.
             group(
@@ -2004,7 +2097,7 @@ object TvUi : Screens {
                             row("error") {
                                 SettingsRow(
                                     onClick = vm::loadOwnPlaylists,
-                                    headlineContent = { Text(stringResource(R.string.error_generic, own.message)) },
+                                    headlineContent = { Text(stringResource(own.reason.text)) },
                                     trailingContent = { Text(stringResource(R.string.retry)) },
                                 )
                             },
@@ -2089,6 +2182,7 @@ object TvUi : Screens {
             group(
                 "blocked",
                 R.string.settings_blocked,
+                canJump = settings.filters.blocked.isNotEmpty(),
                 hint = R.string.settings_blocked_hint,
                 rows = if (settings.filters.blocked.isEmpty()) {
                     listOf(row("empty") { EmptyRow(stringResource(R.string.settings_blocked_empty)) })
@@ -2133,10 +2227,11 @@ object TvUi : Screens {
                 rows = listOf(
                     row("accessibility") {
                         val on = remoteButton != RemoteButtonState.OFF
+                        val unavailable = stringResource(R.string.settings_remote_no_settings)
                         SettingsRow(
                             onClick = {
                                 if (!ScreenOffService.openSettings(activity ?: context)) {
-                                    Notices.show(context.getString(R.string.settings_remote_no_settings), long = true)
+                                    Notices.show(unavailable, long = true)
                                 }
                             },
                             headlineContent = { Text(stringResource(R.string.settings_remote_open)) },
@@ -2255,6 +2350,8 @@ object TvUi : Screens {
             group(
                 "account",
                 R.string.settings_account,
+                // Sair da conta continua no fim da lista, acessível descendo, sem atalho direto.
+                canJump = false,
                 rows = listOf(
                     row("signout") {
                         SettingsRow(
@@ -2265,6 +2362,97 @@ object TvUi : Screens {
                     },
                 ),
             )
+        }
+        SettingsList(sections)
+    }
+
+    /** Cima/baixo percorrem linhas. Esquerda/direita vão à primeira opção da seção vizinha. */
+    @Composable
+    internal fun SettingsList(groups: TvSettingsSections) {
+        val list = rememberLazyListState()
+        val first = remember { FocusRequester() }
+        val target = remember { FocusRequester() }
+        val last = rememberSaveable { arrayOfNulls<String>(1) }
+        val restored = remember { last[0] }
+        var jump by remember { mutableStateOf<TvSettingsSections.Destination?>(null) }
+        var okRow by remember { mutableStateOf<String?>(null) }
+        // O destino que produziu estas linhas. Outro toque pode chegar enquanto a rolagem
+        // aguarda o desenho. Nesse intervalo o pedido antigo não pode mover nem gravar o foco.
+        val destination = jump
+        val rowKey = destination?.firstRow ?: restored
+        // Guarda o destino já ao receber a tecla. Dois toques podem chegar no mesmo quadro.
+        fun go(next: TvSettingsSections.Destination) {
+            okRow = null
+            last[0] = next.firstRow
+            jump = next
+        }
+        LaunchedEffect(groups) {
+            last[0]?.let(groups::afterRemoval)?.let(::go)
+        }
+        LaunchedEffect(destination) {
+            if (jump !== destination) return@LaunchedEffect
+            destination?.let { list.scrollToItem(it.titleIndex) }
+            repeat(FOCUS_TRIES) {
+                withFrameNanos { }
+                if (jump !== destination) return@LaunchedEffect
+                val visible = list.layoutInfo.visibleItemsInfo
+                if (visible.isEmpty()) return@repeat
+                val request = if (rowKey != null && visible.any { it.key == rowKey }) target else first
+                if (request.requestFocus()) return@LaunchedEffect
+            }
+        }
+        LazyColumn(
+            state = list,
+            modifier = Modifier.fillMaxSize().padding(listScreenPadding).focusRequester(first).focusRestorer()
+                .onPreviewKeyEvent { event ->
+                    val row = last[0] ?: return@onPreviewKeyEvent false
+                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    val forward = when (event.key) {
+                        Key.DirectionRight -> true
+                        Key.DirectionLeft -> false
+                        else -> return@onPreviewKeyEvent false
+                    }
+                    if (event.nativeKeyEvent.repeatCount == 0) {
+                        groups.neighbor(row, forward)?.let(::go)
+                    }
+                    true
+                },
+            contentPadding = PaddingValues(bottom = 48.dp),
+        ) {
+            item(key = "title") {
+                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.tab_settings),
+                        style = MaterialTheme.typography.headlineMedium,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f).semantics { heading() },
+                    )
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, Modifier.size(18.dp), tint = Look.Sub)
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp), tint = Look.Sub)
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.settings_jump_section), style = MaterialTheme.typography.bodyMedium, color = Look.Sub)
+                }
+            }
+            groups.sections.forEach { section ->
+                group(section.key, section.title, section.hint, section.rows) { key ->
+                    val focus = if (key == rowKey) Modifier.focusRequester(target) else Modifier
+                    focus.onFocusChanged {
+                        if (it.hasFocus && jump === destination) last[0] = key
+                        if (!it.hasFocus && okRow == key) okRow = null
+                    }.onPreviewKeyEvent { event ->
+                        // Durante o salto a linha anterior ainda pode receber um OK. Nunca
+                        // ativar essa opção nem aproveitar a soltura na próxima linha.
+                        val native = event.nativeKeyEvent
+                        if (native.keyCode !in OkKeys) return@onPreviewKeyEvent false
+                        if (event.type == KeyEventType.KeyDown && native.repeatCount == 0) {
+                            okRow = key.takeIf { it == last[0] }
+                        }
+                        val block = okRow != key || key != last[0]
+                        if (event.type == KeyEventType.KeyUp) okRow = null
+                        block
+                    }
+                }
+            }
         }
     }
 
@@ -2336,7 +2524,7 @@ object TvUi : Screens {
                     row("retry") {
                         SettingsRow(
                             onClick = vm::reload,
-                            headlineContent = { Text(stringResource(R.string.error_generic, p.message)) },
+                            headlineContent = { Text(stringResource(p.reason.text)) },
                             trailingContent = { Text(stringResource(R.string.retry)) },
                         )
                     },
@@ -2443,10 +2631,14 @@ object TvUi : Screens {
      * Um grupo dos Ajustes: [title] em cima, as [rows] num cartão e [hint] embaixo. O cartão é
      * desenhado em pedaços, um por linha da lista (cantos arredondados só no primeiro e no último).
      */
-    private fun LazyListScope.group(key: String, title: Int?, hint: Int? = null, rows: List<Pair<Any, @Composable () -> Unit>>) {
+    private fun LazyListScope.group(
+        key: String, title: Int?, hint: Int? = null, rows: List<Pair<Any, @Composable () -> Unit>>,
+        modifier: (String) -> Modifier = { Modifier },
+    ) {
         if (title != null) item(key = "$key:title", contentType = "title") { SectionTitle(stringResource(title)) }
         rows.forEachIndexed { index, (rowKey, content) ->
-            item(key = "$key:row:$rowKey", contentType = "row") { Box(Modifier.groupPiece(index, rows.size)) { content() } }
+            val id = "$key:row:$rowKey"
+            item(key = id, contentType = "row") { Box(modifier(id).groupPiece(index, rows.size)) { content() } }
         }
         if (hint != null) item(key = "$key:hint", contentType = "hint") { Hint(stringResource(hint)) }
     }
@@ -2563,23 +2755,24 @@ object TvUi : Screens {
         val state by vm.state.collectAsStateWithLifecycle()
         val subscription by vm.subscription.collectAsStateWithLifecycle()
         val editable by vm.editable.collectAsStateWithLifecycle()
-        val res = LocalContext.current.resources
+        val res = LocalResources.current
         val loadedTitle = (state as? UiState.Ready)?.data?.title
         val shownTitle = title.ifBlank { loadedTitle ?: stringResource(R.string.playlist_default_title) }
         // O modo mover: OK pega e solta em vez de abrir o vídeo. Cada vídeo solto vai para a conta na hora.
         var arranging by rememberSaveable { mutableStateOf(false) }
         // Posição do vídeo "pego" no modo mover (null = nenhum).
-        var held by remember { mutableStateOf<Int?>(null) }
+        val held = remember { mutableStateOf<Int?>(null) }
         val drop = {
-            if (held != null) {
-                held = null
+            if (held.value != null) {
+                held.value = null
                 vm.drop { Notices.show(res.getString(R.string.reorder_failed, it)) }
             }
         }
-        BackHandler(enabled = arranging) { if (held != null) drop() else arranging = false }
+        BackHandler(enabled = arranging) { if (held.value != null) drop() else arranging = false }
 
+        val header = remember { mutableStateOf(false) }
         Column(Modifier.fillMaxSize().padding(listScreenPadding)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.trackHeader(header), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     shownTitle,
                     style = MaterialTheme.typography.headlineMedium,
@@ -2624,12 +2817,11 @@ object TvUi : Screens {
             }
             Spacer(Modifier.height(24.dp))
             val saveTarget by SavedVideos.target.collectAsStateWithLifecycle()
-            Loadable(state, onRetry = vm::reload) { content ->
+            Loadable(state, onRetry = vm::reload, focusRetry = !header.value) { content ->
                 if (arranging) {
                     ReorderList(
                         content.videos,
                         held = held,
-                        onHold = { held = it },
                         onDrop = drop,
                         onMove = vm::move,
                         onNearEnd = vm::loadMore,
@@ -2697,9 +2889,10 @@ object TvUi : Screens {
         // A primeira lista pega o foco (e de novo ao voltar de outra página, como antes); a de um
         // filtro novo, não: o foco fica no botão.
         var focusTaken by remember { mutableStateOf(false) }
+        val header = remember { mutableStateOf(false) }
         Column(Modifier.fillMaxSize().padding(listScreenPadding)) {
             // Os filtros na linha do título, à direita (1.0.22, pedido do Johan): a primeira fileira sobe uns 75 dp.
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.trackHeader(header), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(end = 24.dp)) {
                     Text(
                         stringResource(R.string.related_title),
@@ -2721,7 +2914,7 @@ object TvUi : Screens {
                 FilterButtons(choices, onChange = onFilters)
             }
             Spacer(Modifier.height(14.dp))
-            Loadable(state, onRetry = onRetry) { content ->
+            Loadable(state, onRetry = onRetry, focusRetry = !header.value) { content ->
                 VideoGrid(
                     content = content,
                     emptyText = stringResource(if (filters.isDefault) R.string.related_empty else R.string.related_filtered_empty),
@@ -2740,33 +2933,62 @@ object TvUi : Screens {
      * posição nova vai para a conta). Chegando no fim do que carregou, a próxima página vem.
      */
     @Composable
-    private fun ReorderList(
+    internal fun ReorderList(
         videos: List<Video>,
-        held: Int?,
-        onHold: (Int) -> Unit,
+        held: MutableState<Int?>,
         onDrop: () -> Unit,
         onMove: (Int, Int) -> Unit,
         onNearEnd: () -> Unit,
     ) {
         val list = rememberLazyListState()
-        val scope = rememberCoroutineScope()
         val first = remember { FocusRequester() }
+        val nearEnd by remember(list) {
+            derivedStateOf {
+                val info = list.layoutInfo
+                val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@derivedStateOf false
+                last >= info.totalItemsCount - 5
+            }
+        }
+        LaunchedEffect(nearEnd, videos.size) { if (nearEnd && videos.isNotEmpty()) onNearEnd() }
+        // Só a posição final do quadro precisa rolar a lista. Uma nova seta cancela a animação.
+        val position = held.value
+        LaunchedEffect(position) {
+            if (position == null) return@LaunchedEffect
+            val visible = list.layoutInfo.visibleItemsInfo
+            if (visible.isNotEmpty() && (position <= visible.first().index || position >= visible.last().index)) {
+                list.animateScrollToItem((position - visible.size / 2).coerceAtLeast(0))
+            }
+        }
         LazyColumn(
             state = list,
-            modifier = Modifier.fillMaxWidth(0.8f),
+            modifier = Modifier.fillMaxWidth(0.8f).onPreviewKeyEvent { event ->
+                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                // Outra seta pode chegar antes da próxima composição. Lê a posição atual,
+                // não o índice que o card tinha quando o Android desenhou a fileira.
+                val from = held.value ?: return@onPreviewKeyEvent false
+                val to = when (event.key) {
+                    Key.DirectionUp -> from - 1
+                    Key.DirectionDown -> from + 1
+                    else -> return@onPreviewKeyEvent false
+                }
+                if (from in videos.indices && to in videos.indices) {
+                    onMove(from, to)
+                    held.value = to
+                }
+                true
+            },
             verticalArrangement = Arrangement.spacedBy(4.dp),
             contentPadding = PaddingValues(bottom = 48.dp),
         ) {
-            itemsIndexed(videos, key = { _, video -> video.id + video.playlistIndex }) { index, video ->
-                val isHeld = held == index
+            itemsIndexed(videos, key = { _, video -> video.rowKey }) { index, video ->
+                val isHeld = position == index
                 val channel = remember(video) { channelNameOf(video) }
-                if (index >= videos.size - 5) LaunchedEffect(videos.size) { onNearEnd() }
                 ListItem(
                     selected = isHeld,
                     onClick = {
                         // Pegar outro vídeo solta o que estava pego.
                         onDrop()
-                        if (!isHeld) onHold(index)
+                        if (!isHeld) held.value = index
                     },
                     headlineContent = { Text(video.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     supportingContent = channel?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
@@ -2788,32 +3010,16 @@ object TvUi : Screens {
                     } else {
                         null
                     },
-                    modifier = Modifier
-                        .then(if (index == 0) Modifier.focusRequester(first) else Modifier)
-                        .onPreviewKeyEvent { event ->
-                            if (!isHeld || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                            val to = when (event.key) {
-                                Key.DirectionUp -> index - 1
-                                Key.DirectionDown -> index + 1
-                                else -> return@onPreviewKeyEvent false
-                            }
-                            if (to in videos.indices) {
-                                onMove(index, to)
-                                onHold(to)
-                                // O vídeo pego anda com o foco; a lista rola quando ele chega na borda.
-                                val visible = list.layoutInfo.visibleItemsInfo
-                                val top = visible.firstOrNull()?.index ?: 0
-                                val bottom = visible.lastOrNull()?.index ?: 0
-                                if (to <= top || to >= bottom) {
-                                    scope.launch { list.animateScrollToItem((to - visible.size / 2).coerceAtLeast(0)) }
-                                }
-                            }
-                            true
-                        },
+                    modifier = if (index == 0) Modifier.focusRequester(first) else Modifier,
                 )
             }
         }
-        LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+        LaunchedEffect(videos.isNotEmpty()) {
+            if (videos.isNotEmpty()) {
+                withFrameNanos { }
+                first.requestFocus()
+            }
+        }
     }
 
     @Composable
@@ -2828,7 +3034,7 @@ object TvUi : Screens {
         val state by vm.state.collectAsStateWithLifecycle()
         val blocked by vm.blocked.collectAsStateWithLifecycle()
         val subscription by vm.subscription.collectAsStateWithLifecycle()
-        val res = LocalContext.current.resources
+        val res = LocalResources.current
         ChannelPage(
             title, state, blocked, subscription,
             onSubscribe = vm::toggleSubscribed,
@@ -2858,9 +3064,13 @@ object TvUi : Screens {
         initialTab: Int = 0,
     ) {
         var tab by rememberSaveable { mutableIntStateOf(initialTab) }
+        var focusFirstVideo by remember { mutableStateOf(tab == 0) }
+        val lists = rememberSaveableStateHolder()
+        val tabsFocused = remember { mutableStateOf(false) }
+        val header = remember { mutableStateOf(false) }
 
         Column(Modifier.fillMaxSize().padding(listScreenPadding)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.trackHeader(header), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     title.ifBlank { stringResource(R.string.channel_default_title) },
                     style = MaterialTheme.typography.headlineMedium,
@@ -2885,28 +3095,35 @@ object TvUi : Screens {
                 )
             }
             Spacer(Modifier.height(16.dp))
-            Loadable(state, onRetry = onRetry) { content ->
+            Loadable(state, onRetry = onRetry, focusRetry = !header.value) { content ->
                 // As abas que o canal tem: Vídeos sempre; Playlists e Canais só com o que mostrar.
                 val tabs = listOf(0) + listOfNotNull(1.takeIf { content.playlists.isNotEmpty() }, 2.takeIf { content.channels.isNotEmpty() })
+                val current = tab.takeIf { it in tabs } ?: 0
                 Column(Modifier.fillMaxSize()) {
                     if (tabs.size > 1) {
-                        ChannelTabs(tabs, tab, onTab = { tab = it })
+                        ChannelTabs(tabs, current, onTab = {
+                            // Andar pelas abas não deve puxar o foco para o primeiro vídeo.
+                            focusFirstVideo = false
+                            tab = it
+                        }, modifier = Modifier.onFocusChanged { tabsFocused.value = it.hasFocus })
                         Spacer(Modifier.height(16.dp))
                     }
-                    if (tab == 1 && 1 in tabs) {
-                        PlaylistGrid(content.playlists, onOpenPlaylist)
-                    } else if (tab == 2 && 2 in tabs) {
-                        ChannelGrid(content.channels, emptyText = "", onOpen = onOpenChannel)
-                    } else {
-                        VideoGrid(
-                            content = content.videos,
-                            emptyText = stringResource(R.string.list_empty),
-                            onNearEnd = onNearEnd,
-                            onPlay = onPlay,
-                            onOpenChannel = null,
-                            takeFocus = true,
-                            onFocusTaken = {},
-                        )
+                    CompositionLocalProvider(LocalTabsFocused provides tabsFocused) {
+                        lists.SaveableStateProvider(current) {
+                            when (current) {
+                                1 -> PlaylistGrid(content.playlists, onOpenPlaylist)
+                                2 -> ChannelGrid(content.channels, emptyText = "", onOpen = onOpenChannel)
+                                else -> VideoGrid(
+                                    content = content.videos,
+                                    emptyText = stringResource(R.string.list_empty),
+                                    onNearEnd = onNearEnd,
+                                    onPlay = onPlay,
+                                    onOpenChannel = null,
+                                    takeFocus = focusFirstVideo,
+                                    onFocusTaken = { focusFirstVideo = false },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -2935,9 +3152,13 @@ object TvUi : Screens {
 
     /** Vídeos e Playlists do canal. A aba muda com o foco, como as de cima. */
     @Composable
-    internal fun ChannelTabs(tabs: List<Int>, tab: Int, onTab: (Int) -> Unit) {
+    internal fun ChannelTabs(tabs: List<Int>, tab: Int, onTab: (Int) -> Unit, modifier: Modifier = Modifier) {
         val selected = remember { FocusRequester() }
-        TabRow(selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0), modifier = Modifier.entersAt(selected)) {
+        TabRow(
+            selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0),
+            modifier = modifier.entersAt(selected)
+                .oneTabPerPress(android.view.KeyEvent.KEYCODE_DPAD_LEFT, android.view.KeyEvent.KEYCODE_DPAD_RIGHT),
+        ) {
             tabs.forEach { i ->
                 val label = ChannelTabLabels[i]
                 Tab(
@@ -3076,6 +3297,8 @@ object TvUi : Screens {
         val grid = rememberLazyGridState()
         val scope = rememberCoroutineScope()
         val inGrid = remember { booleanArrayOf(false) }
+        val navigation = key(content.jumpToTop) { rememberTvGridFocus(grid, columns = 4, takeFocus = takeFocus) }
+        val gridFocus = remember { FocusRequester() }
         val hadFocus = remember { booleanArrayOf(false) }
         var resetFocus by remember { mutableStateOf(false) }
         val currentVideos by rememberUpdatedState(content.videos)
@@ -3144,7 +3367,7 @@ object TvUi : Screens {
             state = grid,
             // Ir ao menu (ou às abas) e voltar devolve o foco a este card (1.0.9, [Home]);
             // depois de subir ao topo com o foco fora, [resetFocus] ignora o card antigo.
-            modifier = Modifier
+            modifier = navigation.keys.focusRequester(gridFocus)
                 .onFocusChanged {
                     inGrid[0] = it.hasFocus
                     if (it.hasFocus) resetFocus = false
@@ -3183,7 +3406,7 @@ object TvUi : Screens {
                     showSaved = showSaved,
                     onOpenChannel = onOpenChannel,
                     onRemove = removeAction,
-                    modifier = itemModifier,
+                    modifier = itemModifier.gridItem(navigation, key),
                     onPlay = playVideo,
                 )
             }
@@ -3198,17 +3421,18 @@ object TvUi : Screens {
         }
         LaunchedEffect(content.videos.isNotEmpty()) {
             if (takeFocus && content.videos.isNotEmpty()) {
-                // O primeiro card só existe depois que a grade mede a lista: tenta por alguns quadros.
-                // Sem isso, a página abria sem foco, e a primeira tecla o punha no que estivesse mais
-                // em cima (nos relacionados, os botões dos filtros).
+                // Ao voltar, o primeiro vídeo pode estar muitas telas acima e nem existir no layout.
                 for (attempt in 0..FOCUS_TRIES) {
                     if (attempt > 0) withFrameNanos { }
-                    if (runCatching { firstFocus.requestFocus() }.getOrElse { false } != false) break
+                    if (grid.layoutInfo.visibleItemsInfo.isEmpty()) continue
+                    if (navigation.restore() || gridFocus.requestFocus()) break
                 }
                 onFocusTaken()
             }
         }
     }
+
+    private enum class VideoMenuState { WAITING_FOR_RELEASE, OPEN }
 
     /**
      * Card de vídeo. OK abre o vídeo; segurar o OK abre um menu pequeno ao lado do card, com
@@ -3236,53 +3460,37 @@ object TvUi : Screens {
         val saved by remember(video.id, savedIds, showSaved) {
             derivedStateOf { showSaved && video.id in savedIds.value }
         }
-        var menu by remember { mutableStateOf(false) }
         // O menu aparece no toque longo, com o OK ainda apertado (pedido do Johan), mas só pega o
         // foco quando o OK é solto: se pegasse antes, o "soltar" iria para o menu (e escolheria a
         // primeira opção) e o card ficaria esperando um soltar que não vem.
-        var menuFocusable by remember { mutableStateOf(false) }
-        val res = LocalContext.current.resources
+        var menu by remember { mutableStateOf<VideoMenuState?>(null) }
+        val res = LocalResources.current
         val openRelated = LocalOpenRelated.current
-        // Com o foco parado no card, o vídeo é pedido ao YouTube antes do OK ([PlaybackRepository.focused]).
-        // Uma live ou uma estreia marcada, não: o que o YouTube entrega para elas muda a cada instante.
-        val ahead = !video.isLive && !video.isUpcoming
-        val hadFocus = remember(video.id) { booleanArrayOf(false) }
-        if (ahead) {
-            DisposableEffect(video.id) {
-                onDispose {
-                    if (hadFocus[0]) {
-                        hadFocus[0] = false
-                        PlaybackRepository.unfocused(video.id)
-                    }
-                }
-            }
+        val options = stringResource(R.string.video_menu_open)
+        val openMenu: (VideoMenuState) -> Unit = { state ->
+            menu = state
+            // A página do vídeo vem enquanto a pessoa escolhe os relacionados ou o canal.
+            if (openRelated != null || onOpenChannel != null) RelatedVideos.prefetch(video, related = openRelated != null)
         }
         val duration = remember(video.durationMs) { video.durationMs.takeIf { it > 0 }?.let(::formatDuration) }
         val click = remember(onPlay, video) { { onPlay(video) } }
         Column(modifier) {
-            Box(
-                Modifier.onFocusChanged { focus ->
-                    if (!ahead) return@onFocusChanged
-                    val now = focus.hasFocus
-                    if (now == hadFocus[0]) return@onFocusChanged
-                    hadFocus[0] = now
-                    if (now) PlaybackRepository.focused(video.id) else PlaybackRepository.unfocused(video.id)
-                }.onPreviewKeyEvent { event ->
-                    if (menu && !menuFocusable && event.type == KeyEventType.KeyUp && event.nativeKeyEvent.keyCode in OkKeys) {
-                        menuFocusable = true
-                    }
-                    false
-                },
-            ) {
+            Box {
                 GlowCard(
                     onClick = click,
                     scope = scope,
-                    onLongClick = {
-                        menuFocusable = false
-                        menu = true
-                        // A página do vídeo (e a busca pelo título) vem enquanto a pessoa escolhe: os
-                        // relacionados e o canal (nos cards que vêm sem ele) abrem sem esperar a rede.
-                        if (openRelated != null || onOpenChannel != null) RelatedVideos.prefetch(video, related = openRelated != null)
+                    // O que o YouTube entrega para uma live ou estreia muda a cada instante.
+                    preloadId = video.id.takeUnless { video.isLive || video.isUpcoming },
+                    modifier = Modifier.semantics {
+                        contentDescription = video.title
+                        onLongClick(label = options) {
+                            openMenu(VideoMenuState.OPEN)
+                            true
+                        }
+                    },
+                    onLongClick = { openMenu(VideoMenuState.WAITING_FOR_RELEASE) },
+                    onLongRelease = { canceled ->
+                        if (menu == VideoMenuState.WAITING_FOR_RELEASE) menu = if (canceled) null else VideoMenuState.OPEN
                     },
                 ) {
                     Box(Modifier.fillMaxSize()) {
@@ -3315,13 +3523,13 @@ object TvUi : Screens {
                         }
                     }
                 }
-                if (menu) {
+                if (menu != null) {
                     val channelName = remember(video) { channelNameOf(video) }
                     VideoMenu(
                         saved = saved,
                         channelName = channelName,
-                        focusable = menuFocusable,
-                        onDismiss = { menu = false },
+                        focusable = menu == VideoMenuState.OPEN,
+                        onDismiss = { menu = null },
                         onSave = if (showSaved) {
                             { toggleSaved(res, video) }
                         } else {
@@ -3492,14 +3700,23 @@ object TvUi : Screens {
     @Composable
     internal fun GlowCard(
         onClick: () -> Unit,
+        modifier: Modifier = Modifier,
         scope: CoroutineScope? = null,
+        preloadId: String? = null,
         onLongClick: (() -> Unit)? = null,
+        onLongRelease: (Boolean) -> Unit = {},
         content: @Composable () -> Unit,
     ) {
         val owner = scope ?: rememberCoroutineScope()
-        val focus = remember(owner) { TvCardFocus(owner) }
-        val hold = onLongClick?.let { rememberOkHold(focus, owner, onClick, it) }
-        val holdModifier = remember(hold) { if (hold != null) Modifier.okHold(hold) else Modifier }
+        val focus = remember(owner, preloadId) { TvCardFocus(owner, preloadId) }
+        val hold = onLongClick?.let { rememberOkHold(focus, owner, onClick, it, onLongRelease) }
+        val events = remember(focus, hold) {
+            val observer = Modifier.onFocusChanged {
+                focus.focusChanged(it.isFocused)
+                if (!it.hasFocus) hold?.cancel()
+            }
+            if (hold != null) observer.okHold(hold) else observer
+        }
         DisposableEffect(focus, hold) {
             onDispose {
                 hold?.cancel()
@@ -3509,7 +3726,7 @@ object TvUi : Screens {
         // Um único alvo de foco e clique, inclusive para a acessibilidade. A própria miniatura
         // já mostra o foco e o estado apertado, sem um observador de interações por card.
         Box(
-            ThumbRatioModifier.then(focus.observer).then(holdModifier)
+            modifier.then(ThumbRatioModifier).then(events).then(TvButtonFocus)
                 .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
                 .then(focus.drawing)
                 .background(Look.Surface),
@@ -3523,31 +3740,33 @@ object TvUi : Screens {
         scope: CoroutineScope,
         onClick: () -> Unit,
         onLongClick: () -> Unit,
+        onLongRelease: (Boolean) -> Unit,
     ): OkHold {
         val click by rememberUpdatedState(onClick)
         val longClick by rememberUpdatedState(onLongClick)
+        val release by rememberUpdatedState(onLongRelease)
         return remember(focus, scope) {
             OkHold(
                 scope,
                 onPress = focus::press,
                 onClick = { click() },
                 onLongClick = { longClick() },
+                onLongRelease = { release(it) },
             )
         }
     }
 
     /** Todas as teclas de OK vão para o [hold] antes do clique. Sair do card cancela o OK. */
     private fun Modifier.okHold(hold: OkHold): Modifier =
-        onFocusChanged { if (!it.hasFocus) hold.cancel() }
-            .onPreviewKeyEvent { event ->
-                val key = event.nativeKeyEvent
-                if (key.keyCode !in OkKeys) return@onPreviewKeyEvent false
-                when (event.type) {
-                    KeyEventType.KeyDown -> if (key.repeatCount == 0) hold.down()
-                    KeyEventType.KeyUp -> hold.up()
-                }
-                true
+        onPreviewKeyEvent { event ->
+            val key = event.nativeKeyEvent
+            if (key.keyCode !in OkKeys) return@onPreviewKeyEvent false
+            when (event.type) {
+                KeyEventType.KeyDown -> if (key.repeatCount == 0) hold.down()
+                KeyEventType.KeyUp -> if (key.isCanceled) hold.cancel() else hold.up()
             }
+            true
+        }
 
     @Composable
     private fun Badge(text: String, color: Color, modifier: Modifier) {
@@ -3634,7 +3853,7 @@ object TvUi : Screens {
         modifier: Modifier = Modifier,
     ) {
         Column(modifier) {
-            GlowCard(onClick = onClick) {
+            GlowCard(onClick = onClick, modifier = Modifier.semantics { contentDescription = title }) {
                 Box(Modifier.fillMaxSize()) {
                     AsyncImage(
                         model = imageUrl,
@@ -3661,74 +3880,63 @@ object TvUi : Screens {
      */
     @Composable
     internal fun SubscribedChannelsPage(state: UiState<List<Channel>>, onRetry: () -> Unit, onOpen: (Channel) -> Unit) {
-        val grid = remember { FocusRequester() }
         Column(Modifier.fillMaxSize().padding(listScreenPadding)) {
             Text(stringResource(R.string.subscribed_channels), style = MaterialTheme.typography.headlineMedium, maxLines = 1)
             Spacer(Modifier.height(20.dp))
-            Loadable(state, onRetry = onRetry) { channels ->
+            Loadable(state, onRetry = onRetry, focusRetry = true) { channels ->
                 ChannelGrid(
                     channels,
                     emptyText = stringResource(R.string.subscribed_channels_empty),
                     onOpen = onOpen,
-                    modifier = Modifier.focusRequester(grid),
+                    takeFocus = true,
                 )
-            }
-        }
-        // O foco entra no primeiro canal assim que a lista aparece (a guardada aparece na hora).
-        val ready = state is UiState.Ready && state.data.isNotEmpty()
-        LaunchedEffect(ready) {
-            if (!ready) return@LaunchedEffect
-            repeat(FOCUS_TRIES) {
-                withFrameNanos { }
-                if (runCatching { grid.requestFocus() }.getOrElse { false } != false) return@LaunchedEffect
             }
         }
     }
 
     /** Canais numa grade (a foto redonda e o nome): os inscritos e os que um canal mostra na página dele. */
     @Composable
-    internal fun ChannelGrid(channels: List<Channel>, emptyText: String, onOpen: (Channel) -> Unit, modifier: Modifier = Modifier) {
+    internal fun ChannelGrid(channels: List<Channel>, emptyText: String, onOpen: (Channel) -> Unit, takeFocus: Boolean = false) {
         if (channels.isEmpty()) {
             Hint(emptyText)
             return
         }
+        val grid = rememberLazyGridState()
+        val navigation = rememberTvGridFocus(grid, columns = 6, takeFocus = takeFocus)
+        val first = remember { FocusRequester() }
+        if (takeFocus) LaunchedEffect(grid) {
+            withFrameNanos { }
+            if (!navigation.restore()) first.requestFocus()
+        }
         LazyVerticalGrid(
+            state = grid,
             columns = GridCells.Fixed(6),
             horizontalArrangement = Arrangement.spacedBy(GridGapX),
             verticalArrangement = Arrangement.spacedBy(24.dp),
             contentPadding = PaddingValues(top = 8.dp, bottom = 48.dp),
-            modifier = modifier.focusRestorer(),
+            modifier = Modifier.focusRequester(first).then(navigation.keys).focusRestorer(),
         ) {
             itemsIndexed(channels, key = { _, c -> c.id }) { _, channel ->
-                ChannelTile(channel, onClick = { onOpen(channel) })
+                ChannelTile(channel, Modifier.gridItem(navigation, channel.id), onClick = { onOpen(channel) })
             }
         }
     }
 
     @Composable
-    private fun ChannelTile(channel: Channel, onClick: () -> Unit) {
+    private fun ChannelTile(channel: Channel, modifier: Modifier, onClick: () -> Unit) {
         val focusedBorder = remember(Look.accent) { Border(BorderStroke(3.dp, Look.GlowSoft), shape = CircleShape) }
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Card(
                 onClick = onClick,
                 shape = CircleCardShape,
                 border = CardDefaults.border(focusedBorder = focusedBorder),
                 modifier = Modifier.size(88.dp).semantics { contentDescription = channel.title },
             ) {
-                if (channel.thumbnailUrl != null) {
-                    // A foto vem do tamanho dos avatares dos cards (88 px): aqui o círculo é maior.
-                    val photo = remember(channel.thumbnailUrl) { channelPhoto(channel.thumbnailUrl, TilePhotoPx) }
-                    AsyncImage(
-                        model = photo,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().background(Look.monogramTone(channel.title)),
-                    )
-                } else {
-                    Box(Modifier.fillMaxSize().background(Look.monogramTone(channel.title)), contentAlignment = Alignment.Center) {
-                        Text(monogramOf(channel.title), style = MaterialTheme.typography.headlineSmall.copy(fontSize = 38.sp), color = Look.Text)
-                    }
+                // A foto vem do tamanho dos avatares dos cards (88 px): aqui o círculo é maior.
+                val photo = remember(channel.thumbnailUrl) {
+                    channel.thumbnailUrl?.let { channelPhoto(it, TilePhotoPx) }
                 }
+                ChannelPhoto(channel.title, photo, MaterialTheme.typography.headlineSmall.copy(fontSize = 38.sp))
             }
             Text(
                 channel.title,
@@ -3744,21 +3952,38 @@ object TvUi : Screens {
     /** A foto dos canais na grade: 88 dp a 2x. */
     private const val TilePhotoPx = 176
 
+    /** Sem foto ou com erro na rede, mantém o canal reconhecível. O nome já está no card. */
+    @Composable
+    private fun ChannelPhoto(title: String, photo: String?, style: TextStyle) {
+        var failed by remember(photo) { mutableStateOf(false) }
+        val background = Modifier.fillMaxSize().background(Look.monogramTone(title))
+        if (photo.isNullOrBlank() || failed) {
+            Box(background, contentAlignment = Alignment.Center) {
+                Text(monogramOf(title), style = style, color = Look.Text, modifier = Modifier.clearAndSetSemantics {})
+            }
+        } else {
+            AsyncImage(
+                model = photo,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = background,
+                onError = { failed = true },
+            )
+        }
+    }
+
     /** Um canal nos resultados: a foto redonda e o nome. */
     @Composable
-    private fun ChannelCard(channel: Channel, onClick: () -> Unit) {
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+    private fun ChannelCard(channel: Channel, modifier: Modifier, onClick: () -> Unit) {
+        val focusedBorder = remember(Look.accent) { Border(BorderStroke(3.dp, Look.GlowSoft), shape = CircleShape) }
+        Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             Card(
                 onClick = onClick,
                 shape = CircleCardShape,
-                modifier = Modifier.size(128.dp),
+                border = CardDefaults.border(focusedBorder = focusedBorder),
+                modifier = Modifier.size(128.dp).semantics { contentDescription = channel.title },
             ) {
-                AsyncImage(
-                    model = channel.thumbnailUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant),
-                )
+                ChannelPhoto(channel.title, channel.thumbnailUrl, MaterialTheme.typography.headlineSmall.copy(fontSize = 48.sp))
             }
             Text(
                 channel.title,
@@ -3882,7 +4107,7 @@ object TvUi : Screens {
             text,
             style = MaterialTheme.typography.titleSmall,
             color = Look.Sub,
-            modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 4.dp),
+            modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 4.dp).semantics { heading() },
         )
     }
 
@@ -3897,37 +4122,61 @@ object TvUi : Screens {
     }
 
     @Composable
-    internal fun GridSkeleton() {
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
-            horizontalArrangement = Arrangement.spacedBy(GridGapX),
-            verticalArrangement = Arrangement.spacedBy(GridGapY),
-            contentPadding = PaddingValues(bottom = 48.dp, top = 8.dp),
-            userScrollEnabled = false,
-        ) {
-            items(8) {
-                Column {
-                    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Look.Surface, ThumbShape))
-                    Box(Modifier.padding(top = 14.dp).fillMaxWidth(0.85f).height(16.dp).background(Look.Surface, BadgeShape))
-                    Box(Modifier.padding(top = 10.dp).fillMaxWidth(0.5f).height(12.dp).background(Look.Surface, BadgeShape))
+    internal fun GridSkeleton(columns: Int = 4) {
+        val label = stringResource(R.string.loading)
+        // Tela estática: um desenho, sem montar e medir outra grade antes da de verdade.
+        Canvas(Modifier.fillMaxSize().semantics { contentDescription = label }) {
+            val gap = GridGapX.toPx()
+            val width = (size.width - gap * (columns - 1)) / columns
+            if (width <= 0f) return@Canvas
+            val height = width * 9f / 16f
+            val row = height + 52.dp.toPx() + GridGapY.toPx()
+            val color = Look.Surface
+            val thumb = CornerRadius(ThumbRadius.toPx())
+            val bar = CornerRadius(6.dp.toPx())
+            clipRect {
+                var y = GridTop.toPx()
+                while (y < size.height) {
+                    repeat(columns) { column ->
+                        val x = column * (width + gap)
+                        drawRoundRect(color, Offset(x, y), Size(width, height), thumb)
+                        drawRoundRect(color, Offset(x, y + height + 14.dp.toPx()), Size(width * 0.85f, 16.dp.toPx()), bar)
+                        drawRoundRect(color, Offset(x, y + height + 40.dp.toPx()), Size(width * 0.5f, 12.dp.toPx()), bar)
+                    }
+                    y += row
                 }
             }
         }
     }
 
+    /** Uma falha em segundo plano não pode tirar o controle de um filtro ou botão do título. */
+    private fun Modifier.trackHeader(focused: MutableState<Boolean>) =
+        onFocusChanged { focused.value = it.hasFocus }.focusGroup()
+
+    /** [modifier] define os caminhos de foco do botão de nova tentativa, presente só na falha. */
     @Composable
-    private fun <T> Loadable(state: UiState<T>, onRetry: () -> Unit, content: @Composable (T) -> Unit) {
+    private fun <T> Loadable(
+        state: UiState<T>,
+        onRetry: () -> Unit,
+        modifier: Modifier = Modifier,
+        columns: Int = 4,
+        focusRetry: Boolean = false,
+        content: @Composable (T) -> Unit,
+    ) {
         when (state) {
             // No lugar do "Loading…" (2026-11-03): cartões vazios onde os vídeos vão entrar, parados.
-            UiState.Loading -> GridSkeleton()
+            UiState.Loading -> GridSkeleton(columns)
             is UiState.Error -> Column(
                 Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text(stringResource(R.string.error_generic, state.message), style = MaterialTheme.typography.titleMedium)
+                val retry = remember { FocusRequester() }
+                Text(stringResource(state.reason.text), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(24.dp))
-                Button(onClick = onRetry) { Text(stringResource(R.string.retry)) }
+                Button(onClick = onRetry, modifier = modifier.focusRequester(retry)) { Text(stringResource(R.string.retry)) }
+                // Só ao aparecer. Sair do título ou voltar para o menu não dispara outro pedido.
+                LaunchedEffect(Unit) { if (focusRetry) retry.requestFocus() }
             }
             is UiState.Ready -> content(state.data)
         }

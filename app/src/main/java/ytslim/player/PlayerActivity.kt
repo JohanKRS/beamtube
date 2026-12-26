@@ -130,7 +130,7 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var playerView: PlayerView
     private lateinit var titleView: TextView
     private lateinit var detailView: TextView
-    private lateinit var messageView: TextView
+    private var failurePanel: View? = null
     private lateinit var actions: View
     private lateinit var likeButton: ImageButton
     private lateinit var dislikeButton: ImageButton
@@ -176,7 +176,7 @@ class PlayerActivity : ComponentActivity() {
     private var exoContentFrame: View? = null
 
     /** A tela inteira do player (a altura dela mede o arrastar do [SwipeToClose]). */
-    private lateinit var screen: View
+    private lateinit var screen: FrameLayout
 
     private var saveHistory = true
     private var external = false
@@ -322,7 +322,13 @@ class PlayerActivity : ComponentActivity() {
      * e por isso é atendido primeiro).
      */
     private val hideControlsOnBack = object : OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() = playerView.hideController()
+        override fun handleOnBackPressed() {
+            // Voltar pelo sistema e pelo D-pad desistem da prévia sem confirmar um salto.
+            // Com os controles inteiros, o primeiro Voltar só cancela o ponto na barra.
+            val hide = slim || !timeBar.keyScrubbing
+            timeBar.cancelKeyScrub()
+            if (hide) playerView.hideController()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -461,7 +467,10 @@ class PlayerActivity : ComponentActivity() {
         when (state) {
             PlaybackController.State.Loading, is PlaybackController.State.Playing -> {
                 // Também o próximo vídeo da sequência: título novo, sem os detalhes do anterior.
-                messageView.visibility = View.GONE
+                if (failurePanel?.visibility == View.VISIBLE) {
+                    failurePanel?.visibility = View.GONE
+                    if (!touch) playerView.requestFocus()
+                }
                 val board = (state as? PlaybackController.State.Playing)?.info?.storyboard
                 if (board !== storyboard) {
                     storyboard = board
@@ -478,8 +487,21 @@ class PlayerActivity : ComponentActivity() {
                 if (shelfVideo != null && shelfVideo != controller.videoId) resetShelf()
             }
             is PlaybackController.State.Failed -> {
-                messageView.text = state.message
-                messageView.visibility = View.VISIBLE
+                val panel = failurePanel ?: layoutInflater.inflate(R.layout.player_failure, screen, false).also {
+                    failurePanel = it
+                    screen.addView(it)
+                }
+                loadingVideo = null
+                playerView.hideController()
+                panel.visibility = View.VISIBLE
+                panel.findViewById<TextView>(R.id.player_message).text = state.message
+                panel.findViewById<View>(R.id.player_retry).apply {
+                    visibility = if (state.canRetry) View.VISIBLE else View.GONE
+                    isActivated = touch
+                    isFocusableInTouchMode = !touch
+                    setOnClickListener { controller.retry() }
+                    if (!touch && state.canRetry) requestFocus()
+                }
             }
         }
         renderLoading()
@@ -1041,7 +1063,7 @@ class PlayerActivity : ComponentActivity() {
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    private fun handlePlayerKey(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN && turnOffJob != null) {
             cancelTurnOff(announce = true)
             return true
@@ -1050,7 +1072,7 @@ class PlayerActivity : ComponentActivity() {
         val end = endScreen
         if (end != null && end.shown) {
             if (event.action == KeyEvent.ACTION_DOWN) end.touched()
-            return super.dispatchKeyEvent(event)
+            return false
         }
         swallowedKey?.let { key ->
             if (event.keyCode == key) {
@@ -1059,12 +1081,13 @@ class PlayerActivity : ComponentActivity() {
             }
             swallowedKey = null
         }
+        if (failurePanel?.visibility == View.VISIBLE) return false
         if (event.action == KeyEvent.ACTION_DOWN && !touch && ::playerView.isInitialized && ::controller.isInitialized) {
-            // A primeira tecla do controle num vídeo: a fileira "Up next" dele começa a ser montada.
-            if (event.keyCode != KeyEvent.KEYCODE_BACK) wantShelf()
+            // Volume, reprodução dedicada e repetições não precisam preparar sugestões.
+            if (event.requestsShelf()) wantShelf()
             if (tvKey(event)) return true
         }
-        return super.dispatchKeyEvent(event)
+        return false
     }
 
     /**
@@ -1215,12 +1238,6 @@ class PlayerActivity : ComponentActivity() {
                 Util.handlePlayPauseButtonAction(screenPlayer)
                 playPauseButton.requestFocus()
             }
-            KeyEvent.KEYCODE_BACK -> {
-                swallowedKey = key
-                timeBar.cancelKeyScrub()
-                playerView.hideController()
-                return true
-            }
             else -> return false
         }
         playerView.showController()
@@ -1310,7 +1327,7 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /**
-     * Pede a fileira "Up next" do vídeo atual, uma vez por vídeo, na primeira tecla do controle: quem
+     * Pede a fileira "Up next" do vídeo atual, uma vez por vídeo, na primeira tecla de navegação: quem
      * só assiste não gasta nada com ela. Com a conta, os relacionados são os da página do vídeo que o
      * player já pediu ([PlaybackController.Controls.page]); ela pode ainda estar chegando.
      */
@@ -1544,7 +1561,7 @@ class PlayerActivity : ComponentActivity() {
     /** Até o Android 11 a janelinha abre à mão, ao sair do app; do 12 em diante, sozinha ([miniPlayerParams]). */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (Build.VERSION.SDK_INT !in Build.VERSION_CODES.O until Build.VERSION_CODES.S) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return
         if (!miniPlayerSupported || !::controller.isInitialized || floating || !floats()) return
         runCatching { enterPictureInPictureMode(miniPlayerParams()) }
             .onFailure { Log.w(TAG, "couldn't open the mini player", it) }
@@ -2120,6 +2137,9 @@ class PlayerActivity : ComponentActivity() {
         nextButton = playerView.findViewById(R.id.player_next)
         island = PlayerIsland(playerView, tv = !touch).apply { fit(resources.configuration.screenWidthDp) }
         timeBar = playerView.findViewById<ChapterTimeBar>(R.id.exo_progress).apply {
+            // O PlayerView reabre os controles quando um filho consome uma tecla. Voltar precisa
+            // chegar ao callback da Activity depois que o PlayerView terminou de tratar o evento.
+            systemBack = !touch
             // Esquerda e direita na barra andam 10 s, como os dois toques no celular (achado do Johan
             // na TV, 2026-11-04: o padrão do Media3 anda 1/20 do vídeo, minutos num vídeo longo).
             setKeyTimeIncrement(TouchRules.SEEK_STEP_MS)
@@ -2202,17 +2222,13 @@ class PlayerActivity : ComponentActivity() {
             FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER),
         )
 
-        messageView = TextView(this).apply {
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            gravity = Gravity.CENTER
-            val pad = dp(32)
-            setPadding(pad, pad, pad, pad)
-            visibility = View.GONE
-        }
-
         // A tela do fim ([EndScreen]) entra só quando o vídeo acaba ([ensureEndScreen]).
-        screen = FrameLayout(this).apply {
+        // Intercepta as teclas só dentro da hierarquia do player. O Android continua entregando
+        // eventos da janela e Voltar pelos mecanismos normais da Activity.
+        screen = object : FrameLayout(this) {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+                handlePlayerKey(event) || super.dispatchKeyEvent(event)
+        }.apply {
             setBackgroundColor(Color.BLACK)
             addView(playerView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             if (touch) {
@@ -2220,7 +2236,6 @@ class PlayerActivity : ComponentActivity() {
                 addView(jumpButton)
                 islandView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> positionJumpButton() }
             }
-            addView(messageView, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER))
         }
         return screen
     }

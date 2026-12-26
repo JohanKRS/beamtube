@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -22,6 +23,8 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 class TvPlayerCloseTest {
+    @get:Rule val stream = pendingStream()
+
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val power = shadowOf(app.getSystemService(PowerManager::class.java))
     private lateinit var screen: ActivityController<PlayerActivity>

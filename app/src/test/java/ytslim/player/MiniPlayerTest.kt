@@ -11,6 +11,7 @@ import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -28,6 +29,8 @@ import ytslim.R
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class MiniPlayerTest {
+    @get:Rule val stream = pendingStream()
+
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val opened = mutableListOf<ActivityController<PlayerActivity>>()
 

@@ -4,7 +4,14 @@ import android.os.Looper
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.core.app.ApplicationProvider
@@ -75,6 +82,21 @@ class TopicsLayoutTest {
         assertTrue("mais de uma linha", rows.size > 2)
         val ends = rows.dropLast(1).map { row -> row.maxOf { it.right } }
         ends.forEach { assertTrue("linha até a borda: $ends", abs(it - ends.first()) <= 1f) }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi")
+    fun tvFocusAndCheckedStateAreIndependent() {
+        val vm = loadedVm()
+        compose.setContent { TvUi.Theme { TvUi.Topics(vm, firstRun = true) {} } }
+        val res = ApplicationProvider.getApplicationContext<android.content.Context>().resources
+        val first = compose.onNodeWithText(res.getString(vm.state.value.shown[0].label))
+        val next = compose.onNodeWithText(res.getString(vm.state.value.shown[1].label))
+        first.assertIsFocused().assertIsOff().performKeyInput { pressKey(Key.DirectionCenter) }
+        first.assertIsFocused().assertIsOn().performKeyInput { pressKey(Key.DirectionRight) }
+        next.assertIsFocused().assertIsOff().performKeyInput { pressKey(Key.DirectionLeft) }
+        first.assertIsFocused().assertIsOn().performKeyInput { pressKey(Key.DirectionCenter) }
+        first.assertIsFocused().assertIsOff()
     }
 
     @Test

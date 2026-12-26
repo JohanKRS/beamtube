@@ -69,16 +69,27 @@
       (player_icon_tint). Na 1.0.24 o foco da TV também crescia 25%; saiu na 1.0.25 (Johan: o nome do
       canal passava por cima da data, e os outros ficavam "muito grandes, meio grosseiro").
     -->
-    <style name="PlayerButton">
+    <style name="PlayerIconButton">
         <item name="android:layout_width">@dimen/player_button_size</item>
         <item name="android:layout_height">@dimen/player_button_size</item>
         <item name="android:layout_marginStart">2dp</item>
         <item name="android:padding">@dimen/player_button_padding</item>
         <item name="android:background">@null</item>
-        <item name="android:tint">@color/player_icon_tint</item>
         <item name="android:scaleType">fitCenter</item>
         <item name="android:focusable">true</item>
         <item name="android:clickable">true</item>
+    </style>
+
+    <!-- Legendas têm um seletor de cores próprio. Os demais ícones usam a mesma tinta. -->
+    <style name="PlayerButton" parent="PlayerIconButton">
+        <item name="android:tint">@color/player_icon_tint</item>
+    </style>
+
+    <style name="PlayerPanelIcon">
+        <item name="android:layout_width">18dp</item>
+        <item name="android:layout_height">18dp</item>
+        <item name="android:layout_marginEnd">8dp</item>
+        <item name="android:tint">@color/player_accent</item>
     </style>
 
     <!-- As etiquetas que são botões (a resolução, LIVE, o nome do canal): só o texto, como os ícones. -->
