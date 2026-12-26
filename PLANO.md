@@ -88,6 +88,7 @@ Um **único APK** que roda no celular, no tablet e na Android TV, com a conta Go
   - **Menu lateral na 1.0.8** (pedidos do Johan): um pouco menor (80 dp de largura, ícones de 21 dp e o círculo do foco de 40 dp; eram 88, 24 e 46), com o topo do círculo do foco do primeiro ícone na linha do topo da primeira fileira de miniaturas (o espaço entre a fresta e o primeiro ícone é calculado, `SideFirstItemGap`; na 1.0.8 era o topo do desenho do ícone, e na 1.0.9 voltou o círculo, pedido do Johan: "do jeito que ficou, o ícone alinhado com o vídeo fica estranho quando eu seleciono ele, parece mais para cima"). **Ir da lista para o menu e voltar devolve o foco ao mesmo card**: até a 1.0.7 a volta caía no card mais perto do ícone da aba aberta, quase sempre uma fileira acima, e a lista subia. Na 1.0.8 o `focusRestorer` ficou em volta do conteúdo e não bastou (o Johan conferiu: continuava subindo um vídeo); desde a 1.0.9 ele fica na própria grade (e nas listas da Busca, das Playlists e dos Ajustes), que é quem guarda o card com foco. Vale também para subir até as abas de cima e descer de novo. Trocar de aba no menu e voltar para a lista cai no card mais perto, como antes.
 - **Deslizar para o lado** troca de aba no celular e no tablet (0.4.2, pedido do Johan), na ordem da barra de baixo. Busca e Configurações ficam fora do deslizar.
   - **Título durante o gesto** (pedido do Johan em 2026-12-26). O nome no topo e os atalhos de canais inscritos e filtros acompanham a aba mais próxima do centro da tela. Ao cruzar a metade de volta, o cabeçalho anterior reaparece mesmo antes de soltar o dedo. Só no fim do deslize a nova aba conta como aberta para ações como mostrar o aviso da Explore. Tocar num ícone continua mostrando o destino direto, sem percorrer os nomes das abas no caminho.
+  - **Deslizes rápidos em sequência** (Johan testando a 1.0.33). Na 1.0.33, soltar o dedo podia alterar `settledPage` antes de a tela parar. O título voltava ao da última aba confirmada e ficava preso ali durante os gestos seguintes. Agora o cabeçalho acompanha `currentPage` durante toda a sequência. Só a animação iniciada pelo toque num ícone fixa o título no destino, até terminar ou ser interrompida. Para testar, deslize de Inscrições até Playlists sem esperar cada animação terminar e inverta o sentido. Confira cada título e os atalhos. O aviso da aba Explorar só pode abrir ao parar nela.
 - As páginas de playlist e de canal não têm a barra de abas: só a barra de cima, com "voltar".
 - **Trocar de aba** não perde a posição da lista, e Recommended, Playlists e History carregam logo depois das Inscrições, ao abrir o app, para já estarem prontas (0.4.1).
 - **Atualizar as listas** (pedido do Johan, 2026-11-02): no celular e no tablet, **puxar para baixo** no topo da lista recarrega Subscriptions, Recommended, Playlists, History, a página da playlist e a do canal. A lista continua na tela até a nova chegar. Na TV, **OK na aba aberta** (Subscriptions, Recommended, Explore, Playlists ou History) recarrega a lista (1.0.6, pedido do Johan: "quando tiver em cima da aba e apertar OK, recarrega"; até a 1.0.5 era preciso segurar o OK, e ele não lembrava): a lista sai na hora e os cartões vazios ficam até a nova chegar, também na Explore, que até a 1.0.5 deixava a lista velha na tela sem sinal nenhum. Só conta o OK que desceu na aba: a subida de um OK apertado antes, no launcher, não recarrega a lista que acabou de abrir. Segurar o OK também recarrega. No celular nada mudou. Nada recarrega sozinho: as abas carregam quando o app abre e depois só quando o usuário pede.
@@ -461,12 +462,21 @@ O YouTube só tem inscrição em canais; "salvar playlist" não gera feed. O Bea
    - *Versão 1.0.31 (2026-12-13), PR #85* (ver "Como testar a 1.0.31" e "Comparar na mesma TV"). Navegação entre abas e fileiras com o controle, preparação das miniaturas conforme a memória disponível e abertura do player em paralelo com a leitura das preferências. As listas das abas voltam ao topo depois de 10 minutos fora do app ou ao religar a TV, mesmo sem rede. Voltar do player preserva o lugar.
    - *Versão 1.0.32 (2026-12-26)* (ver “Como testar a 1.0.32”). O menu do OK longo permite mover vídeos na grade da TV. As buscas automáticas de relacionados estão separadas da conta. A revisão inclui o foco das listas, a fila de capas, os atalhos nos Ajustes e novas tentativas na busca e no player.
    - *Versão 1.0.33 (2026-12-26), PR #87* (ver “Como testar a 1.0.33”). No celular e no tablet, o título e os atalhos do topo acompanham a aba que ocupa mais da metade da tela, inclusive ao inverter o gesto ou interromper a animação.
+   - *Versão 1.0.34 (2026-12-26), PR #88* (ver “Como testar a 1.0.34”). Corrige o título que ficava preso à aba de origem ao deslizar rapidamente por várias seções no celular e no tablet. O aviso de Explorar aguarda a parada nessa aba.
 
 Extensão do Firefox: deixa de ser necessária para o "Assistir mais tarde", porque o motor acessa o real. Fica como ideia opcional para limpar o site.
 
 ## Perguntas em aberto
 
 Nenhuma no momento. Falta a rotina de atualização do motor (resto da etapa 6) e os testes no aparelho das etapas 3 a 6.
+
+## Como testar a 1.0.34
+
+Versão 1.0.34 (58), com base na 1.0.33 (57). A correção é no celular e no tablet.
+
+1. Deslize de Inscrições até Playlists sem esperar o fim de cada animação. Confira se o título acompanha Recomendados, Explorar, Música e Playlists. Se for o primeiro acesso, passar por Explorar sem parar não deve abrir o aviso.
+2. Repita no sentido contrário e inverta a direção no meio da sequência. O título e os atalhos devem acompanhar a página que ocupa a maior parte da tela.
+3. Toque em Histórico a partir de Inscrições. O título deve ir direto ao destino. No tablet deitado, toque em Recomendados e interrompa o salto arrastando de volta para Inscrições. Confira se o atalho dos canais reaparece junto com o título.
 
 ## Como testar a 1.0.33
 

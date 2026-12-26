@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import org.junit.Assert.assertEquals
@@ -53,6 +54,16 @@ class SwipeTabsTest {
                     Box(Modifier.fillMaxSize())
                 }
             }
+        }
+        compose.waitForIdle()
+    }
+
+    private fun withPausedClock(gestures: () -> Unit) {
+        compose.mainClock.autoAdvance = false
+        try {
+            gestures()
+        } finally {
+            compose.mainClock.autoAdvance = true
         }
         compose.waitForIdle()
     }
@@ -102,13 +113,79 @@ class SwipeTabsTest {
     }
 
     @Test
+    fun consecutiveSwipesShowEachTitleButOnlyOpenTheLastTab() {
+        tab = HomeTab.SUBSCRIPTIONS
+        open()
+        withPausedClock {
+            val steps = listOf(
+                HomeTab.RECOMMENDED to "Recommended",
+                HomeTab.EXPLORE to "Explore",
+                HomeTab.MUSIC to "Music",
+                HomeTab.PLAYLISTS to "Playlists",
+            )
+            for ((page, title) in steps) {
+                startDraggingLeft(0.60f)
+                compose.mainClock.advanceTimeBy(32)
+                compose.onRoot().performTouchInput { up() }
+                // A aba já ocupa a maior parte da tela, mas a animação ainda não parou.
+                compose.mainClock.advanceTimeBy(160)
+                compose.onNodeWithText(title).assertIsDisplayed()
+                assertEquals(page == HomeTab.EXPLORE, compose.onNodeWithContentDescription("Show filters").isDisplayed())
+                assertEquals(false, shown[page])
+                assertEquals(emptyList<HomeTab>(), changes)
+            }
+        }
+        compose.onNodeWithText("Playlists").assertIsDisplayed()
+        assertEquals(listOf(HomeTab.PLAYLISTS), changes)
+        assertEquals(true, shown[HomeTab.PLAYLISTS])
+    }
+
+    @Test
+    fun tappingADistantTabKeepsItsTitleDuringTheJump() {
+        tab = HomeTab.SUBSCRIPTIONS
+        open()
+        withPausedClock {
+            compose.onNodeWithContentDescription("History").performClick()
+            compose.mainClock.advanceTimeByFrame()
+            repeat(16) {
+                compose.mainClock.advanceTimeByFrame()
+                compose.onNodeWithText("History").assertIsDisplayed()
+            }
+        }
+        assertEquals(listOf(HomeTab.HISTORY), changes)
+        assertEquals(true, shown[HomeTab.HISTORY])
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
+    fun interruptingATabTapReturnsTheTitleToTheVisiblePage() {
+        tab = HomeTab.SUBSCRIPTIONS
+        open()
+        withPausedClock {
+            compose.onNodeWithContentDescription("Recommended").performClick()
+            compose.mainClock.advanceTimeBy(48)
+            compose.onNodeWithText("Recommended").assertIsDisplayed()
+            // Interrompe o salto pelo ícone e volta para a primeira aba, sem soltar o dedo.
+            compose.onRoot().performTouchInput {
+                down(Offset(width * 0.2f, centerY))
+                repeat(8) { moveBy(Offset(width * 0.05f, 0f)) }
+            }
+            compose.mainClock.advanceTimeBy(48)
+            compose.onNodeWithText("Subscriptions").assertIsDisplayed()
+            compose.onNodeWithContentDescription("Subscribed channels").assertIsDisplayed()
+            compose.onRoot().performTouchInput { up() }
+        }
+        assertEquals(HomeTab.SUBSCRIPTIONS, tab)
+        assertEquals(true, shown[HomeTab.SUBSCRIPTIONS])
+    }
+
+    @Test
     fun catchingTheAnimationAndSwipingBackRestoresTheTitle() {
         open()
         // Solta antes da metade, com velocidade para passar dela durante a animação.
         startDraggingLeft(0.35f)
         compose.onNodeWithText("Recommended").assertIsDisplayed()
-        compose.mainClock.autoAdvance = false
-        try {
+        withPausedClock {
             compose.onRoot().performTouchInput { up() }
             for (frame in 1..30) {
                 compose.mainClock.advanceTimeByFrame()
@@ -121,10 +198,7 @@ class SwipeTabsTest {
                 repeat(9) { moveBy(Offset(width * 0.05f, 0f)) }
                 up()
             }
-        } finally {
-            compose.mainClock.autoAdvance = true
         }
-        compose.waitForIdle()
         compose.onNodeWithText("Recommended").assertIsDisplayed()
         assertEquals(HomeTab.RECOMMENDED, tab)
         assertEquals(emptyList<HomeTab>(), changes)
