@@ -641,6 +641,7 @@ object MobileUi : Screens {
         LaunchedEffect(tab) { if (tab in swipe) lastTab = tab }
         val selectedPage = swipe.indexOf(tab)
         val pager = if (selectedPage >= 0) rememberPagerState(initialPage = selectedPage) { swipe.size } else null
+        val headerTab = if (pager == null) tab else swipe[headerPage(pager, selectedPage)]
         val aside = pager == null && !searchOnly
         BackHandler(enabled = aside) { onTab(lastTab) }
         // Tocar de novo na aba aberta sobe a lista dela ao começo ([ToTopOnTabTap]).
@@ -686,9 +687,6 @@ object MobileUi : Screens {
                     )
                 }
             }
-            // No gesto, currentPage acompanha a página mais próxima do centro, inclusive na volta.
-            // Ao tocar num ícone, mantenha o destino escolhido sem passar pelos títulos intermediários.
-            val headerTab = if (pager != null && pager.settledPage == selectedPage) swipe[pager.currentPage] else tab
             val title = stringResource(titles.first { it.tab == headerTab }.label)
             TopBar(
                 haze,
@@ -769,6 +767,25 @@ object MobileUi : Screens {
     }
 
     /**
+     * Só o salto iniciado pela seleção de outra aba fixa o título no destino. Durante um deslize
+     * ou a continuação dele, currentPage acompanha o centro mesmo ao soltar e tocar de novo.
+     */
+    @Composable
+    private fun headerPage(pager: PagerState, selectedPage: Int): Int {
+        var jumping by remember(pager, selectedPage) { mutableStateOf(pager.currentPage != selectedPage) }
+        if (!jumping) return pager.currentPage
+        LaunchedEffect(pager, selectedPage) {
+            try {
+                pager.animateScrollToPage(selectedPage)
+            } finally {
+                // Arrastar com o dedo também pode encerrar o salto antes de chegar.
+                jumping = false
+            }
+        }
+        return selectedPage
+    }
+
+    /**
      * As abas da barra de baixo lado a lado: deslizar para o lado troca de aba, e tocar numa aba
      * desliza até ela. Cada aba guarda a própria posição da lista (ver AppRoot).
      */
@@ -782,21 +799,20 @@ object MobileUi : Screens {
         tapsFor: (HomeTab) -> Int,
         content: @Composable (HomeTab) -> Unit,
     ) {
+        var shownPage by remember(pager) { mutableIntStateOf(selectedPage) }
         val onSettled by rememberUpdatedState { page: Int ->
+            shownPage = page
             if (page != selectedPage) onTab(swipeTabs[page])
         }
-        LaunchedEffect(selectedPage) {
-            if (selectedPage != pager.currentPage) pager.animateScrollToPage(selectedPage)
-        }
         LaunchedEffect(pager) {
-            // Ao retomar uma animação com o dedo, settledPage pode mudar por um instante entre
-            // os dois gestos. Só confirme a aba quando a página estiver parada e alinhada.
+            // settledPage pode mudar durante o embalo, antes de parar. A navegação e os efeitos
+            // da aba (por exemplo, o aviso da Explore) só contam a página parada e alinhada.
             snapshotFlow {
                 if (!pager.isScrollInProgress && pager.currentPageOffsetFraction == 0f) pager.currentPage else null
             }.filterNotNull().collect { onSettled(it) }
         }
         HorizontalPager(pager, Modifier.fillMaxSize(), key = { swipeTabs[it].name }) { page ->
-            val shown by remember(pager, page) { derivedStateOf { pager.settledPage == page } }
+            val shown by remember(pager, page) { derivedStateOf { shownPage == page } }
             CompositionLocalProvider(
                 LocalTabShown provides shown,
                 LocalBars provides barsFor(swipeTabs[page]),
