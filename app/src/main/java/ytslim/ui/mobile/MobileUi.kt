@@ -641,7 +641,8 @@ object MobileUi : Screens {
         LaunchedEffect(tab) { if (tab in swipe) lastTab = tab }
         val selectedPage = swipe.indexOf(tab)
         val pager = if (selectedPage >= 0) rememberPagerState(initialPage = selectedPage) { swipe.size } else null
-        val headerTab = if (pager == null) tab else swipe[headerPage(pager, selectedPage)]
+        // O título e o indicador mudam juntos. A visita à aba só é confirmada no fim do gesto.
+        val displayedTab = if (pager == null) tab else swipe[displayedPage(pager, selectedPage)]
         val aside = pager == null && !searchOnly
         BackHandler(enabled = aside) { onTab(lastTab) }
         // Tocar de novo na aba aberta sobe a lista dela ao começo ([ToTopOnTabTap]).
@@ -687,12 +688,12 @@ object MobileUi : Screens {
                     )
                 }
             }
-            val title = stringResource(titles.first { it.tab == headerTab }.label)
+            val title = stringResource(titles.first { it.tab == displayedTab }.label)
             TopBar(
                 haze,
                 system,
                 Modifier.padding(start = if (rail) railWidth else 0.dp),
-                extra = if (headerTab == HomeTab.EXPLORE) filtersHeight else 0.dp,
+                extra = if (displayedTab == HomeTab.EXPLORE) filtersHeight else 0.dp,
                 below = {
                     Box(Modifier.padding(start = if (rail) 0.dp else system.start, end = system.end)) {
                         FilterRow(
@@ -713,8 +714,8 @@ object MobileUi : Screens {
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    if (headerTab == HomeTab.EXPLORE) FilterToggle(exploreFilters)
-                    if (headerTab == HomeTab.SUBSCRIPTIONS) ChannelsButton()
+                    if (displayedTab == HomeTab.EXPLORE) FilterToggle(exploreFilters)
+                    if (displayedTab == HomeTab.SUBSCRIPTIONS) ChannelsButton()
                 }
                 if (!aside && !rail && tab != HomeTab.SEARCH) {
                     BareIconButton(onClick = { onTab(HomeTab.SEARCH) }) {
@@ -724,9 +725,9 @@ object MobileUi : Screens {
                 if (tab != HomeTab.SETTINGS) UserButton(onSettings = if (HomeTab.SETTINGS in allowed) ({ onTab(HomeTab.SETTINGS) }) else null)
             }
             if (rail) {
-                Rail(haze, system, shownRailTabs, tab, onTabTap, Modifier.align(Alignment.CenterStart))
+                Rail(haze, system, shownRailTabs, displayedTab, onTabTap, Modifier.align(Alignment.CenterStart))
             } else if (showBottom) {
-                BottomNav(haze, system, barTabs, tab, onTabTap, Modifier.align(Alignment.BottomCenter))
+                BottomNav(haze, system, barTabs, displayedTab, onTabTap, Modifier.align(Alignment.BottomCenter))
             }
         }
     }
@@ -767,11 +768,11 @@ object MobileUi : Screens {
     }
 
     /**
-     * Só o salto iniciado pela seleção de outra aba fixa o título no destino. Durante um deslize
+     * Só o salto iniciado pela seleção de outra aba fixa o título e o indicador no destino. Durante um deslize
      * ou a continuação dele, currentPage acompanha o centro mesmo ao soltar e tocar de novo.
      */
     @Composable
-    private fun headerPage(pager: PagerState, selectedPage: Int): Int {
+    private fun displayedPage(pager: PagerState, selectedPage: Int): Int {
         var jumping by remember(pager, selectedPage) { mutableStateOf(pager.currentPage != selectedPage) }
         if (!jumping) return pager.currentPage
         LaunchedEffect(pager, selectedPage) {
@@ -2675,8 +2676,8 @@ object MobileUi : Screens {
         val cards = rememberCardState(showSaved)
         val keys = remember(content.videos) { content.videos.map { it.rowKey } }
         val drag = if (onMove != null) rememberDragReorderState(grid, keys, onMove, onDrop) else null
-        // Enquanto um vídeo é arrastado, os outros deslizam para abrir espaço.
-        val motion = rememberListMotion(keys) || drag?.draggingKey != null
+        // Durante o arrasto sempre há animação. Evita comparar a playlist inteira a cada troca.
+        val motion = drag?.draggingKey != null || rememberListMotion(keys)
         // O vídeo levado ao topo (deslizando para a direita): a lista sobe até ele e ele acende um
         // instante, para não parecer que sumiu (1.0.22, pedido do Johan).
         var raised by remember { mutableStateOf<String?>(null) }
@@ -2735,8 +2736,9 @@ object MobileUi : Screens {
                         Modifier
                             .zIndex(1f)
                             .graphicsLayer {
-                                translationX = drag.offset.x
-                                translationY = drag.offset.y
+                                val offset = drag.offset
+                                translationX = offset.x
+                                translationY = offset.y
                                 scaleX = LIFT_SCALE
                                 scaleY = LIFT_SCALE
                             }
@@ -3331,9 +3333,6 @@ private fun Modifier.pressPoint(at: PressPoint): Modifier = pointerInput(at) {
 
 /** Nas listas em linhas, quantos vídeos à frente a próxima página já é pedida. */
 private const val ROWS_AHEAD = 50
-
-/** O vídeo pego para mudar a ordem cresce um pouco, para ficar claro que saiu do lugar. */
-private const val LIFT_SCALE = 1.03f
 
 /** Bolinhas por fileira no ícone do app: as sete cores de destaque (Settings). */
 private const val ICON_ROW = 7
