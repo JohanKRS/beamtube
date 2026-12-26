@@ -3,9 +3,11 @@ package ytslim.ui.mobile
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.grid.LazyGridItemInfo
+import androidx.compose.foundation.lazy.grid.LazyGridLayoutInfo
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -13,11 +15,27 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntOffset
-import kotlinx.coroutines.channels.Channel
+import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.flow.collectLatest
+import kotlin.math.abs
+import kotlin.math.sign
+
+/** A linha cresce um pouco ao ser levantada. O toque dentro dela usa a mesma escala. */
+internal const val LIFT_SCALE = 1.03f
+
+private const val RAMP_SECONDS = 1.2f
+private const val START_ROWS_PER_SECOND = 2f
+private const val MAX_ROWS_PER_SECOND = 16f
+
+// Os offsets da grade incluem o espaço atrás das barras do app e do sistema.
+private val LazyGridLayoutInfo.contentTop get() = viewportStartOffset + beforeContentPadding
+private val LazyGridLayoutInfo.contentBottom get() = viewportEndOffset - afterContentPadding
 
 /**
  * Arrastar para mudar a ordem numa [androidx.compose.foundation.lazy.grid.LazyVerticalGrid] (as
@@ -40,10 +58,12 @@ class DragReorderState internal constructor(
     var draggingKey by mutableStateOf<Any?>(null)
         private set
 
-    private var dragged by mutableStateOf(Offset.Zero)
+    private var dragged by mutableStateOf<Offset?>(null)
     private var initialOffset by mutableStateOf(IntOffset.Zero)
-
-    internal val scroll = Channel<Float>(Channel.CONFLATED)
+    private var grabY = 0f
+    private var rowHeight = 0
+    private var pendingIndex: Int? = null
+    private var pinFirst = false
 
     private val draggingItem: LazyGridItemInfo?
         get() = draggingKey?.let { key -> grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } }
@@ -51,58 +71,109 @@ class DragReorderState internal constructor(
     /** Quanto o vídeo pego está deslocado do lugar dele na grade (para o graphicsLayer). */
     val offset: Offset
         get() = draggingItem?.let {
-            Offset(initialOffset.x + dragged.x - it.offset.x, initialOffset.y + dragged.y - it.offset.y)
+            val delta = dragged ?: Offset.Zero
+            Offset(initialOffset.x + delta.x - it.offset.x, initialOffset.y + delta.y - it.offset.y)
         } ?: Offset.Zero
 
     /** Pega o vídeo [key]. */
-    internal fun start(key: Any) {
+    internal fun start(key: Any, at: Offset) {
         val item = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key } ?: return
         draggingKey = key
         initialOffset = item.offset
-        dragged = Offset.Zero
+        grabY = item.offset.y + at.y
+        rowHeight = item.size.height
+        dragged = null
+        pendingIndex = null
     }
 
     /** Solta o vídeo onde ele está. */
     internal fun stop() {
         if (draggingKey == null) return
         draggingKey = null
-        dragged = Offset.Zero
+        dragged = null
         onDrop.value()
     }
 
-    internal fun drag(delta: Offset) {
-        val item = draggingItem ?: return
-        dragged += delta
-        val shift = offset
-        val left = item.offset.x + shift.x
-        val top = item.offset.y + shift.y
-        val bottom = top + item.size.height
-        val centerX = (left + item.size.width / 2f).toInt()
-        val centerY = (top + item.size.height / 2f).toInt()
-        val target = grid.layoutInfo.visibleItemsInfo.firstOrNull {
-            it.key != item.key &&
-                centerX in it.offset.x..(it.offset.x + it.size.width) &&
-                centerY in it.offset.y..(it.offset.y + it.size.height) &&
-                it.key in keys.value
-        }
-        if (target != null) {
-            // A grade fica presa ao primeiro item visível: sem isso, mover esse item rola a lista junto.
-            if (item.index == grid.firstVisibleItemIndex || target.index == grid.firstVisibleItemIndex) {
-                grid.requestScrollToItem(grid.firstVisibleItemIndex, grid.firstVisibleItemScrollOffset)
-            }
-            val ids = keys.value
-            val from = ids.indexOf(item.key)
-            val to = ids.indexOf(target.key)
-            if (from >= 0 && to >= 0) onMove.value(from, to)
-            return
-        }
+    internal fun drag(distance: Offset) {
+        if (draggingKey == null) return
+        dragged = distance
+        moveToTarget()
+    }
+
+    /** De -1 no topo a +1 embaixo. O dedo entra na faixa antes de sair da parte útil da lista. */
+    private fun edge(): Float {
+        val distance = dragged ?: return 0f
         val info = grid.layoutInfo
-        val overscroll = when {
-            dragged.y > 0 -> (bottom - info.viewportEndOffset).coerceAtLeast(0f)
-            dragged.y < 0 -> (top - info.viewportStartOffset).coerceAtMost(0f)
+        val top = info.contentTop
+        val bottom = info.contentBottom
+        val band = minOf(rowHeight.toFloat(), (bottom - top) * 0.3f)
+        if (band <= 0f) return 0f
+        val y = grabY + distance.y
+        return when {
+            y < top + band && grid.canScrollBackward -> ((y - top) / band - 1f).coerceAtLeast(-1f)
+            y > bottom - band && grid.canScrollForward -> (1f - (bottom - y) / band).coerceAtMost(1f)
             else -> 0f
         }
-        if (overscroll != 0f) scroll.trySend(overscroll)
+    }
+
+    /** Continua mesmo com o dedo parado. Sair da faixa ou trocar de sentido zera a aceleração. */
+    internal suspend fun autoScroll() {
+        snapshotFlow { edge().sign }.collectLatest { direction ->
+            if (direction == 0f) return@collectLatest
+            var last = withFrameNanos { it }
+            var elapsed = 0f
+            while (true) {
+                val now = withFrameNanos { it }
+                val proximity = edge()
+                if (proximity.sign != direction) break
+                // Mesmo se um quadro atrasar, avance no máximo meia linha por vez.
+                val seconds = ((now - last) / 1_000_000_000f).coerceAtMost(0.5f / MAX_ROWS_PER_SECOND)
+                last = now
+                elapsed = (elapsed + seconds).coerceAtMost(RAMP_SECONDS)
+                val speed = lerp(START_ROWS_PER_SECOND, MAX_ROWS_PER_SECOND, elapsed / RAMP_SECONDS)
+                // Perto do centro, deixe espaço para ajustar uma posição de cada vez.
+                val step = rowHeight * speed * seconds * proximity * lerp(0.35f, 1f, abs(proximity))
+                if (grid.scrollBy(step) != 0f) moveToTarget()
+            }
+        }
+    }
+
+    private fun moveToTarget() {
+        val item = draggingItem ?: return
+        val distance = dragged ?: return
+        val info = grid.layoutInfo
+        // O alvo continua na grade mesmo se o dedo passar da borda ou cair no vão entre vídeos.
+        val lastTop = maxOf(info.contentTop, info.contentBottom - rowHeight)
+        val top = (initialOffset.y + distance.y).coerceIn(info.contentTop.toFloat(), lastTop.toFloat())
+        val left = initialOffset.x + distance.x
+        val target = info.visibleItemsInfo.minWithOrNull(
+            compareBy<LazyGridItemInfo> {
+                if (it.contentType == item.contentType) abs(it.offset.y - top) else Float.MAX_VALUE
+            }.thenBy { abs(it.offset.x - left) },
+        ) ?: return
+        if (target.key == item.key && pendingIndex == null) return
+        // Mais de um evento pode chegar no mesmo quadro. O ViewModel já moveu o vídeo, mas as
+        // chaves que a grade mostra ainda são as do quadro anterior.
+        val ids = keys.value
+        val from = pendingIndex ?: ids.indexOf(item.key)
+        val to = ids.indexOf(target.key)
+        if (from < 0 || to < 0 || from == to) return
+        pendingIndex = to
+        if (item.index == grid.firstVisibleItemIndex || target.index == grid.firstVisibleItemIndex) {
+            pinFirst = true
+        }
+        onMove.value(from, to)
+    }
+
+    /**
+     * Ao trocar o primeiro visível, fixa a rolagem quando a nova ordem entra na grade. Antes
+     * disso uma medida da lista antiga pode prender a grade à chave errada e soltar o vídeo.
+     */
+    internal fun onItemsApplied() {
+        pendingIndex = null
+        if (!pinFirst) return
+        pinFirst = false
+        grid.requestScrollToItem(grid.firstVisibleItemIndex, grid.firstVisibleItemScrollOffset)
     }
 }
 
@@ -117,13 +188,8 @@ fun rememberDragReorderState(
     val currentMove = rememberUpdatedState(onMove)
     val currentDrop = rememberUpdatedState(onDrop)
     val state = remember(grid) { DragReorderState(grid, currentKeys, currentMove, currentDrop) }
-    LaunchedEffect(state) {
-        for (diff in state.scroll) {
-            grid.scrollBy(diff)
-            // A lista rolou: o vídeo pego pode ter passado por cima de outro.
-            state.drag(Offset.Zero)
-        }
-    }
+    SideEffect { state.onItemsApplied() }
+    LaunchedEffect(state) { state.autoScroll() }
     return state
 }
 
@@ -151,13 +217,14 @@ fun Modifier.dragReorderOnLongPress(
                 moved = Offset.Zero
                 farthest = 0f
                 onLift()
-                state.start(key)
+                state.start(key, start)
             },
             onDrag = { change, amount ->
                 change.consume()
-                moved += amount
+                // O evento vem na escala da linha ampliada. A rolagem e a posição são as da grade.
+                moved += amount * LIFT_SCALE
                 farthest = maxOf(farthest, moved.getDistance())
-                state.drag(amount)
+                if (farthest >= viewConfiguration.touchSlop) state.drag(moved)
             },
             onDragEnd = {
                 state.stop()

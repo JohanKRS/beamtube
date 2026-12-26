@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
@@ -25,12 +26,11 @@ import ytslim.ui.VideoListContent
  * abre, segurar e arrastar muda a ordem, deslizar para a direita leva ao topo e para a esquerda tira.
  */
 @RunWith(RobolectricTestRunner::class)
-// Sem qualificador de tela: com o do celular (xxhdpi) o toque do teste não chega à linha.
 @Config(sdk = [35])
 class PlaylistRowGesturesTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private val videos = (1..4).map { i ->
+    private fun videos(count: Int) = (1..count).map { i ->
         Video(
             id = "v$i", title = "Video number $i", channelName = "Channel", channelId = "c$i", thumbnailUrl = null,
             info = null, published = "1 day ago", durationMs = 60_000, isLive = false, isUpcoming = false,
@@ -38,18 +38,20 @@ class PlaylistRowGesturesTest {
         )
     }
 
+    private val list = mutableStateOf(emptyList<Video>())
     private val played = mutableListOf<String>()
     private val moves = mutableListOf<Pair<Int, Int>>()
     private var drops = 0
     private val toTop = mutableListOf<String>()
     private val removed = mutableListOf<String>()
 
-    private fun show() {
-        val list = mutableStateOf(videos)
+    private fun show(count: Int = 4, loaded: Int = count) {
+        list.value = videos(loaded)
         compose.setContent {
             MobileUi.Theme {
+                val loading = list.value.size < count
                 MobileUi.VideoRows(
-                    content = VideoListContent(list.value, hasMore = false, loadingMore = false),
+                    content = VideoListContent(list.value, hasMore = loading, loadingMore = loading),
                     onNearEnd = {},
                     onPlay = { played += it.id },
                     onOpenChannel = {},
@@ -66,6 +68,130 @@ class PlaylistRowGesturesTest {
             }
         }
         compose.waitForIdle()
+    }
+
+    private fun position() = list.value.indexOfFirst { it.id == "v2" }
+
+    private fun advanceAndLayout(millis: Long) {
+        compose.mainClock.advanceTimeBy(millis)
+        compose.waitForIdle()
+    }
+
+    /** Mantém o dedo na tela enquanto o relógio avança, mesmo sem novos eventos de toque. */
+    private fun dragSecondVideo(gesture: () -> Unit) {
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.onNodeWithText("Video number 2").performTouchInput {
+                down(center)
+                advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+                moveBy(Offset(0f, height * 0.18f))
+            }
+            advanceAndLayout(64)
+            gesture()
+            assertEquals(0, drops)
+        } finally {
+            compose.onRoot().performTouchInput { up() }
+            compose.mainClock.autoAdvance = true
+        }
+        compose.waitForIdle()
+        assertEquals(1, drops)
+        assertTrue(played.isEmpty() && removed.isEmpty() && toTop.isEmpty())
+        assertEquals(videos(list.value.size).filterNot { it.id == "v2" }, list.value.filterNot { it.id == "v2" })
+    }
+
+    private fun moveFinger(y: Float, x: Float = 0.5f) {
+        compose.onRoot().performTouchInput { moveTo(Offset(width * x, height * y)) }
+        advanceAndLayout(80)
+    }
+
+    @Test
+    fun holdingNearAnEdgeAcceleratesAndTheCenterStopsScrolling() {
+        show(80)
+        dragSecondVideo {
+            // O vídeo ainda cabe inteiro na tela. Deixar o dedo parado já deve rolar.
+            moveFinger(0.86f)
+            val start = position()
+            compose.mainClock.advanceTimeBy(600)
+            val first = position() - start
+            compose.mainClock.advanceTimeBy(600)
+            val before = position()
+            compose.mainClock.advanceTimeBy(600)
+            assertTrue(first > 0)
+            assertTrue(position() - before > first)
+
+            moveFinger(0.5f)
+            val middle = position()
+            compose.mainClock.advanceTimeBy(800)
+            assertEquals(middle, position())
+
+            moveFinger(0.02f)
+            compose.mainClock.advanceTimeBy(2_000)
+            assertEquals(0, position())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+    fun movingCloserToTheEdgeSpeedsUpEvenAfterTheInitialRamp() {
+        show(100)
+        dragSecondVideo {
+            moveFinger(0.90f)
+            compose.mainClock.advanceTimeBy(1_400)
+            val start = position()
+            compose.mainClock.advanceTimeBy(1_000)
+            val slow = position() - start
+            moveFinger(0.985f)
+            val nearEdge = position()
+            compose.mainClock.advanceTimeBy(1_000)
+            assertTrue(slow > 0)
+            assertTrue(position() - nearEdge > slow)
+        }
+    }
+
+    @Test
+    fun heldAtTheBottomContinuesWhenTheNextPageArrivesAndStopsOnRelease() {
+        show(count = 80, loaded = 13)
+        dragSecondVideo {
+            moveFinger(0.99f)
+            compose.mainClock.advanceTimeBy(2_000)
+            assertEquals(12, position())
+            list.value = list.value + videos(80).drop(13)
+            compose.mainClock.advanceTimeBy(2_000)
+            assertTrue(position() > 25)
+        }
+        val dropped = position()
+        compose.mainClock.advanceTimeBy(1_000)
+        assertEquals(dropped, position())
+        assertEquals(1, drops)
+    }
+
+    @Test
+    @Config(qualifiers = "w1281dp-h811dp-land-mdpi")
+    fun tabletReachesTheLastPartialRowAndCanReverseToTheFirstColumn() {
+        show(39)
+        dragSecondVideo {
+            moveFinger(y = 0.99f, x = 0.75f)
+            compose.mainClock.advanceTimeBy(2_600)
+            assertEquals(38, position())
+            moveFinger(y = 0.02f, x = 0.25f)
+            compose.mainClock.advanceTimeBy(2_600)
+            assertEquals(0, position())
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-port-mdpi")
+    fun severalMovesInOneFrameOnlyMoveTheHeldVideo() {
+        show(80)
+        dragSecondVideo {
+            compose.onRoot().performTouchInput {
+                repeat(60) { moveTo(Offset(centerX, height * (0.35f + it * 0.01f)), delayMillis = 1) }
+            }
+            advanceAndLayout(80)
+            compose.mainClock.advanceTimeBy(1_200)
+            assertTrue(position() > 8)
+            assertTrue(moves.zipWithNext().all { (previous, next) -> previous.second == next.first })
+        }
     }
 
     @Test
@@ -116,6 +242,20 @@ class PlaylistRowGesturesTest {
         }
         compose.waitForIdle()
         compose.onNodeWithText("Go to channel").assertIsDisplayed()
+    }
+
+    @Test
+    fun aSmallTremorNearTheEdgeStillOpensTheMenu() {
+        show(30)
+        compose.onNodeWithText("Video number 3").performTouchInput {
+            down(Offset(centerX, height * 0.9f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            moveBy(Offset(0f, viewConfiguration.touchSlop / 2))
+            advanceEventTime(1_500)
+            up()
+        }
+        compose.onNodeWithText("Go to channel").assertIsDisplayed()
+        assertTrue(moves.isEmpty())
     }
 
     @Test

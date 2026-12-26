@@ -8,8 +8,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -58,6 +61,12 @@ class SwipeTabsTest {
         compose.waitForIdle()
     }
 
+    private fun assertTitleAndIndicator(title: String) {
+        compose.onNodeWithText(title).assertIsDisplayed()
+        compose.onNodeWithContentDescription(title).assertIsSelected()
+        compose.onAllNodes(isSelected()).assertCountEquals(1)
+    }
+
     private fun withPausedClock(gestures: () -> Unit) {
         compose.mainClock.autoAdvance = false
         try {
@@ -94,22 +103,40 @@ class SwipeTabsTest {
         tab = HomeTab.SUBSCRIPTIONS
         open()
         startDraggingLeft(0.45f)
-        compose.onNodeWithText("Subscriptions").assertIsDisplayed()
+        assertTitleAndIndicator("Subscriptions")
         compose.onRoot().performTouchInput { repeat(3) { moveBy(Offset(-width * 0.05f, 0f)) } }
-        compose.onNodeWithText("Recommended").assertIsDisplayed()
+        assertTitleAndIndicator("Recommended")
         compose.onNodeWithContentDescription("Subscribed channels").assertDoesNotExist()
         assertEquals(HomeTab.SUBSCRIPTIONS, tab)
         assertEquals(false, shown[HomeTab.RECOMMENDED])
 
         // Ainda com o dedo na tela, a primeira aba volta a ocupar mais da metade.
         compose.onRoot().performTouchInput { repeat(4) { moveBy(Offset(width * 0.05f, 0f)) } }
-        compose.onNodeWithText("Subscriptions").assertIsDisplayed()
+        assertTitleAndIndicator("Subscriptions")
         compose.onNodeWithContentDescription("Subscribed channels").assertIsDisplayed()
         compose.onRoot().performTouchInput { up() }
         compose.waitForIdle()
         assertEquals(HomeTab.SUBSCRIPTIONS, tab)
         assertEquals(emptyList<HomeTab>(), changes)
-        compose.onNodeWithText("Subscriptions").assertIsDisplayed()
+        assertTitleAndIndicator("Subscriptions")
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port-mdpi")
+    fun bottomIndicatorChangesOnTheSameFrameAsTheTitleAfterLiftingTheFinger() {
+        open()
+        startDraggingLeft(0.35f)
+        assertTitleAndIndicator("Recommended")
+        withPausedClock {
+            compose.onRoot().performTouchInput { up() }
+            repeat(24) {
+                compose.mainClock.advanceTimeByFrame()
+                val next = compose.onNodeWithText("Explore").isDisplayed()
+                assertTitleAndIndicator(if (next) "Explore" else "Recommended")
+            }
+        }
+        assertTitleAndIndicator("Explore")
+        assertEquals(listOf(HomeTab.EXPLORE), changes)
     }
 
     @Test
@@ -129,13 +156,13 @@ class SwipeTabsTest {
                 compose.onRoot().performTouchInput { up() }
                 // A aba já ocupa a maior parte da tela, mas a animação ainda não parou.
                 compose.mainClock.advanceTimeBy(160)
-                compose.onNodeWithText(title).assertIsDisplayed()
+                assertTitleAndIndicator(title)
                 assertEquals(page == HomeTab.EXPLORE, compose.onNodeWithContentDescription("Show filters").isDisplayed())
                 assertEquals(false, shown[page])
                 assertEquals(emptyList<HomeTab>(), changes)
             }
         }
-        compose.onNodeWithText("Playlists").assertIsDisplayed()
+        assertTitleAndIndicator("Playlists")
         assertEquals(listOf(HomeTab.PLAYLISTS), changes)
         assertEquals(true, shown[HomeTab.PLAYLISTS])
     }
@@ -149,7 +176,7 @@ class SwipeTabsTest {
             compose.mainClock.advanceTimeByFrame()
             repeat(16) {
                 compose.mainClock.advanceTimeByFrame()
-                compose.onNodeWithText("History").assertIsDisplayed()
+                assertTitleAndIndicator("History")
             }
         }
         assertEquals(listOf(HomeTab.HISTORY), changes)
@@ -164,14 +191,14 @@ class SwipeTabsTest {
         withPausedClock {
             compose.onNodeWithContentDescription("Recommended").performClick()
             compose.mainClock.advanceTimeBy(48)
-            compose.onNodeWithText("Recommended").assertIsDisplayed()
+            assertTitleAndIndicator("Recommended")
             // Interrompe o salto pelo ícone e volta para a primeira aba, sem soltar o dedo.
             compose.onRoot().performTouchInput {
                 down(Offset(width * 0.2f, centerY))
                 repeat(8) { moveBy(Offset(width * 0.05f, 0f)) }
             }
             compose.mainClock.advanceTimeBy(48)
-            compose.onNodeWithText("Subscriptions").assertIsDisplayed()
+            assertTitleAndIndicator("Subscriptions")
             compose.onNodeWithContentDescription("Subscribed channels").assertIsDisplayed()
             compose.onRoot().performTouchInput { up() }
         }
@@ -184,14 +211,14 @@ class SwipeTabsTest {
         open()
         // Solta antes da metade, com velocidade para passar dela durante a animação.
         startDraggingLeft(0.35f)
-        compose.onNodeWithText("Recommended").assertIsDisplayed()
+        assertTitleAndIndicator("Recommended")
         withPausedClock {
             compose.onRoot().performTouchInput { up() }
             for (frame in 1..30) {
                 compose.mainClock.advanceTimeByFrame()
                 if (compose.onNodeWithText("Explore").isDisplayed()) break
             }
-            compose.onNodeWithText("Explore").assertIsDisplayed()
+            assertTitleAndIndicator("Explore")
             assertEquals(HomeTab.RECOMMENDED, tab)
             compose.onRoot().performTouchInput {
                 down(Offset(width * 0.15f, centerY))
@@ -199,7 +226,7 @@ class SwipeTabsTest {
                 up()
             }
         }
-        compose.onNodeWithText("Recommended").assertIsDisplayed()
+        assertTitleAndIndicator("Recommended")
         assertEquals(HomeTab.RECOMMENDED, tab)
         assertEquals(emptyList<HomeTab>(), changes)
     }
@@ -209,7 +236,7 @@ class SwipeTabsTest {
     fun tabletShowsExploreToolsBeforeOpeningExplore() {
         open()
         startDraggingLeft(0.60f)
-        compose.onNodeWithText("Explore").assertIsDisplayed()
+        assertTitleAndIndicator("Explore")
         compose.onNodeWithContentDescription("Show filters").assertIsDisplayed()
         assertEquals(HomeTab.RECOMMENDED, tab)
         assertEquals(false, shown[HomeTab.EXPLORE])
@@ -218,7 +245,7 @@ class SwipeTabsTest {
         assertEquals(HomeTab.EXPLORE, tab)
         assertEquals(true, shown[HomeTab.EXPLORE])
         assertEquals(listOf(HomeTab.EXPLORE), changes)
-        compose.onNodeWithText("Explore").assertIsDisplayed()
+        assertTitleAndIndicator("Explore")
     }
 
     @Test
