@@ -462,12 +462,21 @@ O YouTube só tem inscrição em canais; "salvar playlist" não gera feed. O Bea
    - *Versão 1.0.31 (2026-12-13), PR #85* (ver "Como testar a 1.0.31" e "Comparar na mesma TV"). Navegação entre abas e fileiras com o controle, preparação das miniaturas conforme a memória disponível e abertura do player em paralelo com a leitura das preferências. As listas das abas voltam ao topo depois de 10 minutos fora do app ou ao religar a TV, mesmo sem rede. Voltar do player preserva o lugar.
    - *Versão 1.0.32 (2026-12-26)* (ver “Como testar a 1.0.32”). O menu do OK longo permite mover vídeos na grade da TV. As buscas automáticas de relacionados estão separadas da conta. A revisão inclui o foco das listas, a fila de capas, os atalhos nos Ajustes e novas tentativas na busca e no player.
    - *Versão 1.0.33 (2026-12-26), PR #87* (ver “Como testar a 1.0.33”). No celular e no tablet, o título e os atalhos do topo acompanham a aba que ocupa mais da metade da tela, inclusive ao inverter o gesto ou interromper a animação.
+   - *Versão 1.0.34 (2026-12-26), PR #88* (ver “Como testar a 1.0.34”). Corrige o título que ficava preso à aba de origem ao deslizar rapidamente por várias seções no celular e no tablet. O aviso de Explorar aguarda a parada nessa aba.
 
 Extensão do Firefox: deixa de ser necessária para o "Assistir mais tarde", porque o motor acessa o real. Fica como ideia opcional para limpar o site.
 
 ## Perguntas em aberto
 
 Nenhuma no momento. Falta a rotina de atualização do motor (resto da etapa 6) e os testes no aparelho das etapas 3 a 6.
+
+## Como testar a 1.0.34
+
+Versão 1.0.34 (58), com base na 1.0.33 (57). A correção é no celular e no tablet.
+
+1. Deslize de Inscrições até Playlists sem esperar o fim de cada animação. Confira se o título acompanha Recomendados, Explorar, Música e Playlists. Se for o primeiro acesso, passar por Explorar sem parar não deve abrir o aviso.
+2. Repita no sentido contrário e inverta a direção no meio da sequência. O título e os atalhos devem acompanhar a página que ocupa a maior parte da tela.
+3. Toque em Histórico a partir de Inscrições. O título deve ir direto ao destino. No tablet deitado, toque em Recomendados e interrompa o salto arrastando de volta para Inscrições. Confira se o atalho dos canais reaparece junto com o título.
 
 ## Como testar a 1.0.33
 
