@@ -1,5 +1,8 @@
 package ytslim.ui.tv
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
@@ -20,8 +23,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import ytslim.data.Video
+import ytslim.player.SleepBrightness
 import ytslim.ui.LocalOpenRelated
+import ytslim.ui.Look
 import ytslim.ui.VideoListContent
 
 /** O menu do OK longo na TV ganhou "Related videos" (1.0.15), depois de salvar e do canal. */
@@ -115,10 +121,52 @@ class TvVideoMenuTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun sleepModeDimsTheLongPressMenuOnlyOnce() {
+        open()
+        val window = compose.activity.window
+        fun brightness(level: Int) {
+            compose.runOnIdle {
+                SleepBrightness.set(level)
+                SleepBrightness.applyTo(window, level, tv = true)
+            }
+            compose.waitForIdle()
+        }
+        val view = window.decorView
+        val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        try {
+            brightness(10)
+            holdOk()
+            // O item sem foco usa a mesma cor do título na grade. Capturar a janela inclui
+            // a camada do modo dormir, que uma captura só do conteúdo Compose deixaria de fora.
+            val text = compose.onNodeWithText("Go to channel", useUnmergedTree = true)
+                .assertIsDisplayed().fetchSemanticsNode().boundsInWindow
+            for (level in listOf(10, 0, 50, 100)) {
+                brightness(level)
+                val peak = compose.runOnIdle {
+                    view.draw(Canvas(image))
+                    var maxRed = 0
+                    for (y in text.top.toInt() until text.bottom.toInt()) {
+                        for (x in text.left.toInt() until text.right.toInt()) {
+                            maxRed = maxOf(maxRed, Color.red(image.getPixel(x, y)))
+                        }
+                    }
+                    maxRed
+                }
+                val expected = Look.Text.red * 255 * SleepBrightness.screens(level, tv = true) / 100
+                assertEquals("brilho do vídeo em $level%", expected, peak.toFloat(), 2f)
+            }
+        } finally {
+            image.recycle()
+            brightness(100)
+        }
+    }
+
+    @Test
     fun downTwiceAndOkOpensTheRelatedVideos() {
         open()
         holdOk()
-        // O menu é uma janela própria: as teclas vão para ela.
+        // A primeira opção recebe o foco na própria tela.
         val menu = compose.onNodeWithText("Save to Watch later")
         menu.performKeyInput { pressKey(Key.DirectionDown) }
         menu.performKeyInput { pressKey(Key.DirectionDown) }
