@@ -3543,7 +3543,6 @@ object TvUi : Screens {
         val target by SavedVideos.target.collectAsStateWithLifecycle()
         val playlist = target.title ?: stringResource(R.string.watch_later)
         val first = remember { FocusRequester() }
-        val dim = sleepDim(tv = true)
         fun choose(action: () -> Unit) {
             // Mesmo um toque direto ou uma ação de acessibilidade precisa esperar o fim do OK.
             if (anchor.ready && !anchor.closing) {
@@ -3562,10 +3561,10 @@ object TvUi : Screens {
             val activate by rememberUpdatedState { choose(action) }
             MenuItem(text, supporting, leading, modifier.menuTap { activate() }) { activate() }
         }
+        // O menu está na mesma janela da grade e já recebe o brilho do modo dormir.
         InlineVideoMenu(anchor, label, remember(gap) { BesideAnchor(gap) }, onDismiss) {
             Column(
                 Modifier.width(320.dp)
-                    .sleepDim(dim, MenuShape)
                     .background(Floating, MenuShape)
                     .border(1.dp, Look.Hairline, MenuShape)
                     .padding(8.dp),
